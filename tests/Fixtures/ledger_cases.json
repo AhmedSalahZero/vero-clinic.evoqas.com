@@ -1,0 +1,240 @@
+{
+  "_about": "The auditor's small sums, worked out BY HAND. A balance is debits minus credits (debit positive). The running balance adds each movement to the one before. The trial balance puts each account on its own side and the two sides must be equal. A reversal must be the exact opposite of its original.",
+  "running": [
+    {
+      "why": "opening 1,000, then a debit of 500 and a credit of 200",
+      "opening": 1000,
+      "rows": [
+        {
+          "debit": 500,
+          "credit": 0
+        },
+        {
+          "debit": 0,
+          "credit": 200
+        }
+      ],
+      "balances": [
+        1500,
+        1300
+      ],
+      "closing": 1300
+    },
+    {
+      "why": "a credit balance (negative) grows more negative with credits",
+      "opening": -100,
+      "rows": [
+        {
+          "debit": 0,
+          "credit": 50
+        },
+        {
+          "debit": 20,
+          "credit": 0
+        }
+      ],
+      "balances": [
+        -150,
+        -130
+      ],
+      "closing": -130
+    },
+    {
+      "why": "no movements: the closing equals the opening",
+      "opening": 250,
+      "rows": [],
+      "balances": [],
+      "closing": 250
+    },
+    {
+      "why": "cents are kept",
+      "opening": 0,
+      "rows": [
+        {
+          "debit": 0.1,
+          "credit": 0
+        },
+        {
+          "debit": 0.2,
+          "credit": 0
+        }
+      ],
+      "balances": [
+        0.1,
+        0.3
+      ],
+      "closing": 0.3
+    }
+  ],
+  "sides": [
+    {
+      "balance": 500,
+      "debit": 500,
+      "credit": 0
+    },
+    {
+      "balance": -300,
+      "debit": 0,
+      "credit": 300
+    },
+    {
+      "balance": 0,
+      "debit": 0,
+      "credit": 0
+    }
+  ],
+  "trial": [
+    {
+      "why": "cash 500 against the owners 500: equal",
+      "accounts": [
+        {
+          "code": "1000",
+          "balance": 500
+        },
+        {
+          "code": "3000",
+          "balance": -500
+        }
+      ],
+      "debit": 500,
+      "credit": 500,
+      "balanced": true,
+      "difference": 0,
+      "rows": 2
+    },
+    {
+      "why": "an account with nothing in it is left out",
+      "accounts": [
+        {
+          "code": "1000",
+          "balance": 500
+        },
+        {
+          "code": "1010",
+          "balance": 0
+        },
+        {
+          "code": "3000",
+          "balance": -500
+        }
+      ],
+      "debit": 500,
+      "credit": 500,
+      "balanced": true,
+      "difference": 0,
+      "rows": 2
+    },
+    {
+      "why": "500 against 450 is out by 50",
+      "accounts": [
+        {
+          "code": "1000",
+          "balance": 500
+        },
+        {
+          "code": "3000",
+          "balance": -450
+        }
+      ],
+      "debit": 500,
+      "credit": 450,
+      "balanced": false,
+      "difference": 50,
+      "rows": 2
+    }
+  ],
+  "mirrors": [
+    {
+      "why": "the exact opposite",
+      "original": {
+        "1100": {
+          "debit": 300,
+          "credit": 0
+        },
+        "4020": {
+          "debit": 0,
+          "credit": 300
+        }
+      },
+      "reversal": {
+        "1100": {
+          "debit": 0,
+          "credit": 300
+        },
+        "4020": {
+          "debit": 300,
+          "credit": 0
+        }
+      },
+      "mirrors": true
+    },
+    {
+      "why": "the same side again is not a reversal",
+      "original": {
+        "1100": {
+          "debit": 300,
+          "credit": 0
+        },
+        "4020": {
+          "debit": 0,
+          "credit": 300
+        }
+      },
+      "reversal": {
+        "1100": {
+          "debit": 300,
+          "credit": 0
+        },
+        "4020": {
+          "debit": 0,
+          "credit": 300
+        }
+      },
+      "mirrors": false
+    },
+    {
+      "why": "a smaller amount is not a reversal",
+      "original": {
+        "1100": {
+          "debit": 300,
+          "credit": 0
+        },
+        "4020": {
+          "debit": 0,
+          "credit": 300
+        }
+      },
+      "reversal": {
+        "1100": {
+          "debit": 0,
+          "credit": 250
+        },
+        "4020": {
+          "debit": 250,
+          "credit": 0
+        }
+      },
+      "mirrors": false
+    },
+    {
+      "why": "a missing account is not a reversal",
+      "original": {
+        "1100": {
+          "debit": 300,
+          "credit": 0
+        },
+        "4020": {
+          "debit": 0,
+          "credit": 300
+        }
+      },
+      "reversal": {
+        "1100": {
+          "debit": 0,
+          "credit": 300
+        }
+      },
+      "mirrors": false
+    }
+  ]
+}

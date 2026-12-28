@@ -1,0 +1,70 @@
+/* ==========================================================================
+   Vero Clinics — stylesheet entry (Tailwind 4)
+
+   The look is our own design system (resources/css/vero/*). Tailwind 4
+   supplies its reset and its utility classes (p-4, flex, hidden …) for the
+   small adjustments Vue pages need. Our layers sit BELOW the utilities, so
+   a utility class always wins over a component rule.
+
+   Files, in cascade order:
+     tokens      colours (from the logo), light + dark, spacing, fonts
+     base        reset-on-top-of-reset, typography, layout helpers, icons
+     login       split login screen
+     shell       sidebar (collapsible), top bar, user menu
+     controls    buttons, inputs, switches, chips, tabs, segmented
+     cards       cards, KPI tiles, notes, key-value lists
+     tables      data tables, badges, status pills
+     charts      SVG chart styling
+     dialogs     modals, command palette, toasts
+     modules     calendar, queue, invoice paper, setup rows, steppers …
+     responsive  tablet / phone (sidebar becomes a drawer + bottom bar)
+     print       invoices and reports print cleanly
+   ========================================================================== */
+
+@layer theme, base, components, utilities;
+
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/preflight.css" layer(base);
+
+@import "./vero/tokens.css" layer(base);
+@import "./vero/base.css" layer(base);
+
+@import "./vero/login.css" layer(components);
+@import "./vero/shell.css" layer(components);
+@import "./vero/controls.css" layer(components);
+@import "./vero/cards.css" layer(components);
+@import "./vero/tables.css" layer(components);
+@import "./vero/charts.css" layer(components);
+@import "./vero/dialogs.css" layer(components);
+@import "./vero/modules.css" layer(components);
+@import "./vero/responsive.css" layer(components);
+@import "./vero/print.css" layer(components);
+
+@import "tailwindcss/utilities.css" layer(utilities);
+
+/* Source scanning for utility classes used in Vue files */
+@source "../js";
+@source "../views";
+
+/* Dark mode follows the data-theme attribute set on <html>. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/* Expose the design tokens to Tailwind (bg-navy, text-teal, font-sans …) */
+@theme inline {
+  --color-navy: var(--navy);
+  --color-blue: var(--blue);
+  --color-teal: var(--teal);
+  --color-green: var(--green);
+  --color-amber: var(--amber);
+  --color-red: var(--red);
+  --color-violet: var(--violet);
+  --color-ink: var(--ink);
+  --color-mute: var(--mute);
+  --color-line: var(--line);
+  --color-card: var(--card);
+  --color-surface: var(--bg);
+  --font-sans: var(--font);
+  --radius-s: var(--r-s);
+  --radius-m: var(--r-m);
+  --radius-l: var(--r-l);
+}

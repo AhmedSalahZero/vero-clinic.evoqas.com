@@ -1,0 +1,69 @@
+{
+  "_about": "How an asset purchase is paid for, worked by hand — for the finance expert to confirm. A payment plan is rows of a PERCENTAGE of what is on credit or a fixed AMOUNT, each with a due date; the rows must add up to exactly what is on credit (up to 2 cents of rounding goes on the last row; more is refused). Equal installments split evenly with the last taking what is left. Money paid on a bill goes to the oldest installment first. A loan's repayment rows have a principal and an interest part; the principals add up to the loan.",
+  "plans": [
+    { "name": "30,000 bought, 10,000 paid now: the 20,000 on credit in two halves", "total": 20000,
+      "rows": [ { "mode": "percent", "value": 50, "due_date": "2026-12-01" }, { "mode": "percent", "value": 50, "due_date": "2027-01-01" } ],
+      "out": [ ["2026-12-01", 10000], ["2027-01-01", 10000] ], "problem": null },
+    { "name": "a mix of percentages and a fixed amount: 40% (8,000) + 5,000 + 35% (7,000)", "total": 20000,
+      "rows": [ { "mode": "percent", "value": 40, "due_date": "2026-12-01" }, { "mode": "amount", "value": 5000, "due_date": "2027-01-01" }, { "mode": "percent", "value": 35, "due_date": "2027-02-01" } ],
+      "out": [ ["2026-12-01", 8000], ["2027-01-01", 5000], ["2027-02-01", 7000] ], "problem": null },
+    { "name": "rows typed out of order are put in date order", "total": 1000,
+      "rows": [ { "mode": "amount", "value": 400, "due_date": "2027-02-01" }, { "mode": "amount", "value": 600, "due_date": "2026-12-01" } ],
+      "out": [ ["2026-12-01", 600], ["2027-02-01", 400] ], "problem": null },
+    { "name": "three thirds typed as 33.33% make 9,999: a whole pound short, so refused", "total": 10000,
+      "rows": [ { "mode": "percent", "value": 33.33, "due_date": "2026-12-01" }, { "mode": "percent", "value": 33.33, "due_date": "2027-01-01" }, { "mode": "percent", "value": 33.33, "due_date": "2027-02-01" } ],
+      "out": [ ["2026-12-01", 3333], ["2027-01-01", 3333], ["2027-02-01", 3333] ], "problem": "sum" },
+    { "name": "only the cents of rounding go on the last row: 33.333% of 100 three times", "total": 100,
+      "rows": [ { "mode": "percent", "value": 33.333, "due_date": "2026-12-01" }, { "mode": "percent", "value": 33.333, "due_date": "2027-01-01" }, { "mode": "percent", "value": 33.334, "due_date": "2027-02-01" } ],
+      "out": [ ["2026-12-01", 33.33], ["2027-01-01", 33.33], ["2027-02-01", 33.34] ], "problem": null },
+    { "name": "too much: 60% and 50%", "total": 1000,
+      "rows": [ { "mode": "percent", "value": 60, "due_date": "2026-12-01" }, { "mode": "percent", "value": 50, "due_date": "2027-01-01" } ], "out": [ ["2026-12-01", 600], ["2027-01-01", 500] ], "problem": "sum" },
+    { "name": "too little: 700 of 1,000", "total": 1000, "rows": [ { "mode": "amount", "value": 700, "due_date": "2026-12-01" } ], "out": [ ["2026-12-01", 700] ], "problem": "sum" },
+    { "name": "no rows", "total": 1000, "rows": [], "out": [], "problem": "empty" },
+    { "name": "a row of nothing", "total": 1000, "rows": [ { "mode": "amount", "value": 0, "due_date": "2026-12-01" } ], "out": [], "problem": "negative" }
+  ],
+  "equal": [
+    { "name": "10,000 in 3 monthly installments from 1 Dec: 3,333.33, 3,333.33 and 3,333.34", "total": 10000, "count": 3, "first": "2026-12-01", "unit": "months", "every": 1,
+      "out": [ ["2026-12-01", 3333.33], ["2027-01-01", 3333.33], ["2027-02-01", 3333.34] ] },
+    { "name": "6,000 in 2 installments every 30 days from 10 Nov", "total": 6000, "count": 2, "first": "2026-11-10", "unit": "days", "every": 30,
+      "out": [ ["2026-11-10", 3000], ["2026-12-10", 3000] ] },
+    { "name": "every 3 months from 31 January: the 31st stays inside shorter months", "total": 4000, "count": 3, "first": "2026-01-31", "unit": "months", "every": 1,
+      "out": [ ["2026-01-31", 1333.33], ["2026-02-28", 1333.33], ["2026-03-31", 1333.34] ] },
+    { "name": "one installment is the whole amount", "total": 5000, "count": 1, "first": "2026-12-01", "unit": "months", "every": 1, "out": [ ["2026-12-01", 5000] ] }
+  ],
+  "allocate": [
+    { "name": "12,500 paid on two installments of 10,000: the first is paid, 2,500 of the second", "amounts": [10000, 10000], "paid": 12500, "out": [ [10000, 10000, 0], [10000, 2500, 7500] ] },
+    { "name": "nothing paid", "amounts": [10000, 10000], "paid": 0, "out": [ [10000, 0, 10000], [10000, 0, 10000] ] },
+    { "name": "everything paid", "amounts": [10000, 10000], "paid": 20000, "out": [ [10000, 10000, 0], [10000, 10000, 0] ] },
+    { "name": "more than everything never goes negative", "amounts": [100, 100], "paid": 250, "out": [ [100, 100, 0], [100, 100, 0] ] },
+    { "name": "a part payment sits on the oldest", "amounts": [8000, 5000, 7000], "paid": 3000, "out": [ [8000, 3000, 5000], [5000, 0, 5000], [7000, 0, 7000] ] }
+  ],
+  "loan_rows": [
+    { "name": "a 60,000 loan in three repayments of 20,000 plus 1,500 interest", "loan": 60000,
+      "rows": [ { "due_date": "2027-01-01", "principal": 20000, "interest": 1500 }, { "due_date": "2027-02-01", "principal": 20000, "interest": 1500 }, { "due_date": "2027-03-01", "principal": 20000, "interest": 1500 } ],
+      "principal": 60000, "interest": 4500, "problem": null },
+    { "name": "principals that do not add up to the loan", "loan": 60000,
+      "rows": [ { "due_date": "2027-01-01", "principal": 20000, "interest": 1500 }, { "due_date": "2027-02-01", "principal": 39000, "interest": 1500 } ],
+      "principal": 59000, "interest": 3000, "problem": "sum" },
+    { "name": "interest is optional", "loan": 1000, "rows": [ { "due_date": "2027-01-01", "principal": 1000 } ], "principal": 1000, "interest": 0, "problem": null },
+    { "name": "no rows", "loan": 1000, "rows": [], "principal": 0, "interest": 0, "problem": "empty" }
+  ],
+  "equal_loan": [
+    { "name": "60,000 in 3 monthly repayments with 4,500 interest in all", "loan": 60000, "interest": 4500, "count": 3, "first": "2027-01-01", "every": 1,
+      "out": [ ["2027-01-01", 20000, 1500], ["2027-02-01", 20000, 1500], ["2027-03-01", 20000, 1500] ] },
+    { "name": "10,000 in 3 repayments with 100 interest: the last takes the cents", "loan": 10000, "interest": 100, "count": 3, "first": "2027-01-01", "every": 1,
+      "out": [ ["2027-01-01", 3333.33, 33.33], ["2027-02-01", 3333.33, 33.33], ["2027-03-01", 3333.34, 33.34] ] }
+  ],
+  "purchase": [
+    { "name": "30,000 of medical equipment: 10,000 paid in cash, 20,000 on credit", "category": "medical", "cost": 30000, "now": 10000, "from": "cash", "credit": 20000, "loan": 0,
+      "lines": [ ["1300", 30000, 0], ["1000", 0, 10000], ["2000", 0, 20000] ] },
+    { "name": "50,000 of furniture: 5,000 from the bank, 45,000 lent by the bank", "category": "furniture", "cost": 50000, "now": 5000, "from": "bank", "credit": 0, "loan": 45000,
+      "lines": [ ["1310", 50000, 0], ["1010", 0, 5000], ["2500", 0, 45000] ] },
+    { "name": "all on credit, nothing paid now", "category": "medical", "cost": 8000, "now": 0, "from": null, "credit": 8000, "loan": 0, "lines": [ ["1300", 8000, 0], ["2000", 0, 8000] ] },
+    { "name": "all paid now by the owner", "category": "medical", "cost": 8000, "now": 8000, "from": "owner", "credit": 0, "loan": 0, "lines": [ ["1300", 8000, 0], ["3100", 0, 8000] ] }
+  ],
+  "loan_payment": [
+    { "name": "a repayment of 20,000 plus 1,500 interest from the bank", "principal": 20000, "interest": 1500, "from": "bank", "lines": [ ["2500", 20000, 0], ["5370", 1500, 0], ["1010", 0, 21500] ] },
+    { "name": "no interest, from cash", "principal": 5000, "interest": 0, "from": "cash", "lines": [ ["2500", 5000, 0], ["1000", 0, 5000] ] }
+  ]
+}

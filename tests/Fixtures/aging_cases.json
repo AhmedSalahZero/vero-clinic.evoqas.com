@@ -1,0 +1,84 @@
+{
+  "_about": "How late an amount is. The due date is the invoice date plus the insurer's credit days; the days past due are counted to the day of the report. Not yet due (or due today) is 'current'; then 1-30, 31-60, 61-90 and over 90 days late. Worked out by hand.",
+  "as_of": "2026-11-02",
+  "cases": [
+    {
+      "invoice_date": "2026-11-02",
+      "terms": 30,
+      "days": -30,
+      "bucket": "current"
+    },
+    {
+      "invoice_date": "2026-10-03",
+      "terms": 30,
+      "days": 0,
+      "bucket": "current"
+    },
+    {
+      "invoice_date": "2026-10-02",
+      "terms": 30,
+      "days": 1,
+      "bucket": "d1_30"
+    },
+    {
+      "invoice_date": "2026-09-03",
+      "terms": 30,
+      "days": 30,
+      "bucket": "d1_30"
+    },
+    {
+      "invoice_date": "2026-09-02",
+      "terms": 30,
+      "days": 31,
+      "bucket": "d31_60"
+    },
+    {
+      "invoice_date": "2026-08-04",
+      "terms": 30,
+      "days": 60,
+      "bucket": "d31_60"
+    },
+    {
+      "invoice_date": "2026-08-03",
+      "terms": 30,
+      "days": 61,
+      "bucket": "d61_90"
+    },
+    {
+      "invoice_date": "2026-07-05",
+      "terms": 30,
+      "days": 90,
+      "bucket": "d61_90"
+    },
+    {
+      "invoice_date": "2026-07-04",
+      "terms": 30,
+      "days": 91,
+      "bucket": "over_90"
+    },
+    {
+      "invoice_date": "2026-11-02",
+      "terms": 0,
+      "days": 0,
+      "bucket": "current"
+    },
+    {
+      "invoice_date": "2026-10-01",
+      "terms": 0,
+      "days": 32,
+      "bucket": "d31_60"
+    },
+    {
+      "invoice_date": "2026-01-01",
+      "terms": 60,
+      "days": 245,
+      "bucket": "over_90"
+    },
+    {
+      "invoice_date": "2026-12-01",
+      "terms": 30,
+      "days": -59,
+      "bucket": "current"
+    }
+  ]
+}

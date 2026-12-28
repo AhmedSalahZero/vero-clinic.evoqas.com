@@ -1,0 +1,66 @@
+{
+  "_about": "Hand-worked sheet for the three statements. Amounts are debit minus credit per account (a credit balance is negative).",
+  "income": [
+    {
+      "why": "Revenue 17,000; discounts 1,000; commissions and outsourced lab are above gross profit; exchange gain/loss are 'other'",
+      "rows": [
+        {"code": "4010", "type": "income", "net": -10000}, {"code": "4020", "type": "income", "net": -5000}, {"code": "4070", "type": "income", "net": -2000},
+        {"code": "4090", "type": "income", "net": 1000}, {"code": "4100", "type": "income", "net": -200},
+        {"code": "5000", "type": "expense", "net": 800}, {"code": "5020", "type": "expense", "net": 1200}, {"code": "5100", "type": "expense", "net": 1500},
+        {"code": "5200", "type": "expense", "net": 3000}, {"code": "5300", "type": "expense", "net": 2000}, {"code": "5310", "type": "expense", "net": 500},
+        {"code": "5930", "type": "expense", "net": 100}
+      ],
+      "revenue": 17000, "discounts": 1000, "net_revenue": 16000, "cost": 3500, "gross_profit": 12500, "gross_margin": 78.1,
+      "opex": 5500, "operating_profit": 7000, "other": 100, "net_profit": 7100, "net_margin": 44.4
+    },
+    {
+      "why": "A loss: expenses are bigger than revenue",
+      "rows": [{"code": "4010", "type": "income", "net": -1000}, {"code": "5300", "type": "expense", "net": 1500}],
+      "revenue": 1000, "discounts": 0, "net_revenue": 1000, "cost": 0, "gross_profit": 1000, "gross_margin": 100,
+      "opex": 1500, "operating_profit": -500, "other": 0, "net_profit": -500, "net_margin": -50
+    },
+    {
+      "why": "Nothing happened: no percentages, no lines",
+      "rows": [],
+      "revenue": 0, "discounts": 0, "net_revenue": 0, "cost": 0, "gross_profit": 0, "gross_margin": null,
+      "opex": 0, "operating_profit": 0, "other": 0, "net_profit": 0, "net_margin": null
+    }
+  ],
+  "balance": [
+    {
+      "why": "Assets 17,000 = liabilities 4,900 + equity 12,100 (capital 7,100 - distributions 500 + retained 1,500 + this year 4,000)",
+      "rows": [
+        {"code": "1000", "type": "asset", "net": 2000}, {"code": "1010", "type": "asset", "net": 5000}, {"code": "1100", "type": "asset", "net": 1500}, {"code": "1110", "type": "asset", "net": 500},
+        {"code": "1300", "type": "asset", "net": 10000}, {"code": "1390", "type": "asset", "net": -2000},
+        {"code": "2000", "type": "liability", "net": -1200}, {"code": "2100", "type": "liability", "net": -300}, {"code": "2300", "type": "liability", "net": -400}, {"code": "2500", "type": "liability", "net": -3000},
+        {"code": "3000", "type": "equity", "net": -7100}, {"code": "3200", "type": "equity", "net": 500}, {"code": "3900", "type": "equity", "net": -1000}
+      ],
+      "current_profit": 4000, "prior_profit": 500,
+      "current_assets": 9000, "fixed_assets": 8000, "assets": 17000,
+      "current_liabilities": 1900, "long_term_liabilities": 3000, "liabilities": 4900,
+      "retained": 1500, "equity_total": 12100, "liabilities_and_equity": 17000, "difference": 0, "balanced": true
+    },
+    {
+      "why": "A missing 100 shows as a difference, never hidden",
+      "rows": [{"code": "1000", "type": "asset", "net": 1100}, {"code": "3000", "type": "equity", "net": -1000}],
+      "current_profit": 0, "prior_profit": 0,
+      "current_assets": 1100, "fixed_assets": 0, "assets": 1100,
+      "current_liabilities": 0, "long_term_liabilities": 0, "liabilities": 0,
+      "retained": 0, "equity_total": 1000, "liabilities_and_equity": 1000, "difference": 100, "balanced": false
+    }
+  ],
+  "cash_flow": [
+    {
+      "why": "Profit 2,000; depreciation 500; receivables up 300; stock down 100; suppliers up 200; VAT up 50; equipment 2,000; capital in 1,000; owners took 300 -> cash up 1,250",
+      "open":  {"1000": 1000, "1010": 2000, "1100": 500, "1200": 300, "1300": 5000, "1390": -1000, "2000": -400, "2100": -100, "3000": -7300},
+      "close": {"1000": 1250, "1010": 3000, "1100": 800, "1200": 200, "1300": 7000, "1390": -1500, "2000": -600, "2100": -150, "3000": -8300, "3200": 300},
+      "profit": 2000,
+      "operating": 2550, "investing": -2000, "financing": 700, "net_change": 1250, "opening_cash": 3000, "closing_cash": 4250, "reconciles": true
+    },
+    {
+      "why": "Nothing changed",
+      "open": {"1000": 100, "3000": -100}, "close": {"1000": 100, "3000": -100}, "profit": 0,
+      "operating": 0, "investing": 0, "financing": 0, "net_change": 0, "opening_cash": 100, "closing_cash": 100, "reconciles": true
+    }
+  ]
+}

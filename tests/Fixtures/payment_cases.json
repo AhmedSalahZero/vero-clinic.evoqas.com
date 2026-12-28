@@ -1,0 +1,24 @@
+{
+  "_about": "What a payment does to the books, worked out BY HAND. Cash goes to 1000, anything else (card, wallet, transfer) to the bank 1010. The patient's receivable (1100) is cleared by what the payment settles. When an invoice in a foreign currency is paid in that same currency at another rate, it settles the amount at the INVOICE's rate and the difference is a realised exchange gain (4100) or loss (5930). Example agreed: invoiced USD 100 at 50 = 5,000; paid USD 100 at 52 = 5,200 → receivable 5,000 cleared, gain 200.",
+  "main": "EGP",
+  "cases": [
+    { "name": "cash, main currency", "method": "cash", "amount": 500, "currency": "EGP", "rate": 1, "invoice_currency": "EGP", "invoice_rate": 1,
+      "received": 500, "cleared": 500, "fx": 0, "entry": [ ["1000", 500, 0], ["1100", 0, 500] ] },
+    { "name": "card goes to the bank", "method": "card", "amount": 500, "currency": "EGP", "rate": 1, "invoice_currency": "EGP", "invoice_rate": 1,
+      "received": 500, "cleared": 500, "fx": 0, "entry": [ ["1010", 500, 0], ["1100", 0, 500] ] },
+    { "name": "wallet and transfer also go to the bank", "method": "transfer", "amount": 228, "currency": "EGP", "rate": 1, "invoice_currency": "EGP", "invoice_rate": 1,
+      "received": 228, "cleared": 228, "fx": 0, "entry": [ ["1010", 228, 0], ["1100", 0, 228] ] },
+    { "name": "the agreed example: invoice USD 100 at 50, paid USD 100 at 52 in cash", "method": "cash", "amount": 100, "currency": "USD", "rate": 52, "invoice_currency": "USD", "invoice_rate": 50,
+      "received": 5200, "cleared": 5000, "fx": 200, "entry": [ ["1000", 5200, 0], ["1100", 0, 5000], ["4100", 0, 200] ] },
+    { "name": "a loss: USD 40 at 48 against an invoice at 50", "method": "cash", "amount": 40, "currency": "USD", "rate": 48, "invoice_currency": "USD", "invoice_rate": 50,
+      "received": 1920, "cleared": 2000, "fx": -80, "entry": [ ["1000", 1920, 0], ["5930", 80, 0], ["1100", 0, 2000] ] },
+    { "name": "paid at the same rate as the invoice: no difference", "method": "cash", "amount": 100, "currency": "USD", "rate": 50, "invoice_currency": "USD", "invoice_rate": 50,
+      "received": 5000, "cleared": 5000, "fx": 0, "entry": [ ["1000", 5000, 0], ["1100", 0, 5000] ] },
+    { "name": "a foreign payment of an invoice in the main currency: no difference", "method": "cash", "amount": 20, "currency": "USD", "rate": 50, "invoice_currency": "EGP", "invoice_rate": 1,
+      "received": 1000, "cleared": 1000, "fx": 0, "entry": [ ["1000", 1000, 0], ["1100", 0, 1000] ] },
+    { "name": "a USD invoice paid in the main currency: it settles what was handed over", "method": "cash", "amount": 5000, "currency": "EGP", "rate": 1, "invoice_currency": "USD", "invoice_rate": 50,
+      "received": 5000, "cleared": 5000, "fx": 0, "entry": [ ["1000", 5000, 0], ["1100", 0, 5000] ] },
+    { "name": "a third currency on a USD invoice: no difference is worked out", "method": "cash", "amount": 10, "currency": "EUR", "rate": 55, "invoice_currency": "USD", "invoice_rate": 50,
+      "received": 550, "cleared": 550, "fx": 0, "entry": [ ["1000", 550, 0], ["1100", 0, 550] ] }
+  ]
+}

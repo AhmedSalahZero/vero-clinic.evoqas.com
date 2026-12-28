@@ -1,0 +1,22 @@
+{
+  "_about": "A cashier's drawer, worked out by hand. Expected cash = opening float + cash received - cash paid out. Variance = counted - expected: a minus is a SHORTAGE (debit Cash over/short 5910, credit cash 1000), a plus an OVERAGE (debit cash, credit 5910). The example is the prototype's: float 2,000, cash collected 28,450, expected 30,450, counted 30,400, short by 50.",
+  "expected": [
+    { "float": 2000,  "cash_in": 28450, "cash_out": 0,   "expected": 30450 },
+    { "float": 1000,  "cash_in": 5000,  "cash_out": 300, "expected": 5700 },
+    { "float": 0,     "cash_in": 0,     "cash_out": 0,   "expected": 0 },
+    { "float": 500.5, "cash_in": 99.75, "cash_out": 0.25, "expected": 600 }
+  ],
+  "variance": [
+    { "counted": 30400, "expected": 30450, "variance": -50, "entry": [ ["5910", 50, 0], ["1000", 0, 50] ] },
+    { "counted": 30470, "expected": 30450, "variance": 20,  "entry": [ ["1000", 20, 0], ["5910", 0, 20] ] },
+    { "counted": 30450, "expected": 30450, "variance": 0,   "entry": [] },
+    { "counted": 0,     "expected": 100,   "variance": -100, "entry": [ ["5910", 100, 0], ["1000", 0, 100] ] }
+  ],
+  "counts": [
+    { "counts": { "200": 3, "100": 2, "50": 1, "20": 0, "10": 4, "5": 1, "1": 7, "0.5": 1, "0.25": 2 }, "total": 903 },
+    { "counts": { "200": 150, "100": 5 }, "total": 30500 },
+    { "counts": { "50": -2, "20": 3 }, "total": 60, "why": "a negative count is nothing" },
+    { "counts": {}, "total": 0 }
+  ],
+  "denominations": { "EGP": [200, 100, 50, 20, 10, 5, 1, 0.5, 0.25], "USD": [100, 50, 20, 10, 5, 1], "xyz": [100, 50, 20, 10, 5, 1] }
+}

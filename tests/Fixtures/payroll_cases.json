@@ -1,0 +1,34 @@
+{
+  "_about": "Monthly pay worked out by hand — for the finance expert to confirm. A day's pay is the full basic salary divided by 30 (or the clinic's number); an hour is a day's pay divided by 8; overtime is paid at 1.5 times the hour; a part month earns in proportion to the calendar days employed; absent and unpaid-leave days come off at a day's pay (never more than the basic earned); social insurance is a % of the insurance salary (employee share 11%, employer share 18.75% in these examples — the clinic enters its own); net = gross − employee insurance − income tax − fixed deductions − this month's other deduction.",
+  "defaults": { "basic": 6000, "allowances": 0, "fixed_deductions": 0, "insured": false, "insurance_base": null, "employee_percent": 11, "employer_percent": 18.75, "income_tax": 0, "bonus": 0, "other_deduction": 0, "absent_days": 0, "unpaid_days": 0, "late_minutes": 0, "overtime_hours": 0, "employed_days": 30, "month_days": 30, "divisor": 30, "hours_per_day": 8, "overtime_multiplier": 1.5, "deduct_late": false },
+  "cases": [
+    { "name": "basic salary only", "in": {}, "out": { "gross": 6000, "net": 6000, "employer_cost": 6000 } },
+    { "name": "with an allowance of 600", "in": { "allowances": 600 }, "out": { "gross": 6600, "net": 6600 } },
+    { "name": "insured on the basic salary: employee 660, employer 1125", "in": { "insured": true }, "out": { "gross": 6000, "employee_insurance": 660, "employer_insurance": 1125, "net": 5340, "employer_cost": 7125 } },
+    { "name": "insured on a lower insurance salary of 4000", "in": { "insured": true, "insurance_base": 4000 }, "out": { "employee_insurance": 440, "employer_insurance": 750, "net": 5560, "employer_cost": 6750 } },
+    { "name": "not insured: the percentages are not applied", "in": { "insured": false, "employee_percent": 11 }, "out": { "employee_insurance": 0, "employer_insurance": 0, "net": 6000 } },
+    { "name": "two days absent (200 a day)", "in": { "absent_days": 2 }, "out": { "absence_deduction": 400, "gross": 5600, "net": 5600 } },
+    { "name": "one absent and one unpaid-leave day count the same", "in": { "absent_days": 1, "unpaid_days": 1 }, "out": { "absence_deduction": 400, "gross": 5600 } },
+    { "name": "overtime 5 hours: 25 an hour × 1.5", "in": { "overtime_hours": 5 }, "out": { "overtime_pay": 187.5, "gross": 6187.5 } },
+    { "name": "90 minutes late, late time is deducted: 1.5 hours at 25", "in": { "late_minutes": 90, "deduct_late": true }, "out": { "late_deduction": 37.5, "gross": 5962.5 } },
+    { "name": "90 minutes late, late time is NOT deducted", "in": { "late_minutes": 90, "deduct_late": false }, "out": { "late_deduction": 0, "gross": 6000 } },
+    { "name": "joined in the middle of the month: 15 of 30 days, basic 6000 and allowance 600", "in": { "allowances": 600, "employed_days": 15 }, "out": { "basic": 3000, "allowances": 300, "gross": 3300, "net": 3300 } },
+    { "name": "…and insured: insurance on half the base", "in": { "allowances": 600, "employed_days": 15, "insured": true }, "out": { "employee_insurance": 330, "employer_insurance": 562.5, "net": 2970, "employer_cost": 3862.5 } },
+    { "name": "part month with an absence (a day is still 6000 ÷ 30 for a person on 3000 earned)", "in": { "basic": 3000, "employed_days": 20, "month_days": 30, "absent_days": 1 }, "out": { "basic": 2000, "absence_deduction": 100, "gross": 1900 } },
+    { "name": "income tax 250, a fixed deduction 100, a deduction for this month 50", "in": { "income_tax": 250, "fixed_deductions": 100, "other_deduction": 50 }, "out": { "gross": 6000, "net": 5600 } },
+    { "name": "a bonus of 300", "in": { "bonus": 300 }, "out": { "gross": 6300, "net": 6300 } },
+    { "name": "so many absent days that the whole basic is lost: never below nothing for the basic", "in": { "allowances": 600, "absent_days": 40 }, "out": { "absence_deduction": 6000, "gross": 600, "net": 600 } },
+    { "name": "deductions bigger than the pay: a negative net is flagged", "in": { "basic": 600, "income_tax": 700 }, "out": { "gross": 600, "net": -100, "negative": true } },
+    { "name": "cents: one day absent on 5000 ÷ 30 = 166.67", "in": { "basic": 5000, "absent_days": 1 }, "out": { "absence_deduction": 166.67, "gross": 4833.33 } },
+    { "name": "a clinic that divides by 26: two days on 6500", "in": { "basic": 6500, "divisor": 26, "absent_days": 2 }, "out": { "absence_deduction": 500, "gross": 6000 } },
+    { "name": "everything together", "in": { "basic": 8000, "allowances": 1000, "insured": true, "overtime_hours": 4, "absent_days": 1, "bonus": 500, "income_tax": 300, "fixed_deductions": 150 }, "out": { "overtime_pay": 200, "absence_deduction": 266.67, "gross": 9433.33, "employee_insurance": 880, "employer_insurance": 1500, "net": 8103.33, "employer_cost": 10933.33 } }
+  ],
+  "entries": [
+    { "name": "a branch with insurance, tax and a deduction", "totals": { "gross": 10000, "employer_insurance": 1500, "employee_insurance": 1000, "income_tax": 300, "deductions": 200, "net": 8500 },
+      "lines": [ ["5200", 10000, 0], ["5210", 1500, 0], ["2200", 0, 8500], ["2210", 0, 2500], ["2220", 0, 300], ["2230", 0, 200] ] },
+    { "name": "salaries only, nothing withheld", "totals": { "gross": 6000, "employer_insurance": 0, "employee_insurance": 0, "income_tax": 0, "deductions": 0, "net": 6000 },
+      "lines": [ ["5200", 6000, 0], ["2200", 0, 6000] ] },
+    { "name": "insurance without tax", "totals": { "gross": 6000, "employer_insurance": 1125, "employee_insurance": 660, "income_tax": 0, "deductions": 0, "net": 5340 },
+      "lines": [ ["5200", 6000, 0], ["5210", 1125, 0], ["2200", 0, 5340], ["2210", 0, 1785] ] }
+  ]
+}

@@ -1,0 +1,672 @@
+{
+  "_about": "Credit notes, worked out BY HAND. Crediting part of an invoice line takes the same share of its amount, its discount and its VAT; crediting everything that is left takes exactly what is left, so the pieces add up to the line to the cent. The credit note's entry mirrors the invoice's: debit revenue (before discount) and VAT payable, credit discounts allowed and the patient's receivable. After a credit note the patient may have paid more than he now owes: that part is given back.",
+  "portions": [
+    {
+      "qty": 2,
+      "total": 1000,
+      "already_qty": 0,
+      "already_total": 0,
+      "credit_qty": 1,
+      "portion": 500,
+      "why": "half of two"
+    },
+    {
+      "qty": 2,
+      "total": 1000,
+      "already_qty": 0,
+      "already_total": 0,
+      "credit_qty": 2,
+      "portion": 1000
+    },
+    {
+      "qty": 2,
+      "total": 1000,
+      "already_qty": 1,
+      "already_total": 500,
+      "credit_qty": 1,
+      "portion": 500,
+      "why": "the last one takes what is left"
+    },
+    {
+      "qty": 3,
+      "total": 100,
+      "already_qty": 0,
+      "already_total": 0,
+      "credit_qty": 1,
+      "portion": 33.33
+    },
+    {
+      "qty": 3,
+      "total": 100,
+      "already_qty": 1,
+      "already_total": 33.33,
+      "credit_qty": 1,
+      "portion": 33.33
+    },
+    {
+      "qty": 3,
+      "total": 100,
+      "already_qty": 2,
+      "already_total": 66.66,
+      "credit_qty": 1,
+      "portion": 33.34,
+      "why": "the cent that was left over"
+    },
+    {
+      "qty": 1,
+      "total": 450,
+      "already_qty": 0,
+      "already_total": 0,
+      "credit_qty": 1,
+      "portion": 450
+    },
+    {
+      "qty": 4,
+      "total": 126,
+      "already_qty": 0,
+      "already_total": 0,
+      "credit_qty": 3,
+      "portion": 94.5
+    },
+    {
+      "qty": 2,
+      "total": 1000,
+      "already_qty": 1,
+      "already_total": 500,
+      "credit_qty": 5,
+      "portion": 500,
+      "why": "asking for more than is left gives what is left"
+    }
+  ],
+  "entries": [
+    {
+      "name": "A. a whole self-pay consultation of 450",
+      "lines": [
+        {
+          "category": "cons",
+          "amount": 450
+        }
+      ],
+      "discount": 0,
+      "vat": 0,
+      "entry": [
+        [
+          "4010",
+          450,
+          0
+        ],
+        [
+          "1100",
+          0,
+          450
+        ]
+      ]
+    },
+    {
+      "name": "B. a taxable laser, 1,500 + 210 VAT",
+      "lines": [
+        {
+          "category": "derm",
+          "amount": 1500
+        }
+      ],
+      "discount": 0,
+      "vat": 210,
+      "entry": [
+        [
+          "4040",
+          1500,
+          0
+        ],
+        [
+          "2100",
+          210,
+          0
+        ],
+        [
+          "1100",
+          0,
+          1710
+        ]
+      ]
+    },
+    {
+      "name": "C. the ECG of an invoice that had a 10% discount (300, discount 30)",
+      "lines": [
+        {
+          "category": "proc",
+          "amount": 300
+        }
+      ],
+      "discount": 30,
+      "vat": 0,
+      "entry": [
+        [
+          "4020",
+          300,
+          0
+        ],
+        [
+          "4090",
+          0,
+          30
+        ],
+        [
+          "1100",
+          0,
+          270
+        ]
+      ]
+    },
+    {
+      "name": "D. one of two ECGs",
+      "lines": [
+        {
+          "category": "proc",
+          "amount": 300
+        }
+      ],
+      "discount": 0,
+      "vat": 0,
+      "entry": [
+        [
+          "4020",
+          300,
+          0
+        ],
+        [
+          "1100",
+          0,
+          300
+        ]
+      ]
+    },
+    {
+      "name": "E. one of two lasers with discount and VAT (1,500, discount 150, VAT 189)",
+      "lines": [
+        {
+          "category": "derm",
+          "amount": 1500
+        }
+      ],
+      "discount": 150,
+      "vat": 189,
+      "entry": [
+        [
+          "4040",
+          1500,
+          0
+        ],
+        [
+          "2100",
+          189,
+          0
+        ],
+        [
+          "4090",
+          0,
+          150
+        ],
+        [
+          "1100",
+          0,
+          1539
+        ]
+      ]
+    },
+    {
+      "name": "F. a service that was given 100% off: nothing is owed back",
+      "lines": [
+        {
+          "category": "cons",
+          "amount": 450
+        }
+      ],
+      "discount": 450,
+      "vat": 0,
+      "entry": [
+        [
+          "4010",
+          450,
+          0
+        ],
+        [
+          "4090",
+          0,
+          450
+        ]
+      ]
+    },
+    {
+      "name": "G. two categories on one credit note",
+      "lines": [
+        {
+          "category": "cons",
+          "amount": 450
+        },
+        {
+          "category": "proc",
+          "amount": 300
+        }
+      ],
+      "discount": 0,
+      "vat": 0,
+      "entry": [
+        [
+          "4010",
+          450,
+          0
+        ],
+        [
+          "4020",
+          300,
+          0
+        ],
+        [
+          "1100",
+          0,
+          750
+        ]
+      ]
+    },
+    {
+      "name": "H. an insured invoice: a 500 consultation taken back, the insurer no longer owes 400 of it",
+      "lines": [
+        {
+          "category": "cons",
+          "amount": 500
+        }
+      ],
+      "discount": 0,
+      "vat": 0,
+      "insurer": 400,
+      "entry": [
+        [
+          "4010",
+          500,
+          0
+        ],
+        [
+          "1100",
+          0,
+          100
+        ],
+        [
+          "1110",
+          0,
+          400
+        ]
+      ]
+    },
+    {
+      "name": "I. an insured invoice with a discount: a 450 line taken back, patient 90, insurer 360",
+      "lines": [
+        {
+          "category": "cons",
+          "amount": 500
+        }
+      ],
+      "discount": 50,
+      "vat": 0,
+      "insurer": 360,
+      "entry": [
+        [
+          "4010",
+          500,
+          0
+        ],
+        [
+          "4090",
+          0,
+          50
+        ],
+        [
+          "1100",
+          0,
+          90
+        ],
+        [
+          "1110",
+          0,
+          360
+        ]
+      ]
+    }
+  ],
+  "overpaid": [
+    {
+      "share": 1000,
+      "credited": 450,
+      "paid": 1000,
+      "overpaid": 450
+    },
+    {
+      "share": 1000,
+      "credited": 450,
+      "paid": 600,
+      "overpaid": 50
+    },
+    {
+      "share": 1000,
+      "credited": 450,
+      "paid": 0,
+      "overpaid": 0
+    },
+    {
+      "share": 1000,
+      "credited": 450,
+      "paid": 300,
+      "overpaid": 0,
+      "why": "he still owes 250"
+    },
+    {
+      "share": 1000,
+      "credited": 1000,
+      "paid": 1000,
+      "overpaid": 1000
+    },
+    {
+      "share": 1000,
+      "credited": 0,
+      "paid": 1000,
+      "overpaid": 0
+    }
+  ],
+  "status": [
+    {
+      "total": 1140,
+      "patient": 228,
+      "insurer": 912,
+      "paid": 0,
+      "credited": 0,
+      "status": "unpaid",
+      "due": 228
+    },
+    {
+      "total": 1140,
+      "patient": 228,
+      "insurer": 912,
+      "paid": 100,
+      "credited": 0,
+      "status": "partial",
+      "due": 128
+    },
+    {
+      "total": 1140,
+      "patient": 228,
+      "insurer": 912,
+      "paid": 228,
+      "credited": 0,
+      "status": "paid",
+      "due": 0
+    },
+    {
+      "total": 1140,
+      "patient": 228,
+      "insurer": 912,
+      "paid": 100,
+      "credited": 128,
+      "status": "paid",
+      "due": 0,
+      "why": "a credit note settled the rest"
+    },
+    {
+      "total": 700,
+      "patient": 0,
+      "insurer": 700,
+      "paid": 0,
+      "credited": 0,
+      "status": "insurer",
+      "due": 0
+    },
+    {
+      "total": 0,
+      "patient": 0,
+      "insurer": 0,
+      "paid": 0,
+      "credited": 0,
+      "status": "free",
+      "due": 0
+    },
+    {
+      "total": 1000,
+      "patient": 1000,
+      "insurer": 0,
+      "paid": 0,
+      "credited": 50,
+      "status": "unpaid",
+      "due": 950
+    }
+  ],
+  "refund_limits": {
+    "default_staff": 500,
+    "cases": [
+      {
+        "role": "cashier",
+        "amount": 500,
+        "staff_limit": null,
+        "allowed": true
+      },
+      {
+        "role": "cashier",
+        "amount": 500.01,
+        "staff_limit": null,
+        "allowed": false
+      },
+      {
+        "role": "receptionist",
+        "amount": 600,
+        "staff_limit": null,
+        "allowed": false
+      },
+      {
+        "role": "receptionist",
+        "amount": 600,
+        "staff_limit": 1000,
+        "allowed": true
+      },
+      {
+        "role": "branch_manager",
+        "amount": 99999,
+        "staff_limit": null,
+        "allowed": true
+      },
+      {
+        "role": "accountant",
+        "amount": 99999,
+        "staff_limit": null,
+        "allowed": true
+      },
+      {
+        "role": "owner",
+        "amount": 99999,
+        "staff_limit": 0,
+        "allowed": true
+      }
+    ]
+  },
+  "insured": [
+    {
+      "name": "a covered line taken out of two",
+      "copay": 20,
+      "before": [
+        {
+          "total": 1140,
+          "covered": true,
+          "vat": 140
+        },
+        {
+          "total": 500,
+          "covered": true,
+          "vat": 0
+        }
+      ],
+      "after": [
+        {
+          "total": 1140,
+          "covered": true,
+          "vat": 140
+        }
+      ],
+      "patient_before": 328,
+      "insurer_before": 1312,
+      "patient_after": 228,
+      "insurer_after": 912,
+      "patient_reduction": 100,
+      "insurer_reduction": 400,
+      "wht_rate": 1,
+      "tax_before": 12.0,
+      "tax_after": 8.0
+    },
+    {
+      "name": "an uncovered line taken out: only the patient owes less",
+      "copay": 20,
+      "before": [
+        {
+          "total": 500,
+          "covered": true,
+          "vat": 0
+        },
+        {
+          "total": 200,
+          "covered": false,
+          "vat": 0
+        }
+      ],
+      "after": [
+        {
+          "total": 500,
+          "covered": true,
+          "vat": 0
+        }
+      ],
+      "patient_before": 300,
+      "insurer_before": 400,
+      "patient_after": 100,
+      "insurer_after": 400,
+      "patient_reduction": 200,
+      "insurer_reduction": 0,
+      "wht_rate": 1,
+      "tax_before": 4.0,
+      "tax_after": 4.0
+    },
+    {
+      "name": "rounding to the whole pound: 533 covered, then 333",
+      "copay": 20,
+      "before": [
+        {
+          "total": 333,
+          "covered": true,
+          "vat": 0
+        },
+        {
+          "total": 200,
+          "covered": true,
+          "vat": 0
+        }
+      ],
+      "after": [
+        {
+          "total": 333,
+          "covered": true,
+          "vat": 0
+        }
+      ],
+      "patient_before": 107,
+      "insurer_before": 426,
+      "patient_after": 67,
+      "insurer_after": 266,
+      "patient_reduction": 40,
+      "insurer_reduction": 160,
+      "wht_rate": 1,
+      "tax_before": 4.26,
+      "tax_after": 2.66
+    },
+    {
+      "name": "a corporate client that pays everything",
+      "copay": 0,
+      "before": [
+        {
+          "total": 700,
+          "covered": true,
+          "vat": 0
+        },
+        {
+          "total": 300,
+          "covered": true,
+          "vat": 0
+        }
+      ],
+      "after": [
+        {
+          "total": 700,
+          "covered": true,
+          "vat": 0
+        }
+      ],
+      "patient_before": 0,
+      "insurer_before": 1000,
+      "patient_after": 0,
+      "insurer_after": 700,
+      "patient_reduction": 0,
+      "insurer_reduction": 300,
+      "wht_rate": 1,
+      "tax_before": 10.0,
+      "tax_after": 7.0
+    },
+    {
+      "name": "after a discount and VAT (lines already at their totals)",
+      "copay": 20,
+      "before": [
+        {
+          "total": 1026,
+          "covered": true,
+          "vat": 126
+        },
+        {
+          "total": 450,
+          "covered": true,
+          "vat": 0
+        }
+      ],
+      "after": [
+        {
+          "total": 1026,
+          "covered": true,
+          "vat": 126
+        }
+      ],
+      "patient_before": 295,
+      "insurer_before": 1181,
+      "patient_after": 205,
+      "insurer_after": 821,
+      "patient_reduction": 90,
+      "insurer_reduction": 360,
+      "wht_rate": 1,
+      "tax_before": 10.8,
+      "tax_after": 7.2
+    },
+    {
+      "name": "everything taken out",
+      "copay": 20,
+      "before": [
+        {
+          "total": 500,
+          "covered": true,
+          "vat": 0
+        }
+      ],
+      "after": [],
+      "patient_before": 100,
+      "insurer_before": 400,
+      "patient_after": 0,
+      "insurer_after": 0,
+      "patient_reduction": 100,
+      "insurer_reduction": 400,
+      "wht_rate": 1,
+      "tax_before": 4.0,
+      "tax_after": 0.0
+    }
+  ],
+  "_insured_note": "For an insured invoice: what is left of it is split again (co-pay on what is covered, to the whole pound), each of the patient and the insurer owes less by the difference, and the withholding tax follows the insurer's new share (1%, before VAT)."
+}

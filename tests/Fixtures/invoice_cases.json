@@ -1,0 +1,802 @@
+{
+  "_about": "Invoices and their journal entries, worked out BY HAND. Prices exclude VAT (14%, only on taxable lines). The discount is taken off the subtotal, shared across the lines in proportion to their amounts, and VAT is worked out on what is left. total = subtotal - discount + VAT. An insured patient pays the co-pay % of what the contract covers (rounded to the whole pound) plus whatever is not covered; the insurer pays the rest. Withholding tax = rate x the insurer's share WITHOUT its VAT. Entry: debit the patient's and the insurer's receivable and the discount; credit revenue by category (before discount, without VAT) and VAT payable.",
+  "vat_rate": 14,
+  "cases": [
+    {
+      "name": "A. a plain self-pay consultation",
+      "lines": [
+        {
+          "category": "cons",
+          "quantity": 1,
+          "price": 450,
+          "taxable": false,
+          "covered": true
+        }
+      ],
+      "discount": {
+        "type": "percent",
+        "value": 0
+      },
+      "copay": null,
+      "wht_rate": 1,
+      "expect": {
+        "subtotal": 450,
+        "discount": 0,
+        "vat": 0,
+        "total": 450,
+        "patient": 450,
+        "insurer": 0,
+        "wht": 0
+      },
+      "entry": [
+        [
+          "1100",
+          450,
+          0
+        ],
+        [
+          "4010",
+          0,
+          450
+        ]
+      ]
+    },
+    {
+      "name": "B. a taxable service: laser 1,500 + 14% VAT",
+      "lines": [
+        {
+          "category": "derm",
+          "quantity": 1,
+          "price": 1500,
+          "taxable": true,
+          "covered": true
+        }
+      ],
+      "discount": {
+        "type": "percent",
+        "value": 0
+      },
+      "copay": null,
+      "wht_rate": 1,
+      "expect": {
+        "subtotal": 1500,
+        "discount": 0,
+        "vat": 210,
+        "total": 1710,
+        "patient": 1710,
+        "insurer": 0,
+        "wht": 0
+      },
+      "entry": [
+        [
+          "1100",
+          1710,
+          0
+        ],
+        [
+          "4040",
+          0,
+          1500
+        ],
+        [
+          "2100",
+          0,
+          210
+        ]
+      ]
+    },
+    {
+      "name": "C. the agreed example: insured, 1,000 + 14% VAT = 1,140, co-pay 20%",
+      "lines": [
+        {
+          "category": "derm",
+          "quantity": 1,
+          "price": 1000,
+          "taxable": true,
+          "covered": true
+        }
+      ],
+      "discount": {
+        "type": "percent",
+        "value": 0
+      },
+      "copay": 20,
+      "wht_rate": 1,
+      "expect": {
+        "subtotal": 1000,
+        "discount": 0,
+        "vat": 140,
+        "total": 1140,
+        "patient": 228,
+        "insurer": 912,
+        "wht": 8
+      },
+      "entry": [
+        [
+          "1100",
+          228,
+          0
+        ],
+        [
+          "1110",
+          912,
+          0
+        ],
+        [
+          "4040",
+          0,
+          1000
+        ],
+        [
+          "2100",
+          0,
+          140
+        ]
+      ]
+    },
+    {
+      "name": "D. 10% discount on two services",
+      "lines": [
+        {
+          "category": "cons",
+          "quantity": 1,
+          "price": 450,
+          "taxable": false,
+          "covered": true
+        },
+        {
+          "category": "proc",
+          "quantity": 1,
+          "price": 300,
+          "taxable": false,
+          "covered": true
+        }
+      ],
+      "discount": {
+        "type": "percent",
+        "value": 10
+      },
+      "copay": null,
+      "wht_rate": 1,
+      "expect": {
+        "subtotal": 750,
+        "discount": 75,
+        "vat": 0,
+        "total": 675,
+        "patient": 675,
+        "insurer": 0,
+        "wht": 0
+      },
+      "entry": [
+        [
+          "1100",
+          675,
+          0
+        ],
+        [
+          "4090",
+          75,
+          0
+        ],
+        [
+          "4010",
+          0,
+          450
+        ],
+        [
+          "4020",
+          0,
+          300
+        ]
+      ]
+    },
+    {
+      "name": "E. a discount of 150 shared between a taxable and a non-taxable line",
+      "lines": [
+        {
+          "category": "derm",
+          "quantity": 1,
+          "price": 1100,
+          "taxable": true,
+          "covered": true
+        },
+        {
+          "category": "cons",
+          "quantity": 1,
+          "price": 400,
+          "taxable": false,
+          "covered": true
+        }
+      ],
+      "discount": {
+        "type": "amount",
+        "value": 150
+      },
+      "copay": null,
+      "wht_rate": 1,
+      "expect": {
+        "subtotal": 1500,
+        "discount": 150,
+        "vat": 138.6,
+        "total": 1488.6,
+        "patient": 1488.6,
+        "insurer": 0,
+        "wht": 0
+      },
+      "entry": [
+        [
+          "1100",
+          1488.6,
+          0
+        ],
+        [
+          "4090",
+          150,
+          0
+        ],
+        [
+          "4010",
+          0,
+          400
+        ],
+        [
+          "4040",
+          0,
+          1100
+        ],
+        [
+          "2100",
+          0,
+          138.6
+        ]
+      ]
+    },
+    {
+      "name": "F. insured, one service the contract does not cover",
+      "lines": [
+        {
+          "category": "cons",
+          "quantity": 1,
+          "price": 500,
+          "taxable": false,
+          "covered": true
+        },
+        {
+          "category": "derm",
+          "quantity": 1,
+          "price": 200,
+          "taxable": false,
+          "covered": false
+        }
+      ],
+      "discount": {
+        "type": "percent",
+        "value": 0
+      },
+      "copay": 20,
+      "wht_rate": 1,
+      "expect": {
+        "subtotal": 700,
+        "discount": 0,
+        "vat": 0,
+        "total": 700,
+        "patient": 300,
+        "insurer": 400,
+        "wht": 4
+      },
+      "entry": [
+        [
+          "1100",
+          300,
+          0
+        ],
+        [
+          "1110",
+          400,
+          0
+        ],
+        [
+          "4010",
+          0,
+          500
+        ],
+        [
+          "4040",
+          0,
+          200
+        ]
+      ]
+    },
+    {
+      "name": "G. the co-pay is rounded to the whole pound: 333 at 20% is 66.6, so 67",
+      "lines": [
+        {
+          "category": "cons",
+          "quantity": 1,
+          "price": 333,
+          "taxable": false,
+          "covered": true
+        }
+      ],
+      "discount": {
+        "type": "percent",
+        "value": 0
+      },
+      "copay": 20,
+      "wht_rate": 1,
+      "expect": {
+        "subtotal": 333,
+        "discount": 0,
+        "vat": 0,
+        "total": 333,
+        "patient": 67,
+        "insurer": 266,
+        "wht": 2.66
+      },
+      "entry": [
+        [
+          "1100",
+          67,
+          0
+        ],
+        [
+          "1110",
+          266,
+          0
+        ],
+        [
+          "4010",
+          0,
+          333
+        ]
+      ]
+    },
+    {
+      "name": "H. a 100% discount: a free service, no receivable",
+      "lines": [
+        {
+          "category": "cons",
+          "quantity": 1,
+          "price": 450,
+          "taxable": false,
+          "covered": true
+        }
+      ],
+      "discount": {
+        "type": "percent",
+        "value": 100
+      },
+      "copay": null,
+      "wht_rate": 1,
+      "expect": {
+        "subtotal": 450,
+        "discount": 450,
+        "vat": 0,
+        "total": 0,
+        "patient": 0,
+        "insurer": 0,
+        "wht": 0
+      },
+      "entry": [
+        [
+          "4090",
+          450,
+          0
+        ],
+        [
+          "4010",
+          0,
+          450
+        ]
+      ]
+    },
+    {
+      "name": "I. two categories that share a revenue account are one line in the entry",
+      "lines": [
+        {
+          "category": "cons",
+          "quantity": 1,
+          "price": 450,
+          "taxable": false,
+          "covered": true
+        },
+        {
+          "category": "vac",
+          "quantity": 1,
+          "price": 350,
+          "taxable": false,
+          "covered": true
+        }
+      ],
+      "discount": {
+        "type": "percent",
+        "value": 0
+      },
+      "copay": null,
+      "wht_rate": 1,
+      "expect": {
+        "subtotal": 800,
+        "discount": 0,
+        "vat": 0,
+        "total": 800,
+        "patient": 800,
+        "insurer": 0,
+        "wht": 0
+      },
+      "entry": [
+        [
+          "1100",
+          800,
+          0
+        ],
+        [
+          "4010",
+          0,
+          800
+        ]
+      ]
+    },
+    {
+      "name": "J. quantity: two ECGs at 300",
+      "lines": [
+        {
+          "category": "proc",
+          "quantity": 2,
+          "price": 300,
+          "taxable": false,
+          "covered": true
+        }
+      ],
+      "discount": {
+        "type": "percent",
+        "value": 0
+      },
+      "copay": null,
+      "wht_rate": 1,
+      "expect": {
+        "subtotal": 600,
+        "discount": 0,
+        "vat": 0,
+        "total": 600,
+        "patient": 600,
+        "insurer": 0,
+        "wht": 0
+      },
+      "entry": [
+        [
+          "1100",
+          600,
+          0
+        ],
+        [
+          "4020",
+          0,
+          600
+        ]
+      ]
+    },
+    {
+      "name": "K. insured with VAT and a 10% discount",
+      "lines": [
+        {
+          "category": "derm",
+          "quantity": 1,
+          "price": 1000,
+          "taxable": true,
+          "covered": true
+        },
+        {
+          "category": "cons",
+          "quantity": 1,
+          "price": 500,
+          "taxable": false,
+          "covered": true
+        }
+      ],
+      "discount": {
+        "type": "percent",
+        "value": 10
+      },
+      "copay": 20,
+      "wht_rate": 1,
+      "expect": {
+        "subtotal": 1500,
+        "discount": 150,
+        "vat": 126,
+        "total": 1476,
+        "patient": 295,
+        "insurer": 1181,
+        "wht": 10.8
+      },
+      "entry": [
+        [
+          "1100",
+          295,
+          0
+        ],
+        [
+          "1110",
+          1181,
+          0
+        ],
+        [
+          "4090",
+          150,
+          0
+        ],
+        [
+          "4010",
+          0,
+          500
+        ],
+        [
+          "4040",
+          0,
+          1000
+        ],
+        [
+          "2100",
+          0,
+          126
+        ]
+      ]
+    },
+    {
+      "name": "L. a corporate client that pays everything (co-pay 0), withholding 1%",
+      "lines": [
+        {
+          "category": "cons",
+          "quantity": 1,
+          "price": 700,
+          "taxable": false,
+          "covered": true
+        }
+      ],
+      "discount": {
+        "type": "percent",
+        "value": 0
+      },
+      "copay": 0,
+      "wht_rate": 1,
+      "expect": {
+        "subtotal": 700,
+        "discount": 0,
+        "vat": 0,
+        "total": 700,
+        "patient": 0,
+        "insurer": 700,
+        "wht": 7
+      },
+      "entry": [
+        [
+          "1110",
+          700,
+          0
+        ],
+        [
+          "4010",
+          0,
+          700
+        ]
+      ]
+    },
+    {
+      "name": "M. withholding tax rate overridden on the invoice (5%)",
+      "lines": [
+        {
+          "category": "derm",
+          "quantity": 1,
+          "price": 1000,
+          "taxable": true,
+          "covered": true
+        }
+      ],
+      "discount": {
+        "type": "percent",
+        "value": 0
+      },
+      "copay": 20,
+      "wht_rate": 5,
+      "expect": {
+        "subtotal": 1000,
+        "discount": 0,
+        "vat": 140,
+        "total": 1140,
+        "patient": 228,
+        "insurer": 912,
+        "wht": 40
+      },
+      "entry": [
+        [
+          "1100",
+          228,
+          0
+        ],
+        [
+          "1110",
+          912,
+          0
+        ],
+        [
+          "4040",
+          0,
+          1000
+        ],
+        [
+          "2100",
+          0,
+          140
+        ]
+      ]
+    },
+    {
+      "name": "N. an empty invoice has no entry",
+      "lines": [],
+      "discount": {
+        "type": "percent",
+        "value": 0
+      },
+      "copay": null,
+      "wht_rate": 1,
+      "expect": {
+        "subtotal": 0,
+        "discount": 0,
+        "vat": 0,
+        "total": 0,
+        "patient": 0,
+        "insurer": 0,
+        "wht": 0
+      },
+      "entry": []
+    },
+    {
+      "name": "O. a package of 6 laser sessions sold for 1,800 + 14% VAT: the value waits in 2300, not in revenue",
+      "lines": [
+        {
+          "category": "pkg",
+          "quantity": 1,
+          "price": 1800,
+          "taxable": true,
+          "covered": true
+        }
+      ],
+      "discount": {
+        "type": "percent",
+        "value": 0
+      },
+      "copay": null,
+      "wht_rate": 1,
+      "expect": {
+        "subtotal": 1800,
+        "discount": 0,
+        "vat": 252,
+        "total": 2052,
+        "patient": 2052,
+        "insurer": 0,
+        "wht": 0
+      },
+      "entry": [
+        [
+          "1100",
+          2052,
+          0
+        ],
+        [
+          "2300",
+          0,
+          1800
+        ],
+        [
+          "2100",
+          0,
+          252
+        ]
+      ]
+    },
+    {
+      "name": "P. the same package with a 10% discount: the discount is booked when it is sold",
+      "lines": [
+        {
+          "category": "pkg",
+          "quantity": 1,
+          "price": 1800,
+          "taxable": true,
+          "covered": true
+        }
+      ],
+      "discount": {
+        "type": "percent",
+        "value": 10
+      },
+      "copay": null,
+      "wht_rate": 1,
+      "expect": {
+        "subtotal": 1800,
+        "discount": 180,
+        "vat": 226.8,
+        "total": 1846.8,
+        "patient": 1846.8,
+        "insurer": 0,
+        "wht": 0
+      },
+      "entry": [
+        [
+          "1100",
+          1846.8,
+          0
+        ],
+        [
+          "4090",
+          180,
+          0
+        ],
+        [
+          "2300",
+          0,
+          1800
+        ],
+        [
+          "2100",
+          0,
+          226.8
+        ]
+      ]
+    },
+    {
+      "name": "Q. a consultation and a package on one invoice",
+      "lines": [
+        {
+          "category": "cons",
+          "quantity": 1,
+          "price": 450,
+          "taxable": false,
+          "covered": true
+        },
+        {
+          "category": "pkg",
+          "quantity": 1,
+          "price": 1800,
+          "taxable": true,
+          "covered": true
+        }
+      ],
+      "discount": {
+        "type": "percent",
+        "value": 0
+      },
+      "copay": null,
+      "wht_rate": 1,
+      "expect": {
+        "subtotal": 2250,
+        "discount": 0,
+        "vat": 252,
+        "total": 2502,
+        "patient": 2502,
+        "insurer": 0,
+        "wht": 0
+      },
+      "entry": [
+        [
+          "1100",
+          2502,
+          0
+        ],
+        [
+          "2300",
+          0,
+          1800
+        ],
+        [
+          "4010",
+          0,
+          450
+        ],
+        [
+          "2100",
+          0,
+          252
+        ]
+      ]
+    }
+  ]
+}

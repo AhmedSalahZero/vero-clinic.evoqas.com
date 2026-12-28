@@ -1,0 +1,217 @@
+// @vitest-environment jsdom
+// Vero Clinics — doctors & commissions screens (run: npm test)
+// Location: tests/js/doctors.spec.js
+// Covers: the overview, one doctor (pending amounts, paying, pay terms form), and the printed statement — in both languages.
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { button, click, ctx, lastCall, mount, pick, reset, type, ui } from './helpers.js';
+
+vi.mock('@inertiajs/vue3', async () => (await import('./helpers.js')).inertiaMock());
+
+const { default: Index } = await import('@/Pages/Doctors/Index.vue');
+const { default: Show } = await import('@/Pages/Doctors/Show.vue');
+const { default: Statement } = await import('@/Pages/Doctors/Statement.vue');
+
+beforeEach(() => reset());
+
+const contract = { id: 1, starts_on: '2026-01-01', percent: 40, categories: ['cons', 'proc', 'dent', 'derm'], fixed_monthly: null, notes: null, fees_count: 1, fees: [{ service_id: 7, fee: 150 }] };
+const doctor = (over = {}) => ({ id: 3, name: 'Dr. Layla Hamdy', specialty: 'Cardiology', specialty_ar: 'القلب', is_active: true, contract, earned: 1000, paid: 400, balance: 600, waiting: 120, ...over });
+const indexProps = (over = {}) => ({
+    tab: 'st', doctors: [doctor(), doctor({ id: 4, name: 'Dr. Adel Hegazy', contract: null, earned: 0, paid: 0, balance: 0, waiting: 0 })],
+    tiles: { earned_month: 1000, we_owe: 600, waiting: 120, top: { name: 'Dr. Layla Hamdy', amount: 1000 } },
+    recent: [{ id: 9, number: 'CM-2026-11-00001', status: 'accrued', period_end: '2026-11-02', period_start: null, total: 1000, doctor: { id: 3, name: 'Dr. Layla Hamdy' } }], currency: 'EGP', can_manage: true, ...over,
+});
+const services = [{ id: 7, code: 'S07', name: 'ECG', name_ar: 'رسم قلب', category: 'proc', price: 300 }, { id: 1, code: 'S01', name: 'Consultation', name_ar: 'كشف', category: 'cons', price: 450 }];
+const showProps = (over = {}) => ({
+    doctor: { id: 3, name: 'Dr. Layla Hamdy', specialty: 'Cardiology', specialty_ar: 'القلب' }, contract, history: [contract],
+    pending: { rows: [{ invoice_id: 11, number: 'INV-2026-11-00004', patient_id: 5, invoice_date: '2026-11-01', base: 500, base_change: 500, cumulative: 200, commission: 200 }], total: 200, base_total: 500 },
+    statements: [{ id: 9, number: 'CM-2026-11-00001', status: 'accrued', period_end: '2026-11-02', total: 1000, doctor: { id: 3, name: 'x' } }],
+    payments: [{ id: 21, number: 'DP-2026-11-00001', amount: 400, paid_from: 'cash', paid_on: '2026-11-02', reference: null, status: 'posted', void_reason: null }],
+    balance: 600, services, categories: ['cons', 'proc', 'dent', 'derm', 'lab', 'rad', 'vac'], default_categories: ['cons', 'proc', 'dent', 'derm'], today: '2026-11-05', currency: 'EGP', can_manage: true, ...over,
+});
+
+describe.each(['en', 'ar'])('the overview in %s', (lang) => {
+    it('shows the tiles, the doctors, the statements and no raw keys', async () => {
+        ctx.locale = lang;
+        const el = await mount(Index, indexProps());
+        const text = el.textContent;
+        expect(text).toContain(ui[lang].dc_title);
+        expect(text).toContain(ui[lang].dc_t_owe);
+        expect(el.querySelectorAll('[data-doctor]').length).toBe(2);
+        expect(el.querySelector('[data-statement]').textContent).toContain('CM-2026-11-00001');
+        expect(text).not.toMatch(/\bdc_[a-z_]+/);
+    });
+});
+
+describe('the overview', () => {
+    it('what we owe a doctor is shown in red when it is negative, and the pay terms tab says how each is paid', async () => {
+        const el = await mount(Index, indexProps({ doctors: [doctor({ balance: -50 })] }));
+        expect(el.querySelector('[data-doctor] b').classList.contains('neg')).toBe(true);
+        await click(el.querySelector('[data-tab="ct"]'));
+        const row = el.querySelector('[data-terms]').textContent;
+        expect(row).toContain(ui.en.dc_terms_percent.replace(':p', '40'));
+        expect(row).toContain(ui.en.dc_terms_fees.replace(':n', '1'));
+    });
+
+    it('a doctor with no terms says so', async () => {
+        const el = await mount(Index, indexProps());
+        await click(el.querySelector('[data-tab="ct"]'));
+        expect(el.querySelectorAll('[data-terms]')[1].textContent).toContain(ui.en.dc_no_terms);
+    });
+
+    it('"add what doctors earned" posts to the run address — and only a manager sees it', async () => {
+        const el = await mount(Index, indexProps());
+        await click(el.querySelector('[data-act="run"]'));
+        expect(lastCall('/doctors/run')).toMatchObject({ method: 'post' });
+        reset();
+        expect((await mount(Index, indexProps({ can_manage: false }))).querySelector('[data-act="run"]')).toBeFalsy();
+    });
+
+    it('the top earner tile is empty when nobody earned anything', async () => {
+        const el = await mount(Index, indexProps({ tiles: { earned_month: 0, we_owe: 0, waiting: 0, top: null } }));
+        expect(el.querySelectorAll('.tile .v')[3].textContent).toBe('—');
+    });
+});
+
+describe('one doctor', () => {
+    it('shows what is waiting, with its total', async () => {
+        const el = await mount(Show, showProps());
+        const rows = el.querySelectorAll('[data-pending-row]');
+        expect(rows.length).toBe(1);
+        expect(rows[0].textContent).toContain('INV-2026-11-00004');
+        expect(el.querySelector('[data-card="pending"] .tot').textContent).toContain('200');
+    });
+
+    it('with nothing waiting it says so and offers no button', async () => {
+        const el = await mount(Show, showProps({ pending: { rows: [], total: 0, base_total: 0 } }));
+        expect(el.textContent).toContain(ui.en.dc_pending_none);
+        expect(el.querySelector('[data-act="run-one"]')).toBeFalsy();
+    });
+
+    it('"add it now" runs commissions for this doctor only', async () => {
+        const el = await mount(Show, showProps());
+        await click(el.querySelector('[data-act="run-one"]'));
+        expect(lastCall('/doctors/run')).toMatchObject({ method: 'post', data: { doctor_id: 3 } });
+    });
+
+    it('paying: the amount starts as everything we owe; the person can change the method, the date and the reference', async () => {
+        const el = await mount(Show, showProps());
+        expect(el.querySelector('input[name="amount"]').value).toBe('600');
+        await type(el.querySelector('input[name="amount"]'), '250');
+        await pick(el.querySelector('select[name="paid_from"]'), 'bank');
+        await type(el.querySelector('input[name="reference"]'), 'TR-9');
+        await click(el.querySelector('[data-act="pay"]'));
+        expect(lastCall('/doctors/3/pay')).toMatchObject({ method: 'post', data: { amount: 250, paid_from: 'bank', paid_on: '2026-11-05', reference: 'TR-9' } });
+        await click(el.querySelector('[data-act="pay-all"]'));
+        await click(el.querySelector('[data-act="pay"]'));
+        expect(lastCall('/doctors/3/pay').data.amount).toBe(600);
+    });
+
+    it('when we owe nothing there is no payment form', async () => {
+        const el = await mount(Show, showProps({ balance: 0 }));
+        expect(el.querySelector('[data-act="pay"]')).toBeFalsy();
+        expect(el.textContent).toContain(ui.en.dc_pay_none);
+    });
+
+    it('cancelling a payment needs a reason first', async () => {
+        const el = await mount(Show, showProps());
+        await click(el.querySelector('[data-act="void"]'));
+        const confirmBtn = el.querySelector('[data-act="void-confirm"]');
+        expect(confirmBtn.disabled).toBe(true);
+        await type(el.querySelector('[data-void-form] input'), 'Wrong doctor');
+        await click(el.querySelector('[data-act="void-confirm"]'));
+        expect(lastCall('/doctor-payments/21/void')).toMatchObject({ method: 'post', data: { reason: 'Wrong doctor' } });
+    });
+
+    it('a cancelled payment is marked and has no cancel button', async () => {
+        const el = await mount(Show, showProps({ payments: [{ id: 21, number: 'DP-1', amount: 400, paid_from: 'cash', paid_on: '2026-11-02', reference: null, status: 'voided', void_reason: 'x' }] }));
+        expect(el.querySelector('[data-act="void"]')).toBeFalsy();
+        expect(el.querySelector('[data-payment]').textContent).toContain(ui.en.dc_status_cancelled);
+    });
+
+    it('the pay terms form starts from today\'s terms and saves a new version from the chosen date', async () => {
+        const el = await mount(Show, showProps());
+        expect(el.querySelector('input[name="percent"]').value).toBe('40');
+        expect(el.querySelector('[data-cat="cons"]').classList.contains('on')).toBe(true);
+        expect(el.querySelector('[data-cat="lab"]').classList.contains('on')).toBe(false);
+        await type(el.querySelector('input[name="percent"]'), '45');
+        await click(el.querySelector('[data-cat="lab"]'));
+        await click(el.querySelector('[data-cat="derm"]'));
+        await click(el.querySelector('[data-act="save-terms"]'));
+        const sent = lastCall('/doctors/3/contract');
+        expect(sent).toMatchObject({ method: 'put', data: { starts_on: '2026-11-05', percent: 45, fixed_monthly: null } });
+        expect(sent.data.categories).toEqual(['cons', 'proc', 'dent', 'lab']);
+        expect(sent.data.fees).toEqual([{ service_id: 7, fee: 150 }]);
+    });
+
+    it('fixed fees can be added and removed; an empty row is not sent', async () => {
+        const el = await mount(Show, showProps({ contract: { ...contract, fees: [] } }));
+        await click(el.querySelector('[data-act="add-fee"]'));
+        await click(el.querySelector('[data-act="add-fee"]'));
+        const rows = el.querySelectorAll('[data-fee-row]');
+        await pick(rows[0].querySelector('select'), '1');
+        await type(rows[0].querySelector('input'), '120');
+        await click(el.querySelector('[data-act="save-terms"]'));
+        expect(lastCall('/doctors/3/contract').data.fees).toEqual([{ service_id: 1, fee: 120 }]);
+        await click(el.querySelectorAll('[data-act="drop-fee"]')[0]);
+        expect(el.querySelectorAll('[data-fee-row]').length).toBe(1);
+    });
+
+    it('a person who may only look sees no forms and no buttons', async () => {
+        const el = await mount(Show, showProps({ can_manage: false }));
+        for (const a of ['pay', 'save-terms', 'run-one', 'void']) expect(el.querySelector(`[data-act="${a}"]`)).toBeFalsy();
+    });
+
+    it.each(['en', 'ar'])('opens in %s with no raw keys', async (lang) => {
+        ctx.locale = lang;
+        const el = await mount(Show, showProps());
+        expect(el.textContent).toContain(ui[lang].dc_pay_title);
+        expect(el.textContent).not.toMatch(/\bdc_[a-z_]+/);
+    });
+});
+
+describe('the printed statement', () => {
+    const s = (over = {}) => ({
+        id: 9, number: 'CM-2026-11-00002', status: 'accrued', period_start: '2026-11-03', period_end: '2026-11-30', base_total: 700, total: 280, cancel_reason: null, doctor: { id: 3, name: 'Dr. Layla Hamdy' },
+        lines: [{ id: 1, invoice_id: 11, number: 'INV-2026-11-00004', date: '2026-11-01', patient: { id: 5, code: 'P-1', name: 'Mona Fathy', name_ar: 'منى فتحي' }, base: 500, commission: 200 }, { id: 2, invoice_id: 12, number: 'INV-2026-11-00005', date: '2026-11-02', patient: { id: 6, code: 'P-2', name: 'Omar Said', name_ar: null }, base: 200, commission: 80 }], ...over,
+    });
+    const props = (over = {}, extra = {}) => ({ s: s(over), cancel_problem: null, clinic: { name: 'Vero Clinic Group', name_ar: 'مجموعة فيرو', phone: '0100' }, currency: 'EGP', can_manage: true, can_invoices: true, ...extra });
+
+    it('lists each invoice with what was earned and the total', async () => {
+        const el = await mount(Statement, props());
+        expect(el.querySelectorAll('[data-line]').length).toBe(2);
+        expect(el.querySelector('[data-total]').textContent).toBe('280');
+        expect(el.textContent).toContain(ui.en.dc_stmt_period.replace(':from', '2026-11-03').replace(':to', '2026-11-30'));
+    });
+
+    it('the first statement of a doctor reads "everything up to"', async () => {
+        const el = await mount(Statement, props({ period_start: null }));
+        expect(el.textContent).toContain(ui.en.dc_stmt_first.replace(':to', '2026-11-30'));
+    });
+
+    it('cancelling asks for a reason and then posts it', async () => {
+        const el = await mount(Statement, props());
+        await click(el.querySelector('[data-act="ask-cancel"]'));
+        const go = el.querySelector('[data-act="cancel"]');
+        expect(go.disabled).toBe(true);
+        await type(el.querySelector('[data-cancel-form] input'), 'Wrong run');
+        await click(el.querySelector('[data-act="cancel"]'));
+        expect(lastCall('/commissions/9/cancel')).toMatchObject({ method: 'post', data: { reason: 'Wrong run' } });
+    });
+
+    it('when it cannot be cancelled the screen says why instead of offering the button', async () => {
+        const el = await mount(Statement, props({}, { cancel_problem: ui.en.dc_cancel_latest_only }));
+        expect(el.querySelector('[data-act="ask-cancel"]')).toBeFalsy();
+        expect(el.querySelector('[data-cancel-problem]').textContent).toContain(ui.en.dc_cancel_latest_only);
+    });
+
+    it('a cancelled statement is marked and offers no cancel', async () => {
+        const el = await mount(Statement, props({ status: 'cancelled', cancel_reason: 'Wrong run' }));
+        expect(el.textContent).toContain(ui.en.dc_status_cancelled);
+        expect(el.querySelector('[data-act="ask-cancel"]')).toBeFalsy();
+    });
+
+    it.each(['en', 'ar'])('opens in %s with no raw keys', async (lang) => {
+        ctx.locale = lang;
+        expect((await mount(Statement, props())).textContent).not.toMatch(/\bdc_[a-z_]+/);
+    });
+});

@@ -1,0 +1,58 @@
+{
+  "_about": "What each day of a month is for one person, worked by hand. Calendar of November 2026: Sunday 1, Monday 2 … Friday 6, Friday 13, Friday 20, Friday 27, 30 days. 'Today' is Thursday 12 November. Friday is the weekly day off and Tuesday 10 November is an official holiday. Everyone is present on a working day unless marked absent. Order of a day: none (not with the clinic) → off → leave → future → absent → present. Overtime counts on any day the person was with the clinic, also a day off; late minutes only on a day he was present.",
+  "setup": { "month": "2026-11", "today": "2026-11-12", "off": [5], "holidays": ["2026-11-10"] },
+  "cases": [
+    {
+      "name": "joined Tuesday 3 Nov, leave Wed 4 - Thu 5, absent on the 3rd and the 9th, late and overtime on the 11th, overtime on a Friday",
+      "employee": { "join": "2026-11-03", "end": null },
+      "leaves": [ { "from": "2026-11-04", "to": "2026-11-05" } ],
+      "marks": {
+        "2026-11-03": { "status": "absent", "late": 0, "overtime": 0 },
+        "2026-11-09": { "status": "absent", "late": 0, "overtime": 0 },
+        "2026-11-11": { "status": "present", "late": 30, "overtime": 2.0 },
+        "2026-11-06": { "status": "present", "late": 0, "overtime": 3.0 }
+      },
+      "days": {
+        "2026-11-01": "none", "2026-11-02": "none", "2026-11-03": "absent", "2026-11-04": "leave", "2026-11-05": "leave", "2026-11-06": "off",
+        "2026-11-07": "present", "2026-11-08": "present", "2026-11-09": "absent", "2026-11-10": "off", "2026-11-11": "present", "2026-11-12": "present",
+        "2026-11-13": "off", "2026-11-14": "future", "2026-11-20": "off", "2026-11-30": "future"
+      },
+      "totals": { "present": 4, "absent": 2, "leave": 2, "off": 5, "future": 15, "none": 2, "late_minutes": 30, "overtime_hours": 5.0 }
+    },
+    {
+      "name": "left the clinic on Sunday 8 Nov: the days after are not his",
+      "employee": { "join": "2026-01-01", "end": "2026-11-08" },
+      "leaves": [],
+      "marks": {},
+      "days": { "2026-11-01": "present", "2026-11-06": "off", "2026-11-08": "present", "2026-11-09": "none", "2026-11-12": "none", "2026-11-14": "none" },
+      "totals": { "present": 7, "absent": 0, "leave": 0, "off": 1, "future": 0, "none": 22, "late_minutes": 0, "overtime_hours": 0.0 }
+    },
+    {
+      "name": "leave from Thu 5 to Mon 9: the Friday stays a day off, the holiday is not in it",
+      "employee": { "join": "2026-01-01", "end": null },
+      "leaves": [ { "from": "2026-11-05", "to": "2026-11-09" } ],
+      "marks": {},
+      "days": { "2026-11-04": "present", "2026-11-05": "leave", "2026-11-06": "off", "2026-11-07": "leave", "2026-11-09": "leave", "2026-11-10": "off", "2026-11-11": "present" },
+      "totals": { "present": 6, "absent": 0, "leave": 4, "off": 5, "future": 15, "none": 0, "late_minutes": 0, "overtime_hours": 0.0 }
+    },
+    {
+      "name": "an absent mark on a leave day changes nothing, and late minutes on an absent day are not counted",
+      "employee": { "join": "2026-01-01", "end": null },
+      "leaves": [ { "from": "2026-11-04", "to": "2026-11-04" } ],
+      "marks": {
+        "2026-11-04": { "status": "absent", "late": 0, "overtime": 0 },
+        "2026-11-08": { "status": "absent", "late": 45, "overtime": 0 }
+      },
+      "days": { "2026-11-04": "leave", "2026-11-08": "absent" },
+      "totals": { "present": 8, "absent": 1, "leave": 1, "off": 5, "future": 15, "none": 0, "late_minutes": 0, "overtime_hours": 0.0 }
+    },
+    {
+      "name": "marks on days that have not come yet are ignored",
+      "employee": { "join": "2026-01-01", "end": null },
+      "leaves": [],
+      "marks": { "2026-11-15": { "status": "absent", "late": 20, "overtime": 4.0 } },
+      "days": { "2026-11-15": "future" },
+      "totals": { "present": 10, "absent": 0, "leave": 0, "off": 5, "future": 15, "none": 0, "late_minutes": 0, "overtime_hours": 0.0 }
+    }
+  ]
+}

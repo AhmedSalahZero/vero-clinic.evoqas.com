@@ -1,0 +1,34 @@
+{
+  "_about": "Working days for leave, counted by hand. Weekly days off are numbered like the calendar: 0 = Sunday … 5 = Friday, 6 = Saturday. In November 2026: Monday 2, Friday 6, Monday 9. Weekly days off and official holidays are never taken from a person's balance; a backwards range is nothing; a leave across New Year is split between the two years for the yearly balance.",
+  "working_days": [
+    { "name": "Monday to Thursday, Friday off", "from": "2026-11-02", "to": "2026-11-05", "off": [5], "holidays": [], "days": 4 },
+    { "name": "Monday to the next Monday: the Friday is not counted", "from": "2026-11-02", "to": "2026-11-09", "off": [5], "holidays": [], "days": 7 },
+    { "name": "a single Friday", "from": "2026-11-06", "to": "2026-11-06", "off": [5], "holidays": [], "days": 0 },
+    { "name": "a single working day", "from": "2026-11-03", "to": "2026-11-03", "off": [5], "holidays": [], "days": 1 },
+    { "name": "an official holiday inside the leave (Wednesday 4 Nov)", "from": "2026-11-02", "to": "2026-11-05", "off": [5], "holidays": ["2026-11-04"], "days": 3 },
+    { "name": "a holiday on a Friday is not counted twice", "from": "2026-11-02", "to": "2026-11-09", "off": [5], "holidays": ["2026-11-06"], "days": 7 },
+    { "name": "Friday and Saturday off", "from": "2026-11-02", "to": "2026-11-09", "off": [5, 6], "holidays": [], "days": 6 },
+    { "name": "no weekly day off and no holiday: every day counts", "from": "2026-11-02", "to": "2026-11-08", "off": [], "holidays": [], "days": 7 },
+    { "name": "a backwards range is nothing", "from": "2026-11-09", "to": "2026-11-02", "off": [5], "holidays": [], "days": 0 },
+    { "name": "a whole week of leave over a month end", "from": "2026-10-28", "to": "2026-11-03", "off": [5], "holidays": [], "days": 6 }
+  ],
+  "by_year": [
+    { "name": "28 Dec 2026 to 6 Jan 2027, Friday off", "from": "2026-12-28", "to": "2027-01-06", "off": [5], "holidays": [], "year": 2026, "days": 4 },
+    { "name": "…and the part in 2027 (1 Jan is a Friday)", "from": "2026-12-28", "to": "2027-01-06", "off": [5], "holidays": [], "year": 2027, "days": 5 },
+    { "name": "a leave wholly inside the year", "from": "2026-11-02", "to": "2026-11-05", "off": [5], "holidays": [], "year": 2026, "days": 4 },
+    { "name": "a leave in another year does not count", "from": "2026-11-02", "to": "2026-11-05", "off": [5], "holidays": [], "year": 2025, "days": 0 }
+  ],
+  "overlaps": [
+    { "a": ["2026-11-02", "2026-11-05"], "b": ["2026-11-05", "2026-11-07"], "overlap": true,  "why": "they share the 5th" },
+    { "a": ["2026-11-02", "2026-11-05"], "b": ["2026-11-06", "2026-11-07"], "overlap": false, "why": "the next day is free" },
+    { "a": ["2026-11-02", "2026-11-05"], "b": ["2026-11-03", "2026-11-04"], "overlap": true,  "why": "one inside the other" },
+    { "a": ["2026-11-03", "2026-11-03"], "b": ["2026-11-03", "2026-11-03"], "overlap": true,  "why": "the same single day" },
+    { "a": ["2026-11-10", "2026-11-12"], "b": ["2026-11-01", "2026-11-09"], "overlap": false, "why": "earlier" }
+  ],
+  "remaining": [
+    { "entitlement": 21, "used": 5,  "left": 16 },
+    { "entitlement": 21, "used": 21, "left": 0 },
+    { "entitlement": 21, "used": 25, "left": 0 },
+    { "entitlement": 0,  "used": 0,  "left": 0 }
+  ]
+}

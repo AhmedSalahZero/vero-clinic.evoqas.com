@@ -1,0 +1,19 @@
+{
+  "_about": "The path of a patient through the clinic, written by hand: waiting → vitals → in consultation → billing → done. The linked appointment follows: arrived while waiting or at vitals, in consultation, then done. Minutes waited are whole minutes since arrival (never negative); a wait is shown red only when it is MORE than 20 minutes.",
+  "next": [
+    ["waiting", "vitals"], ["vitals", "inconsult"], ["inconsult", "billing"], ["billing", "done"], ["done", null], ["left", null]
+  ],
+  "appointment_status": [
+    ["waiting", "arrived"], ["vitals", "arrived"], ["inconsult", "inconsult"], ["billing", "done"], ["done", "done"]
+  ],
+  "waits": [
+    { "arrived": "2026-11-02 12:05:00", "now": "2026-11-02 12:40:00", "minutes": 35,  "long": true  },
+    { "arrived": "2026-11-02 12:31:00", "now": "2026-11-02 12:40:00", "minutes": 9,   "long": false },
+    { "arrived": "2026-11-02 12:20:00", "now": "2026-11-02 12:40:00", "minutes": 20,  "long": false, "why": "exactly twenty is still fine" },
+    { "arrived": "2026-11-02 12:19:00", "now": "2026-11-02 12:40:00", "minutes": 21,  "long": true,  "why": "twenty-one is long" },
+    { "arrived": "2026-11-02 12:00:30", "now": "2026-11-02 12:01:20", "minutes": 0,   "long": false, "why": "fifty seconds is not a minute yet" },
+    { "arrived": "2026-11-02 12:00:00", "now": "2026-11-02 12:01:00", "minutes": 1,   "long": false },
+    { "arrived": "2026-11-02 12:45:00", "now": "2026-11-02 12:40:00", "minutes": 0,   "long": false, "why": "never negative" },
+    { "arrived": "2026-11-02 11:00:00", "now": "2026-11-02 12:40:00", "minutes": 100, "long": true  }
+  ]
+}

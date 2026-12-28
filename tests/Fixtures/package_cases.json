@@ -1,0 +1,409 @@
+{
+  "_about": "Prepaid packages, worked out BY HAND. A package is sold for its value (the price without VAT). Until its sessions are given the value is NOT revenue: it is held as unearned (account 2300, patient credits and advances). Each session given moves its share to revenue, worked out cumulatively so the shares always add up to the value to the cent. VAT and any discount are booked when the package is SOLD. Cancelling a package gives back what the patient paid for the sessions not given: the unused value, less its share of the discount, plus its share of the VAT.",
+  "recognition": [
+    {
+      "total": 6,
+      "value": 1800,
+      "sessions": [
+        300,
+        300,
+        300,
+        300,
+        300,
+        300
+      ]
+    },
+    {
+      "total": 3,
+      "value": 1000,
+      "sessions": [
+        333.33,
+        333.34,
+        333.33
+      ],
+      "why": "the cent that does not divide goes to the middle one"
+    },
+    {
+      "total": 4,
+      "value": 100,
+      "sessions": [
+        25,
+        25,
+        25,
+        25
+      ]
+    },
+    {
+      "total": 7,
+      "value": 100,
+      "sessions": [
+        14.29,
+        14.28,
+        14.29,
+        14.28,
+        14.29,
+        14.28,
+        14.29
+      ],
+      "why": "adds up to exactly 100"
+    },
+    {
+      "total": 1,
+      "value": 450,
+      "sessions": [
+        450
+      ]
+    }
+  ],
+  "split_units": [
+    {
+      "amount": 1800,
+      "discount": 180,
+      "vat": 226.8,
+      "quantity": 1,
+      "units": [
+        [
+          1800,
+          180,
+          226.8
+        ]
+      ]
+    },
+    {
+      "amount": 100,
+      "discount": 10,
+      "vat": 12.6,
+      "quantity": 3,
+      "units": [
+        [
+          33.33,
+          3.33,
+          4.2
+        ],
+        [
+          33.33,
+          3.33,
+          4.2
+        ],
+        [
+          33.34,
+          3.34,
+          4.2
+        ]
+      ]
+    },
+    {
+      "amount": 1001,
+      "discount": 0,
+      "vat": 140.14,
+      "quantity": 2,
+      "units": [
+        [
+          500.5,
+          0,
+          70.07
+        ],
+        [
+          500.5,
+          0,
+          70.07
+        ]
+      ]
+    }
+  ],
+  "paid_fraction": [
+    {
+      "share": 2052,
+      "paid": 1026,
+      "credited": 0,
+      "fraction": 0.5
+    },
+    {
+      "share": 2052,
+      "paid": 0,
+      "credited": 0,
+      "fraction": 0
+    },
+    {
+      "share": 2052,
+      "paid": 1000,
+      "credited": 1052,
+      "fraction": 1,
+      "why": "a credit note counts as settled"
+    },
+    {
+      "share": 0,
+      "paid": 0,
+      "credited": 0,
+      "fraction": 1,
+      "why": "nothing to pay"
+    },
+    {
+      "share": 1000,
+      "paid": 300,
+      "credited": 200,
+      "fraction": 0.5
+    },
+    {
+      "share": 1000,
+      "paid": 1500,
+      "credited": 0,
+      "fraction": 1,
+      "why": "never more than all"
+    }
+  ],
+  "allowed": [
+    {
+      "total": 6,
+      "fraction": 0.5,
+      "need": true,
+      "allowed": 3
+    },
+    {
+      "total": 6,
+      "fraction": 0.4999,
+      "need": true,
+      "allowed": 2,
+      "why": "not yet half"
+    },
+    {
+      "total": 6,
+      "fraction": 0.3333333333,
+      "need": true,
+      "allowed": 2,
+      "why": "a third of 6 is 2"
+    },
+    {
+      "total": 6,
+      "fraction": 0,
+      "need": true,
+      "allowed": 0
+    },
+    {
+      "total": 6,
+      "fraction": 1,
+      "need": true,
+      "allowed": 6
+    },
+    {
+      "total": 6,
+      "fraction": 0,
+      "need": false,
+      "allowed": 6,
+      "why": "with the rule switched off"
+    },
+    {
+      "total": 6,
+      "fraction": 1.2,
+      "need": true,
+      "allowed": 6
+    },
+    {
+      "total": 6,
+      "fraction": -0.5,
+      "need": true,
+      "allowed": 0
+    },
+    {
+      "total": 10,
+      "fraction": 0.25,
+      "need": true,
+      "allowed": 2
+    }
+  ],
+  "session_entries": [
+    {
+      "category": "derm",
+      "value": 300,
+      "entry": [
+        [
+          "2300",
+          300,
+          0
+        ],
+        [
+          "4040",
+          0,
+          300
+        ]
+      ]
+    },
+    {
+      "category": "cons",
+      "value": 450,
+      "entry": [
+        [
+          "2300",
+          450,
+          0
+        ],
+        [
+          "4010",
+          0,
+          450
+        ]
+      ]
+    },
+    {
+      "category": "lab",
+      "value": 120.5,
+      "entry": [
+        [
+          "2300",
+          120.5,
+          0
+        ],
+        [
+          "4050",
+          0,
+          120.5
+        ]
+      ]
+    },
+    {
+      "category": "vac",
+      "value": 99.99,
+      "entry": [
+        [
+          "2300",
+          99.99,
+          0
+        ],
+        [
+          "4010",
+          0,
+          99.99
+        ]
+      ]
+    }
+  ],
+  "cancel": [
+    {
+      "name": "a third used, with a discount and VAT",
+      "value": 1800,
+      "discount": 180,
+      "vat": 226.8,
+      "recognized": 600,
+      "unused": 1200,
+      "discount_share": 120,
+      "vat_share": 151.2,
+      "credit": 1231.2,
+      "entry": [
+        [
+          "2100",
+          151.2,
+          0
+        ],
+        [
+          "4090",
+          0,
+          120
+        ],
+        [
+          "2300",
+          0,
+          31.2
+        ]
+      ],
+      "why": "he paid 1,846.80; two thirds of it is 1,231.20"
+    },
+    {
+      "name": "nothing used, no discount, no VAT",
+      "value": 1000,
+      "discount": 0,
+      "vat": 0,
+      "recognized": 0,
+      "unused": 1000,
+      "discount_share": 0,
+      "vat_share": 0,
+      "credit": 1000,
+      "entry": []
+    },
+    {
+      "name": "a discount only",
+      "value": 1000,
+      "discount": 100,
+      "vat": 0,
+      "recognized": 400,
+      "unused": 600,
+      "discount_share": 60,
+      "vat_share": 0,
+      "credit": 540,
+      "entry": [
+        [
+          "2300",
+          60,
+          0
+        ],
+        [
+          "4090",
+          0,
+          60
+        ]
+      ]
+    },
+    {
+      "name": "VAT only",
+      "value": 1000,
+      "discount": 0,
+      "vat": 140,
+      "recognized": 500,
+      "unused": 500,
+      "discount_share": 0,
+      "vat_share": 70,
+      "credit": 570,
+      "entry": [
+        [
+          "2100",
+          70,
+          0
+        ],
+        [
+          "2300",
+          0,
+          70
+        ]
+      ]
+    },
+    {
+      "name": "everything already used",
+      "value": 1000,
+      "discount": 0,
+      "vat": 0,
+      "recognized": 1000,
+      "unused": 0,
+      "discount_share": 0,
+      "vat_share": 0,
+      "credit": 0,
+      "entry": []
+    },
+    {
+      "name": "one of three used",
+      "value": 450,
+      "discount": 45,
+      "vat": 56.7,
+      "recognized": 150,
+      "unused": 300,
+      "discount_share": 30,
+      "vat_share": 37.8,
+      "credit": 307.8,
+      "entry": [
+        [
+          "2100",
+          37.8,
+          0
+        ],
+        [
+          "4090",
+          0,
+          30
+        ],
+        [
+          "2300",
+          0,
+          7.8
+        ]
+      ]
+    }
+  ]
+}

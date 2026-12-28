@@ -1,0 +1,51 @@
+<script setup>
+import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
+import AuthShell from '@/Components/AuthShell.vue';
+import { useT } from '@/composables/useT';
+
+defineOptions({ layout: null });
+defineProps({ canResetPassword: Boolean, status: String });
+
+const page = usePage();
+const { t } = useT();
+
+const form = useForm({ email: '', password: '', remember: false, locale: page.props.locale });
+
+const submit = () => {
+    form.locale = page.props.locale;
+    form.post('/login', {
+        onFinish: () => form.reset('password'),
+        onError: (e) => { if (e.needs_verification) router.visit('/verify-email'); },
+    });
+};
+</script>
+
+<template>
+    <Head :title="t('sign_in')" />
+    <AuthShell>
+        <img class="logo" src="/images/logo.png" alt="Vero Clinic">
+        <h1>{{ t('welcome_back') }}</h1>
+        <p class="sub">{{ t('sign_in_sub') }}</p>
+
+        <div v-if="status" class="okmsg">{{ status }}</div>
+
+        <form @submit.prevent="submit" novalidate>
+            <label for="email">{{ t('email') }}</label>
+            <input id="email" v-model="form.email" class="inp" type="email" autocomplete="username" dir="ltr" autofocus required>
+
+            <label for="password">{{ t('password') }}</label>
+            <input id="password" v-model="form.password" class="inp" type="password" autocomplete="current-password" dir="ltr" required>
+
+            <div v-if="form.errors.email && !form.errors.needs_verification" class="err" role="alert">{{ form.errors.email }}</div>
+
+            <div class="row-link">
+                <label style="display:flex;align-items:center;gap:8px;margin:0;font-weight:500">
+                    <input v-model="form.remember" type="checkbox"> {{ t('remember_me') }}
+                </label>
+                <Link v-if="canResetPassword" href="/forgot-password">{{ t('forgot_password') }}</Link>
+            </div>
+
+            <button class="btn" type="submit" :disabled="form.processing">{{ t('sign_in') }}</button>
+        </form>
+    </AuthShell>
+</template>

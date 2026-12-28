@@ -1,0 +1,21 @@
+{
+  "_about": "How phone numbers are compared for the duplicate check: spaces, brackets, dashes, '+20' and the leading zero do not matter — the last 10 digits decide.",
+  "normalized": [
+    ["+20 100 123 4567", "1001234567"],
+    ["0100 123 4567",    "1001234567"],
+    ["01001234567",      "1001234567"],
+    ["(010) 0123-4567",  "1001234567"],
+    ["+201001234567",    "1001234567"],
+    ["123",              "123"],
+    ["",                 null],
+    ["no digits here",   null]
+  ],
+  "same_person": [
+    ["+20 100 123 4567", "0100 123 4567"],
+    ["01001234567", "+20-100-123-4567"]
+  ],
+  "different_people": [
+    ["0100 123 4567", "0100 123 4568"],
+    ["0100 123 4567", "0111 123 4567"]
+  ]
+}

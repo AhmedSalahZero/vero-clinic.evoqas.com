@@ -1,0 +1,21 @@
+{
+  "_about": "When the allergy alert must (and must not) raise on a prescribed drug. Same word, or same drug family (only penicillins today — config/allergy.php, to be reviewed by the clinic's doctors). Words that describe a form of medicine or an allergy ('tablets', 'allergic', 'known') are never allergens.",
+  "cases": [
+    { "allergies": "Penicillin",          "drug": "Amoxicillin 500 mg",   "clash": true,  "why": "amoxicillin is a penicillin" },
+    { "allergies": "Penicillin",          "drug": "Augmentin 1 g",        "clash": true,  "why": "a brand of amoxicillin + clavulanate" },
+    { "allergies": "penicillin allergy",  "drug": "AMPICILLIN",           "clash": true,  "why": "lower or upper case is the same" },
+    { "allergies": "Penicillin",          "drug": "Paracetamol 500 mg",   "clash": false },
+    { "allergies": "Penicillin tablets",  "drug": "Paracetamol tablets",  "clash": false, "why": "'tablets' is a form, not an allergen" },
+    { "allergies": "Latex",               "drug": "Latex gloves",         "clash": true,  "why": "the same word" },
+    { "allergies": "Brufen",              "drug": "Brufen 400",           "clash": true },
+    { "allergies": "Allergic to Brufen",  "drug": "Brufen",               "clash": true },
+    { "allergies": "Aspirin",             "drug": "Paracetamol",          "clash": false },
+    { "allergies": "Sulfa",               "drug": "Amoxicillin",          "clash": false, "why": "not a listed family and not the same word" },
+    { "allergies": "No known allergies",  "drug": "Known brand 10 mg",    "clash": false, "why": "'known' and 'allergies' are not allergens" },
+    { "allergies": "",                    "drug": "Amoxicillin",          "clash": false },
+    { "allergies": null,                  "drug": "Amoxicillin",          "clash": false },
+    { "allergies": "Penicillin",          "drug": "",                     "clash": false },
+    { "allergies": "حساسية من البنسلين",   "drug": "أموكسيسيلين 500",      "clash": true,  "why": "Arabic: amoxicillin is a penicillin" },
+    { "allergies": "حساسية من البنسلين",   "drug": "باراسيتامول",          "clash": false }
+  ]
+}

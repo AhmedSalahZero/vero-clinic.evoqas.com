@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
+         bootstrap="vendor/autoload.php"
+         colors="true"
+>
+    <testsuites>
+        <testsuite name="Unit">
+            <directory>tests/Unit</directory>
+        </testsuite>
+        <testsuite name="Feature">
+            <directory>tests/Feature</directory>
+        </testsuite>
+        <testsuite name="Security">
+            <directory>tests/Security</directory>
+        </testsuite>
+    </testsuites>
+    <source>
+        <include>
+            <directory>app</directory>
+        </include>
+    </source>
+    <php>
+        <env name="APP_ENV" value="testing"/>
+        <env name="APP_MAINTENANCE_DRIVER" value="file"/>
+        <env name="BCRYPT_ROUNDS" value="4"/>
+        <env name="BROADCAST_CONNECTION" value="null"/>
+        <env name="CACHE_STORE" value="array"/>
+        <!-- Tests run on a throw-away MySQL database (your PHP may not have SQLite, and
+             MySQL matches the live app). Create it once in MySQL Workbench:
+                 CREATE DATABASE vero_clinic_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+             RefreshDatabase rebuilds it for each test; the real `vero_clinic` is never touched. -->
+        <env name="DB_CONNECTION" value="mysql" force="true"/>
+        <env name="DB_DATABASE" value="vero_clinic_test" force="true"/>
+        <env name="MAIL_MAILER" value="array"/>
+        <env name="AUTH_EMAIL_VERIFICATION_ENABLED" value="false" force="true"/>
+        <env name="DEFAULT_PASSWORD" value="Only-For-Tests-1" force="true"/>
+        <env name="SUPER_ADMIN_EMAIL" value="admin@veroclinics.app" force="true"/>
+        <env name="QUEUE_CONNECTION" value="sync"/>
+        <env name="SESSION_DRIVER" value="array"/>
+        <env name="PULSE_ENABLED" value="false"/>
+        <env name="TELESCOPE_ENABLED" value="false"/>
+        <env name="NIGHTWATCH_ENABLED" value="false"/>
+    </php>
+</phpunit>

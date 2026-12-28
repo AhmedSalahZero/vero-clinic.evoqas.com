@@ -1,0 +1,29 @@
+{
+  "_about": "Answer sheet for the lab result marks, written by hand from the business rule. A value is judged only when it is a plain number; the two ends of the normal range are normal; a range may have one end only; no range or a word like Positive gets no mark (null). The ranges used here are examples, not medical advice - every clinic writes its own.",
+  "numbers": [
+    ["13.4", 13.4], ["13,4", 13.4], ["  7 ", 7.0], ["1,200", 1200.0], ["12,345.5", 12345.5], ["١٣٫٤", 13.4], ["٢٤٦", 246.0], ["-2", -2.0],
+    ["Positive", null], ["<0.5", null], ["", null], ["12 g", null], ["1.2.3", null], [null, null]
+  ],
+  "flags": [
+    { "value": "13.4", "low": 12,  "high": 16,  "flag": "normal", "why": "inside the range" },
+    { "value": "12",   "low": 12,  "high": 16,  "flag": "normal", "why": "exactly the low end is normal" },
+    { "value": "16",   "low": 12,  "high": 16,  "flag": "normal", "why": "exactly the high end is normal" },
+    { "value": "11.9", "low": 12,  "high": 16,  "flag": "low",    "why": "just under the low end" },
+    { "value": "16.1", "low": 12,  "high": 16,  "flag": "high",   "why": "just over the high end" },
+    { "value": "11,8", "low": 4,   "high": 11,  "flag": "high",   "why": "decimal comma: WBC 11.8 is high" },
+    { "value": "246",  "low": 150, "high": 400, "flag": "normal", "why": "platelets" },
+    { "value": "٧٫٢",  "low": 4,   "high": 5.7, "flag": "high",   "why": "Arabic digits: HbA1c 7.2 is high" },
+    { "value": "5.2",  "low": null, "high": 5.7, "flag": "normal", "why": "a range with only an upper end" },
+    { "value": "6.1",  "low": null, "high": 5.7, "flag": "high",   "why": "above the only end" },
+    { "value": "3",    "low": 4,   "high": null, "flag": "low",    "why": "a range with only a lower end" },
+    { "value": "900",  "low": 4,   "high": null, "flag": "normal", "why": "no upper end, so nothing is too high" },
+    { "value": "7.2",  "low": null, "high": null, "flag": null,    "why": "no range: no judgement" },
+    { "value": "Positive", "low": 0, "high": 1,  "flag": null,    "why": "a word is never judged" },
+    { "value": "<0.5", "low": 0,   "high": 1,    "flag": null,    "why": "a limit is never judged" },
+    { "value": "",     "low": 12,  "high": 16,   "flag": null,    "why": "nothing typed" },
+    { "value": "0",    "low": 0,   "high": 10,   "flag": "normal", "why": "zero is a value, not an empty box" }
+  ],
+  "ranges": [
+    [12, 16, "12 – 16"], [4, 5.7, "4 – 5.7"], [null, 5.7, "≤ 5.7"], [3.5, null, "≥ 3.5"], [null, null, ""], [0.5, 1.25, "0.5 – 1.25"]
+  ]
+}

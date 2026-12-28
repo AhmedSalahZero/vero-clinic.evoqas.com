@@ -1,0 +1,19 @@
+{
+  "_about": "The organization's diagnosis list is built by its doctors. 'Hypertension', ' hypertension ' and 'HYPERTENSION' are ONE diagnosis (the key); what is stored is the name as the doctor wrote it, with single spaces.",
+  "keys": [
+    ["Essential Hypertension",          "essential hypertension"],
+    ["  essential   hypertension  ",    "essential hypertension"],
+    ["ESSENTIAL HYPERTENSION",          "essential hypertension"],
+    ["Type 2  Diabetes",                "type 2 diabetes"],
+    ["Acute\tBronchitis",               "acute bronchitis"],
+    ["ارتفاع ضغط الدم",                  "ارتفاع ضغط الدم"],
+    ["  ارتفاع   ضغط  الدم ",            "ارتفاع ضغط الدم"],
+    ["HTN",                             "htn"]
+  ],
+  "clean": [
+    ["  Essential   Hypertension ",     "Essential Hypertension"],
+    ["Acute\tBronchitis",               "Acute Bronchitis"],
+    ["type 2 diabetes",                 "type 2 diabetes"],
+    ["  ارتفاع   ضغط الدم  ",            "ارتفاع ضغط الدم"]
+  ]
+}

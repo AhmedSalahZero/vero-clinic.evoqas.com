@@ -1,0 +1,16 @@
+{
+  "_about": "When a journal entry may be posted: at least two lines; no negative amount; a line is either a debit or a credit, never both and never empty; total debits equal total credits (to the cent). Amounts are compared to two decimals.",
+  "cases": [
+    { "name": "two balanced lines",         "lines": [ [100, 0], [0, 100] ], "problem": null },
+    { "name": "several lines that balance", "lines": [ [1710, 0], [0, 1500], [0, 210] ], "problem": null },
+    { "name": "decimals that balance",      "lines": [ [0.1, 0], [0.2, 0], [0, 0.3] ], "problem": null },
+    { "name": "less than a cent apart",     "lines": [ [100.004, 0], [0, 100] ], "problem": null },
+    { "name": "one line only",              "lines": [ [100, 0] ], "problem": "too_few_lines" },
+    { "name": "no lines",                   "lines": [], "problem": "too_few_lines" },
+    { "name": "a cent short",               "lines": [ [100, 0], [0, 99.99] ], "problem": "unbalanced" },
+    { "name": "debits only",                "lines": [ [50, 0], [50, 0] ], "problem": "unbalanced" },
+    { "name": "a negative amount",          "lines": [ [-100, 0], [0, -100] ], "problem": "bad_amount" },
+    { "name": "a line on both sides",       "lines": [ [100, 100], [0, 0] ], "problem": "both_sides" },
+    { "name": "an empty line",              "lines": [ [100, 0], [0, 100], [0, 0] ], "problem": "empty_line" }
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  "_about": "Doctors' commissions worked out by hand — for the finance expert to confirm. One invoice at a time. The percentage applies to the collected part of the fees that count (the services of the chosen categories), after discount and before VAT. 'collected' is what has really been paid (patient payments less refunds, plus insurer payments); 'total' is what the invoice is worth after credit notes (with VAT). A service with a fixed fee earns that fee times the quantity instead of the percentage. Credit notes take their lines out. A doctor can never earn on money not yet collected.",
+  "terms": {
+    "forty": { "percent": 40, "categories": ["cons", "proc", "dent", "derm"], "fees": {} },
+    "forty_with_lab": { "percent": 40, "categories": ["cons", "proc", "dent", "derm", "lab"], "fees": {} },
+    "fee_150_for_service_7": { "percent": 40, "categories": ["cons", "proc", "dent", "derm"], "fees": { "7": 150 } },
+    "third": { "percent": 33.33, "categories": ["cons"], "fees": {} },
+    "no_percent": { "percent": null, "categories": ["cons"], "fees": {} }
+  },
+  "cases": [
+    { "name": "a consultation paid in full", "terms": "forty", "lines": [ { "service_id": 1, "category": "cons", "amount": 1000, "discount": 0, "quantity": 1 } ], "total": 1000, "collected": 1000, "ratio": 1, "base": 1000, "commission": 400 },
+    { "name": "a discount comes off first", "terms": "forty", "lines": [ { "service_id": 1, "category": "cons", "amount": 1000, "discount": 100, "quantity": 1 } ], "total": 900, "collected": 900, "ratio": 1, "base": 900, "commission": 360 },
+    { "name": "half paid earns half", "terms": "forty", "lines": [ { "service_id": 1, "category": "cons", "amount": 1000, "discount": 0, "quantity": 1 } ], "total": 1000, "collected": 500, "ratio": 0.5, "base": 500, "commission": 200 },
+    { "name": "nothing paid earns nothing", "terms": "forty", "lines": [ { "service_id": 1, "category": "cons", "amount": 1000, "discount": 0, "quantity": 1 } ], "total": 1000, "collected": 0, "ratio": 0, "base": 0, "commission": 0 },
+    { "name": "lab is not the doctor's fee", "terms": "forty", "lines": [ { "service_id": 1, "category": "cons", "amount": 500, "discount": 0, "quantity": 1 }, { "service_id": 2, "category": "lab", "amount": 300, "discount": 0, "quantity": 1 } ], "total": 800, "collected": 800, "ratio": 1, "base": 500, "commission": 200 },
+    { "name": "…unless the contract counts lab", "terms": "forty_with_lab", "lines": [ { "service_id": 1, "category": "cons", "amount": 500, "discount": 0, "quantity": 1 }, { "service_id": 2, "category": "lab", "amount": 300, "discount": 0, "quantity": 1 } ], "total": 800, "collected": 800, "ratio": 1, "base": 800, "commission": 320 },
+    { "name": "part paid with a lab line on the invoice: the share collected applies to the fees that count", "terms": "forty", "lines": [ { "service_id": 1, "category": "cons", "amount": 600, "discount": 0, "quantity": 1 }, { "service_id": 2, "category": "lab", "amount": 400, "discount": 0, "quantity": 1 } ], "total": 1000, "collected": 700, "ratio": 0.7, "base": 420, "commission": 168 },
+    { "name": "VAT is not part of the fee (14%, paid in full)", "terms": "forty", "lines": [ { "service_id": 1, "category": "cons", "amount": 1000, "discount": 0, "quantity": 1 } ], "total": 1140, "collected": 1140, "ratio": 1, "base": 1000, "commission": 400 },
+    { "name": "VAT, half paid", "terms": "forty", "lines": [ { "service_id": 1, "category": "cons", "amount": 1000, "discount": 0, "quantity": 1 } ], "total": 1140, "collected": 570, "ratio": 0.5, "base": 500, "commission": 200 },
+    { "name": "a fixed fee per service replaces the percentage (2 done at 150)", "terms": "fee_150_for_service_7", "lines": [ { "service_id": 7, "category": "cons", "amount": 1000, "discount": 0, "quantity": 2 } ], "total": 1000, "collected": 1000, "ratio": 1, "base": 0, "commission": 300 },
+    { "name": "a fixed fee, half collected", "terms": "fee_150_for_service_7", "lines": [ { "service_id": 7, "category": "cons", "amount": 1000, "discount": 0, "quantity": 2 } ], "total": 1000, "collected": 500, "ratio": 0.5, "base": 0, "commission": 150 },
+    { "name": "a fixed-fee service next to a percentage one", "terms": "fee_150_for_service_7", "lines": [ { "service_id": 7, "category": "cons", "amount": 500, "discount": 0, "quantity": 1 }, { "service_id": 1, "category": "cons", "amount": 500, "discount": 0, "quantity": 1 } ], "total": 1000, "collected": 1000, "ratio": 1, "base": 500, "commission": 350 },
+    { "name": "insured: only the patient's part has been paid so far", "terms": "forty", "lines": [ { "service_id": 1, "category": "cons", "amount": 1000, "discount": 0, "quantity": 1 } ], "total": 1000, "collected": 200, "ratio": 0.2, "base": 200, "commission": 80 },
+    { "name": "insured: the insurer has paid its part too", "terms": "forty", "lines": [ { "service_id": 1, "category": "cons", "amount": 1000, "discount": 0, "quantity": 1 } ], "total": 1000, "collected": 1000, "ratio": 1, "base": 1000, "commission": 400 },
+    { "name": "a credit note of 400 after full payment and the money given back", "terms": "forty", "lines": [ { "service_id": 1, "category": "cons", "amount": 1000, "discount": 0, "quantity": 1, "credit_amount": 400, "credit_discount": 0, "credit_quantity": 0 } ], "total": 600, "collected": 600, "ratio": 1, "base": 600, "commission": 240 },
+    { "name": "a credit note of 400 before the patient finished paying (300 of 600)", "terms": "forty", "lines": [ { "service_id": 1, "category": "cons", "amount": 1000, "discount": 0, "quantity": 1, "credit_amount": 400, "credit_discount": 0, "credit_quantity": 0 } ], "total": 600, "collected": 300, "ratio": 0.5, "base": 300, "commission": 120 },
+    { "name": "an invoice credited down to nothing earns nothing", "terms": "forty", "lines": [ { "service_id": 1, "category": "cons", "amount": 1000, "discount": 0, "quantity": 1, "credit_amount": 1000, "credit_discount": 0, "credit_quantity": 1 } ], "total": 0, "collected": 0, "ratio": 0, "base": 0, "commission": 0 },
+    { "name": "a credit note larger than its line never makes a negative fee", "terms": "forty", "lines": [ { "service_id": 1, "category": "cons", "amount": 300, "discount": 0, "quantity": 1, "credit_amount": 500, "credit_discount": 0, "credit_quantity": 1 } ], "total": 0, "collected": 0, "ratio": 0, "base": 0, "commission": 0 },
+    { "name": "more collected than the invoice is worth still earns on the whole fee only", "terms": "forty", "lines": [ { "service_id": 1, "category": "cons", "amount": 1000, "discount": 0, "quantity": 1 } ], "total": 1000, "collected": 1200, "ratio": 1, "base": 1000, "commission": 400 },
+    { "name": "cents: 33.33% of 100.01", "terms": "third", "lines": [ { "service_id": 1, "category": "cons", "amount": 100.01, "discount": 0, "quantity": 1 } ], "total": 100.01, "collected": 100.01, "ratio": 1, "base": 100.01, "commission": 33.33 },
+    { "name": "a contract with only a fixed monthly amount earns no commission here", "terms": "no_percent", "lines": [ { "service_id": 1, "category": "cons", "amount": 1000, "discount": 0, "quantity": 1 } ], "total": 1000, "collected": 1000, "ratio": 1, "base": 1000, "commission": 0 }
+  ],
+  "effective_total": [
+    { "patient_share": 200, "insurer_share": 800, "credited": 0, "insurer_credited": 0, "total": 1000 },
+    { "patient_share": 1140, "insurer_share": 0, "credited": 140, "insurer_credited": 0, "total": 1000 },
+    { "patient_share": 200, "insurer_share": 800, "credited": 200, "insurer_credited": 800, "total": 0 },
+    { "patient_share": 100, "insurer_share": 0, "credited": 150, "insurer_credited": 0, "total": 0 }
+  ],
+  "collected": [
+    { "paid": 200, "insurer_paid": 800, "total": 1000 },
+    { "paid": 0, "insurer_paid": 0, "total": 0 }
+  ]
+}

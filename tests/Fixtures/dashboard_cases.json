@@ -1,0 +1,57 @@
+{
+  "_about": "The small calculations behind the dashboards, worked by hand — for the finance expert to confirm. A change is a percentage of the earlier figure (one decimal); with nothing earlier there is no percentage. This month is compared with the same stretch of the month before; year to date with the same dates a year earlier; a day that does not exist in the earlier month is its last day.",
+  "delta": [
+    { "now": 110, "before": 100, "out": 10.0 },
+    { "now": 90, "before": 100, "out": -10.0 },
+    { "now": 100, "before": 100, "out": 0.0 },
+    { "now": 1235, "before": 1000, "out": 23.5 },
+    { "now": 5, "before": 0, "out": null },
+    { "now": 0, "before": 0, "out": null },
+    { "now": 50, "before": -100, "out": 150.0 }
+  ],
+  "rate": [
+    { "part": 6, "whole": 100, "out": 6.0 },
+    { "part": 1, "whole": 3, "out": 33.3 },
+    { "part": 0, "whole": 10, "out": 0.0 },
+    { "part": 5, "whole": 0, "out": null }
+  ],
+  "share": [
+    { "values": [50, 30, 20], "out": [50.0, 30.0, 20.0] },
+    { "values": [1, 1, 1], "out": [33.3, 33.3, 33.3] },
+    { "values": [0, 0], "out": [0.0, 0.0] },
+    { "values": [], "out": [] }
+  ],
+  "ranges": [
+    { "period": "month", "today": "2026-11-05", "out": { "from": "2026-11-01", "to": "2026-11-05", "prev_from": "2026-10-01", "prev_to": "2026-10-05" } },
+    { "period": "month", "today": "2026-03-31", "out": { "from": "2026-03-01", "to": "2026-03-31", "prev_from": "2026-02-01", "prev_to": "2026-02-28" } },
+    { "period": "month", "today": "2026-01-15", "out": { "from": "2026-01-01", "to": "2026-01-15", "prev_from": "2025-12-01", "prev_to": "2025-12-15" } },
+    { "period": "ytd", "today": "2026-11-05", "out": { "from": "2026-01-01", "to": "2026-11-05", "prev_from": "2025-01-01", "prev_to": "2025-11-05" } },
+    { "period": "ytd", "today": "2028-02-29", "out": { "from": "2028-01-01", "to": "2028-02-29", "prev_from": "2027-01-01", "prev_to": "2027-02-28" } }
+  ],
+  "months": [
+    { "count": 3, "end": "2026-11", "out": ["2026-09", "2026-10", "2026-11"] },
+    { "count": 4, "end": "2026-02", "out": ["2025-11", "2025-12", "2026-01", "2026-02"] },
+    { "count": 1, "end": "2026-05", "out": ["2026-05"] }
+  ],
+  "utilization": [
+    { "booked": 180, "available": 240, "out": 75.0 },
+    { "booked": 300, "available": 240, "out": 100.0 },
+    { "booked": 0, "available": 240, "out": 0.0 },
+    { "booked": 10, "available": 0, "out": null }
+  ],
+  "wait": [
+    { "arrived": "2026-11-05 09:00:00", "now": "2026-11-05 09:14:30", "out": 14 },
+    { "arrived": "2026-11-05 09:00:00", "now": "2026-11-05 09:20:00", "out": 20 },
+    { "arrived": "2026-11-05 09:30:00", "now": "2026-11-05 09:00:00", "out": 0 },
+    { "arrived": null, "now": "2026-11-05 09:00:00", "out": 0 }
+  ],
+  "stretches": [
+    { "windows": [["09:00", "13:00"], ["14:00", "17:00"]], "out": 420 },
+    { "windows": [["09:00", "17:00"]], "out": 480 },
+    { "windows": [], "out": 0 }
+  ],
+  "top": [
+    { "rows": [ { "n": "A", "v": 10 }, { "n": "B", "v": 30 }, { "n": "C", "v": 20 } ], "take": 2, "out": ["B", "C"] },
+    { "rows": [ { "n": "A", "v": 5 } ], "take": 6, "out": ["A"] }
+  ]
+}

@@ -1,0 +1,2 @@
+# The site's web root is public/. If another domain ever serves the folder above, nothing here may be read.
+Require all denied

@@ -1,0 +1,4 @@
+{
+  "_about": "Screens that can NEVER be ticked for a person: the dashboard is always there, the platform screens belong to the Super Admin, the administration screens belong to the Organization Admin. Handing one out would let someone grant themselves more.",
+  "screens": ["home", "orgs", "subs", "audit", "setup", "users", "roles", "settings"]
+}

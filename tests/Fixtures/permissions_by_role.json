@@ -1,0 +1,15 @@
+{
+  "_about": "Agreed, written by hand (not copied from the code): which extra permissions each role STARTS with. 'clinical' = notes, history, prescriptions, documents. 'payer' = change a patient's payer. The Organization Admin always has both; the platform owner has neither inside a clinic. If the starting sets ever drift from this sheet, a test fails.",
+  "super_admin":    { "clinical": false, "payer": false },
+  "owner":          { "clinical": true,  "payer": true  },
+  "branch_manager": { "clinical": true,  "payer": true  },
+  "doctor":         { "clinical": true,  "payer": false },
+  "nurse":          { "clinical": true,  "payer": false },
+  "receptionist":   { "clinical": false, "payer": true  },
+  "cashier":        { "clinical": false, "payer": false },
+  "pharmacist":     { "clinical": false, "payer": false },
+  "lab_tech":       { "clinical": false, "payer": false },
+  "accountant":     { "clinical": false, "payer": false },
+  "hr_officer":     { "clinical": false, "payer": false },
+  "auditor":        { "clinical": false, "payer": false }
+}

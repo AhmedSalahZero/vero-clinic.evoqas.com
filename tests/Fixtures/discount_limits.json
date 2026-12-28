@@ -1,0 +1,18 @@
+{
+  "_about": "How big a discount each role may give without approval, in percent of the invoice. Owner (Organization Admin) can give any. The limits for the other roles are set in Settings (defaults: staff 10%, branch manager 30%). Anything above a person's limit needs someone with a higher limit to approve it.",
+  "defaults": { "staff": 10, "manager": 30 },
+  "custom":   { "staff": 5,  "manager": 20 },
+  "cases": [
+    { "role": "receptionist",   "percent": 10,    "default": true,  "custom": false },
+    { "role": "receptionist",   "percent": 10.01, "default": false, "custom": false },
+    { "role": "receptionist",   "percent": 5,     "default": true,  "custom": true },
+    { "role": "cashier",        "percent": 11,    "default": false, "custom": false },
+    { "role": "accountant",     "percent": 10,    "default": true,  "custom": false },
+    { "role": "doctor",         "percent": 10,    "default": true,  "custom": false },
+    { "role": "branch_manager", "percent": 30,    "default": true,  "custom": false },
+    { "role": "branch_manager", "percent": 20,    "default": true,  "custom": true },
+    { "role": "branch_manager", "percent": 30.5,  "default": false, "custom": false },
+    { "role": "owner",          "percent": 100,   "default": true,  "custom": true },
+    { "role": "owner",          "percent": 60,    "default": true,  "custom": true }
+  ]
+}

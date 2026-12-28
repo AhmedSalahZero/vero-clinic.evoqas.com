@@ -1,0 +1,21 @@
+{
+  "_about": "The path of a lab request and a scan, and who may do what, written by hand. Lab: requested → sample taken → result released. Radiology: requested → scan done → report signed. Results and files can be changed until the last step; a correction sends it back to the middle step. Writers type and release; the nurse may only take the sample or start the scan; the test list is edited by the owner, branch manager and lab technician.",
+  "paths": {
+    "lab": ["requested", "sample", "released"],
+    "rad": ["requested", "scanned", "reported"]
+  },
+  "next": [
+    ["lab", "requested", "sample"], ["lab", "sample", "released"], ["lab", "released", null],
+    ["rad", "requested", "scanned"], ["rad", "scanned", "reported"], ["rad", "reported", null],
+    ["lab", "nonsense", null], ["rad", "released", null]
+  ],
+  "open": [
+    ["lab", "requested", true], ["lab", "sample", true], ["lab", "released", false],
+    ["rad", "requested", true], ["rad", "scanned", true], ["rad", "reported", false],
+    ["lab", "reported", false]
+  ],
+  "reopened": { "lab": "sample", "rad": "scanned" },
+  "may_write":  { "owner": true, "branch_manager": true, "doctor": true, "lab_tech": true, "nurse": false, "receptionist": false, "cashier": false, "pharmacist": false, "accountant": false, "hr_officer": false, "auditor": false },
+  "may_start":  { "owner": true, "branch_manager": true, "doctor": true, "lab_tech": true, "nurse": true,  "receptionist": false, "cashier": false, "pharmacist": false, "accountant": false, "hr_officer": false, "auditor": false },
+  "may_edit_tests": { "owner": true, "branch_manager": true, "doctor": false, "lab_tech": true, "nurse": false, "receptionist": false, "cashier": false, "pharmacist": false, "accountant": false, "hr_officer": false, "auditor": false }
+}

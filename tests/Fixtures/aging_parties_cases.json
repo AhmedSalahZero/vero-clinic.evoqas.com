@@ -1,0 +1,22 @@
+{
+  "_about": "Open amounts grouped by party and by how late they are, to the day of the report. Due today or later is 'current'. Worked by hand.",
+  "as_of": "2026-11-02",
+  "items": [
+    {"party": "A", "due": "2026-11-02", "amount": 100},
+    {"party": "A", "due": "2026-10-30", "amount": 200},
+    {"party": "A", "due": "2026-10-30", "amount": 0},
+    {"party": "B", "due": "2026-09-20", "amount": 300},
+    {"party": "B", "due": "2026-08-01", "amount": 400},
+    {"party": "B", "due": "2026-12-01", "amount": 50},
+    {"party": "C", "due": "2026-08-20", "amount": 70},
+    {"party": "C", "due": "2026-10-02", "amount": 30},
+    {"party": "C", "due": "2026-10-03", "amount": 25}
+  ],
+  "rows": {
+    "A": {"current": 100, "d1_30": 200, "d31_60": 0, "d61_90": 0, "over_90": 0, "total": 300},
+    "B": {"current": 50, "d1_30": 0, "d31_60": 300, "d61_90": 0, "over_90": 400, "total": 750},
+    "C": {"current": 0, "d1_30": 25, "d31_60": 30, "d61_90": 70, "over_90": 0, "total": 125}
+  },
+  "totals": {"current": 150, "d1_30": 225, "d31_60": 330, "d61_90": 70, "over_90": 400},
+  "total": 1175
+}

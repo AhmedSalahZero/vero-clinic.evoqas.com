@@ -1,0 +1,244 @@
+<?php
+
+namespace App\Http\Controllers\App;
+
+use App\Http\Controllers\Controller;
+use App\Models\CommissionLine;
+use App\Models\CommissionStatement;
+use App\Models\DoctorContract;
+use App\Models\DoctorPayment;
+use App\Models\Service;
+use App\Models\User;
+use App\Services\Audit;
+use App\Services\CommissionService;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use Inertia\Inertia;
+use Inertia\Response;
+
+/**
+ * Doctors & commissions: how each doctor is paid (contracts), what each has earned on the money collected, what we owe him,
+ * and paying him. Everything is plain: "earned", "paid", "we owe".
+ */
+class DoctorCommissionController extends Controller
+{
+    // ── the overview ────────────────────────────────────────────────────
+
+    public function index(Request $request): Response
+    {
+        $tab = $request->query('tab') === 'ct' ? 'ct' : 'st';
+
+        $doctors = CommissionService::doctors()->with('doctorProfile:id,user_id,specialty,specialty_ar')->get()->map(function (User $d) {
+            $contract = CommissionService::contractOn($d->id, today());
+
+            return [
+                'id' => $d->id, 'name' => $d->name, 'specialty' => $d->doctorProfile?->specialty, 'specialty_ar' => $d->doctorProfile?->specialty_ar, 'is_active' => (bool) $d->is_active,
+                'contract' => $contract ? $this->contractRow($contract) : null,
+                'earned' => round((float) CommissionStatement::query()->where('user_id', $d->id)->where('status', 'accrued')->sum('total'), 2),
+                'paid' => round((float) DoctorPayment::query()->where('user_id', $d->id)->where('status', 'posted')->sum('amount'), 2),
+                'balance' => CommissionService::balance($d->id),
+                'waiting' => $contract || DoctorContract::query()->where('user_id', $d->id)->exists() ? CommissionService::pending($d)['total'] : 0.0,
+            ];
+        })->values();
+
+        $month = CommissionStatement::query()->where('status', 'accrued')->whereBetween('period_end', [today()->startOfMonth()->toDateString(), today()->endOfMonth()->toDateString()]);
+        $top   = (clone $month)->selectRaw('user_id, sum(total) as t')->groupBy('user_id')->orderByDesc('t')->first();
+
+        return Inertia::render('Doctors/Index', [
+            'tab'     => $tab,
+            'doctors' => $doctors,
+            'tiles'   => [
+                'earned_month' => round((float) (clone $month)->sum('total'), 2),
+                'we_owe'       => round((float) $doctors->sum(fn ($d) => max(0, $d['balance'])), 2),
+                'waiting'      => round((float) $doctors->sum('waiting'), 2),
+                'top'          => $top ? ['name' => $doctors->firstWhere('id', $top->user_id)['name'] ?? '', 'amount' => round((float) $top->t, 2)] : null,
+            ],
+            'recent'  => CommissionStatement::query()->with('doctor:id,name')->orderByDesc('id')->limit(15)->get()->map(fn (CommissionStatement $s) => $this->statementRow($s))->values(),
+            'currency' => auth()->user()->company->currency,
+            'can_manage' => $this->manager(),
+        ]);
+    }
+
+    /** One doctor: the terms, what is waiting, the statements, the payments. */
+    public function show(User $doctor): Response
+    {
+        $this->mustBeDoctor($doctor);
+        $user     = auth()->user();
+        $contract = CommissionService::contractOn($doctor->id, today());
+
+        return Inertia::render('Doctors/Show', [
+            'doctor'   => ['id' => $doctor->id, 'name' => $doctor->name, 'specialty' => $doctor->doctorProfile?->specialty, 'specialty_ar' => $doctor->doctorProfile?->specialty_ar],
+            'contract' => $contract ? $this->contractRow($contract, true) : null,
+            'history'  => DoctorContract::query()->where('user_id', $doctor->id)->orderByDesc('starts_on')->get()->map(fn (DoctorContract $c) => $this->contractRow($c))->values(),
+            'pending'  => CommissionService::pending($doctor),
+            'statements' => CommissionStatement::query()->where('user_id', $doctor->id)->orderByDesc('id')->limit(40)->get()->map(fn (CommissionStatement $s) => $this->statementRow($s))->values(),
+            'payments' => DoctorPayment::query()->where('user_id', $doctor->id)->orderByDesc('id')->limit(40)->get()->map(fn (DoctorPayment $p) => [
+                'id' => $p->id, 'number' => $p->number, 'amount' => $p->amount, 'paid_from' => $p->paid_from, 'paid_on' => $p->paid_on->toDateString(), 'reference' => $p->reference,
+                'status' => $p->status, 'void_reason' => $p->void_reason,
+            ])->values(),
+            'balance'  => CommissionService::balance($doctor->id),
+            'services' => Service::query()->where('is_active', true)->orderBy('seq')->get(['id', 'code', 'name', 'name_ar', 'category', 'price'])->all(),
+            'categories' => Service::CATEGORIES,
+            'default_categories' => DoctorContract::DEFAULT_CATEGORIES,
+            'today'    => today()->toDateString(),
+            'currency' => $user->company->currency,
+            'can_manage' => $this->manager(),
+        ]);
+    }
+
+    // ── contracts ───────────────────────────────────────────────────────
+
+    public function saveContract(Request $request, User $doctor): RedirectResponse
+    {
+        $this->mustManage();
+        $this->mustBeDoctor($doctor);
+        $companyId = auth()->user()->company_id;
+
+        $data = $request->validate([
+            'starts_on'        => ['required', 'date'],
+            'percent'          => ['nullable', 'numeric', 'between:0,100'],
+            'categories'       => ['present', 'array'],
+            'categories.*'     => ['string', Rule::in(Service::CATEGORIES)],
+            'fixed_monthly'    => ['nullable', 'numeric', 'min:0', 'max:99999999'],
+            'notes'            => ['nullable', 'string', 'max:255'],
+            'fees'             => ['present', 'array', 'max:60'],
+            'fees.*.service_id' => ['required', 'integer', 'distinct', Rule::exists('services', 'id')->where('company_id', $companyId)],
+            'fees.*.fee'       => ['required', 'numeric', 'min:0', 'max:99999999'],
+        ]);
+
+        if (($data['percent'] ?? null) === null && ! $data['fees'] && ($data['fixed_monthly'] ?? null) === null) {
+            throw ValidationException::withMessages(['percent' => __('ui.dc_terms_needed')]);
+        }
+        if (($data['percent'] ?? null) !== null && ! $data['categories']) {
+            throw ValidationException::withMessages(['categories' => __('ui.dc_categories_needed')]);
+        }
+
+        $contract = CommissionService::saveContract($doctor, auth()->user(), [
+            'starts_on' => $data['starts_on'], 'percent' => isset($data['percent']) ? (float) $data['percent'] : null, 'categories' => $data['categories'],
+            'fixed_monthly' => isset($data['fixed_monthly']) ? (float) $data['fixed_monthly'] : null, 'notes' => $data['notes'] ?? null, 'fees' => $data['fees'],
+        ]);
+
+        Audit::record('commission.contract_saved', "Saved the pay terms of {$doctor->name} from {$contract->starts_on->toDateString()}", $contract, ['percent' => $contract->percent, 'fixed' => $contract->fixed_monthly]);
+
+        return back()->with('success', __('ui.dc_contract_saved'));
+    }
+
+    // ── running, cancelling, paying ─────────────────────────────────────
+
+    /** Add to every doctor's account what he has newly earned (or only one doctor's). */
+    public function run(Request $request): RedirectResponse
+    {
+        $this->mustManage();
+        $data = $request->validate(['doctor_id' => ['nullable', 'integer']]);
+
+        $made = CommissionService::run(auth()->user(), $data['doctor_id'] ?? null);
+
+        foreach ($made as $s) {
+            Audit::record('commission.run', "Commission {$s->number}", $s, ['total' => $s->total]);
+        }
+
+        return back()->with('success', $made ? __('ui.dc_run_done', ['n' => count($made)]) : __('ui.dc_run_nothing'));
+    }
+
+    public function statement(CommissionStatement $statement): Response
+    {
+        $statement->load(['doctor:id,name', 'lines.invoice:id,number', 'lines.patient:id,code,name,name_ar']);
+        $company = auth()->user()->company;
+
+        return Inertia::render('Doctors/Statement', [
+            's' => [
+                'id' => $statement->id, 'number' => $statement->number, 'status' => $statement->status, 'period_start' => $statement->period_start?->toDateString(), 'period_end' => $statement->period_end->toDateString(),
+                'base_total' => $statement->base_total, 'total' => $statement->total, 'cancel_reason' => $statement->cancel_reason,
+                'doctor' => ['id' => $statement->user_id, 'name' => $statement->doctor?->name],
+                'lines' => $statement->lines->map(fn (CommissionLine $l) => [
+                    'id' => $l->id, 'invoice_id' => $l->invoice_id, 'number' => $l->invoice?->number, 'date' => $l->invoice_date->toDateString(),
+                    'patient' => ['id' => $l->patient_id, 'code' => $l->patient?->code, 'name' => $l->patient?->name, 'name_ar' => $l->patient?->name_ar],
+                    'base' => $l->base, 'commission' => $l->commission,
+                ])->values(),
+            ],
+            'cancel_problem' => CommissionService::cancelProblem($statement),
+            'clinic'  => ['name' => $company->name, 'name_ar' => $company->name_ar, 'phone' => $company->phone],
+            'currency' => $company->currency,
+            'can_manage' => $this->manager(),
+            'can_invoices' => \App\Support\Navigation::allows(auth()->user(), 'invoices'),
+        ]);
+    }
+
+    public function cancel(Request $request, CommissionStatement $statement): RedirectResponse
+    {
+        $this->mustManage();
+        $data = $request->validate(['reason' => ['required', 'string', 'max:255']]);
+
+        CommissionService::cancel($statement, auth()->user(), $data['reason']);
+        Audit::record('commission.cancelled', "Cancelled {$statement->number}", $statement, ['reason' => $data['reason']]);
+
+        return back()->with('success', __('ui.dc_cancelled'));
+    }
+
+    public function pay(Request $request, User $doctor): RedirectResponse
+    {
+        $this->mustManage();
+        $this->mustBeDoctor($doctor);
+
+        $data = $request->validate([
+            'amount'    => ['required', 'numeric', 'gt:0', 'max:99999999'],
+            'paid_from' => ['required', Rule::in(['cash', 'bank'])],
+            'paid_on'   => ['required', 'date'],
+            'reference' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $payment = CommissionService::pay($doctor, auth()->user(), $data);
+        Audit::record('commission.paid', "Paid {$doctor->name} {$payment->amount}", $payment, ['number' => $payment->number, 'amount' => $payment->amount]);
+
+        return back()->with('success', __('ui.dc_paid', ['number' => $payment->number]));
+    }
+
+    public function voidPayment(Request $request, DoctorPayment $payment): RedirectResponse
+    {
+        $this->mustManage();
+        $data = $request->validate(['reason' => ['required', 'string', 'max:255']]);
+
+        CommissionService::voidPayment($payment, auth()->user(), $data['reason']);
+        Audit::record('commission.payment_voided', "Voided {$payment->number}", $payment, ['reason' => $data['reason']]);
+
+        return back()->with('success', __('ui.dc_payment_voided'));
+    }
+
+    // ── helpers ─────────────────────────────────────────────────────────
+
+    private function manager(): bool
+    {
+        return in_array(auth()->user()->role, CommissionService::MANAGERS, true);
+    }
+
+    private function mustManage(): void
+    {
+        abort_unless($this->manager(), 403, __('errors.forbidden'));
+    }
+
+    private function mustBeDoctor(User $doctor): void
+    {
+        abort_unless($doctor->company_id === auth()->user()->company_id && $doctor->isPracticing(), 404);
+    }
+
+    private function contractRow(DoctorContract $c, bool $withFees = false): array
+    {
+        $fees = $c->fees()->get();
+
+        return [
+            'id' => $c->id, 'starts_on' => $c->starts_on->toDateString(), 'percent' => $c->percent, 'categories' => (array) $c->categories, 'fixed_monthly' => $c->fixed_monthly,
+            'notes' => $c->notes, 'fees_count' => $fees->count(),
+            'fees' => $withFees ? $fees->map(fn ($f) => ['service_id' => $f->service_id, 'fee' => $f->fee])->values()->all() : [],
+        ];
+    }
+
+    private function statementRow(CommissionStatement $s): array
+    {
+        return [
+            'id' => $s->id, 'number' => $s->number, 'status' => $s->status, 'period_end' => $s->period_end->toDateString(), 'period_start' => $s->period_start?->toDateString(),
+            'total' => $s->total, 'doctor' => ['id' => $s->user_id, 'name' => $s->doctor?->name],
+        ];
+    }
+}

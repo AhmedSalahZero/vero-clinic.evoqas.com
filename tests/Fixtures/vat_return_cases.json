@@ -1,0 +1,15 @@
+{
+  "_about": "The VAT return of a month. Sales VAT is a credit and purchase VAT a debit; the return is sales minus purchases (D-10). Worked by hand.",
+  "months": [
+    {"why": "A normal month: owe 1,000", "output": 1400, "input": 400, "brought_forward": 0, "paid": 0, "net": 1000, "position": 1000, "to_pay": 1000, "carry_forward": 0},
+    {"why": "More VAT paid than charged: 300 in our favour, carried forward", "output": 500, "input": 800, "brought_forward": 0, "paid": 0, "net": -300, "position": -300, "to_pay": 0, "carry_forward": 300},
+    {"why": "A credit brought forward is used up first", "output": 700, "input": 100, "brought_forward": -300, "paid": 0, "net": 600, "position": 300, "to_pay": 300, "carry_forward": 0},
+    {"why": "Last month's 1,000 was paid this month; 600 is new", "output": 700, "input": 100, "brought_forward": 1000, "paid": 1000, "net": 600, "position": 600, "to_pay": 600, "carry_forward": 0},
+    {"why": "Paid in full: nothing left", "output": 1400, "input": 400, "brought_forward": 0, "paid": 1000, "net": 1000, "position": 0, "to_pay": 0, "carry_forward": 0},
+    {"why": "Quiet month with a credit still waiting", "output": 0, "input": 0, "brought_forward": -50, "paid": 0, "net": 0, "position": -50, "to_pay": 0, "carry_forward": 50}
+  ],
+  "sales": [
+    {"why": "Taxed and exempt lines, each after its discount", "lines": [{"taxable": true, "amount": 1000, "discount": 100}, {"taxable": true, "amount": 500, "discount": 0}, {"taxable": false, "amount": 2000, "discount": 200}], "taxable": 1400, "exempt": 1800},
+    {"why": "No sales", "lines": [], "taxable": 0, "exempt": 0}
+  ]
+}

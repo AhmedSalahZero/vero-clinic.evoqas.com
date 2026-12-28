@@ -1,0 +1,29 @@
+{
+  "_about": "How a doctor's working day turns into bookable slots, worked out by hand. A slot must fit COMPLETELY inside a working stretch (a window ending 09:50 with 20-minute slots has its last slot at 09:20). The break is taken out. A day off has no slots. Day numbers: 0 = Sunday … 5 = Friday, 6 = Saturday.",
+  "slots": [
+    { "name": "a full day, 20-minute slots",  "day": { "on": true,  "from": "09:00", "to": "17:00", "break_from": null,    "break_to": null    }, "slot": 20, "count": 24, "first": "09:00", "last": "16:40" },
+    { "name": "with a lunch break",           "day": { "on": true,  "from": "09:00", "to": "17:00", "break_from": "13:00", "break_to": "14:00" }, "slot": 20, "count": 21, "first": "09:00", "last": "16:40", "absent": ["13:00", "13:20", "13:40"], "present": ["12:40", "14:00"] },
+    { "name": "a morning, 30-minute slots",   "day": { "on": true,  "from": "09:00", "to": "12:00", "break_from": null,    "break_to": null    }, "slot": 30, "count": 6,  "first": "09:00", "last": "11:30" },
+    { "name": "the last slot must fit",       "day": { "on": true,  "from": "09:00", "to": "09:50", "break_from": null,    "break_to": null    }, "slot": 20, "count": 2,  "first": "09:00", "last": "09:20" },
+    { "name": "hour-long slots",              "day": { "on": true,  "from": "10:00", "to": "14:00", "break_from": null,    "break_to": null    }, "slot": 60, "count": 4,  "first": "10:00", "last": "13:00" },
+    { "name": "a break right at the start",   "day": { "on": true,  "from": "09:00", "to": "12:00", "break_from": "09:00", "break_to": "10:00" }, "slot": 30, "count": 4,  "first": "10:00", "last": "11:30" },
+    { "name": "a break right at the end",     "day": { "on": true,  "from": "09:00", "to": "12:00", "break_from": "11:00", "break_to": "12:00" }, "slot": 30, "count": 4,  "first": "09:00", "last": "10:30" },
+    { "name": "a day off",                    "day": { "on": false, "from": "09:00", "to": "17:00", "break_from": null,    "break_to": null    }, "slot": 20, "count": 0 }
+  ],
+  "windows": [
+    { "day": { "on": true,  "from": "09:00", "to": "17:00", "break_from": "13:00", "break_to": "14:00" }, "windows": [["09:00", "13:00"], ["14:00", "17:00"]] },
+    { "day": { "on": true,  "from": "09:00", "to": "17:00", "break_from": null,    "break_to": null    }, "windows": [["09:00", "17:00"]] },
+    { "day": { "on": false, "from": "09:00", "to": "17:00", "break_from": null,    "break_to": null    }, "windows": [] }
+  ],
+  "problems": [
+    { "name": "ends before it starts",  "day": { "on": true,  "from": "17:00", "to": "09:00", "break_from": null,    "break_to": null    }, "reason": "end_before_start" },
+    { "name": "ends when it starts",    "day": { "on": true,  "from": "09:00", "to": "09:00", "break_from": null,    "break_to": null    }, "reason": "end_before_start" },
+    { "name": "only half a break",      "day": { "on": true,  "from": "09:00", "to": "17:00", "break_from": "13:00", "break_to": null    }, "reason": "break_incomplete" },
+    { "name": "a break backwards",      "day": { "on": true,  "from": "09:00", "to": "17:00", "break_from": "14:00", "break_to": "13:00" }, "reason": "break_backwards" },
+    { "name": "a break before opening", "day": { "on": true,  "from": "09:00", "to": "17:00", "break_from": "08:00", "break_to": "09:30" }, "reason": "break_outside" },
+    { "name": "a break after closing",  "day": { "on": true,  "from": "09:00", "to": "17:00", "break_from": "16:00", "break_to": "18:00" }, "reason": "break_outside" },
+    { "name": "a good lunch break",     "day": { "on": true,  "from": "09:00", "to": "17:00", "break_from": "13:00", "break_to": "14:00" }, "reason": null },
+    { "name": "a day off is never wrong","day": { "on": false, "from": "17:00", "to": "09:00", "break_from": null,    "break_to": null    }, "reason": null }
+  ],
+  "default_week": { "working_days": [6, 0, 1, 2, 3, 4], "day_off": 5, "from": "09:00", "to": "17:00", "slots_per_week_at_20_minutes": 144 }
+}

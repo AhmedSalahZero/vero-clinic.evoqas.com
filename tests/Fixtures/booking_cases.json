@@ -1,0 +1,31 @@
+{
+  "_about": "The arithmetic of booking, worked out by hand. Touching is not overlapping (09:00–09:20 and 09:20–09:40 can both be booked). A visit must fit completely inside one working stretch. A free start is on the clinic's slot grid, fits inside a window, does not overlap anything already booked, and is not before the current time.",
+  "overlaps": [
+    { "a": ["09:00", "09:20"], "b": ["09:20", "09:40"], "overlap": false, "why": "touching is fine" },
+    { "a": ["09:20", "09:40"], "b": ["09:00", "09:20"], "overlap": false, "why": "touching the other way" },
+    { "a": ["09:00", "09:30"], "b": ["09:20", "09:40"], "overlap": true,  "why": "the first runs into the second" },
+    { "a": ["09:00", "10:00"], "b": ["09:20", "09:40"], "overlap": true,  "why": "one inside the other" },
+    { "a": ["09:00", "09:20"], "b": ["09:00", "09:20"], "overlap": true,  "why": "the very same time" },
+    { "a": ["09:00", "09:20"], "b": ["10:00", "10:20"], "overlap": false, "why": "far apart" }
+  ],
+  "fits": [
+    { "windows": [["09:00", "13:00"], ["14:00", "17:00"]], "visit": ["12:40", "13:00"], "fits": true,  "why": "ends exactly when the morning ends" },
+    { "windows": [["09:00", "13:00"], ["14:00", "17:00"]], "visit": ["12:50", "13:10"], "fits": false, "why": "runs into the break" },
+    { "windows": [["09:00", "13:00"], ["14:00", "17:00"]], "visit": ["13:00", "13:20"], "fits": false, "why": "inside the break" },
+    { "windows": [["09:00", "13:00"], ["14:00", "17:00"]], "visit": ["14:00", "14:20"], "fits": true,  "why": "starts exactly when the afternoon starts" },
+    { "windows": [["09:00", "13:00"], ["14:00", "17:00"]], "visit": ["16:40", "17:00"], "fits": true,  "why": "the last slot of the day" },
+    { "windows": [["09:00", "13:00"], ["14:00", "17:00"]], "visit": ["16:50", "17:10"], "fits": false, "why": "past closing" },
+    { "windows": [["09:00", "13:00"], ["14:00", "17:00"]], "visit": ["08:40", "09:00"], "fits": false, "why": "before opening" },
+    { "windows": [],                                       "visit": ["09:00", "09:20"], "fits": false, "why": "a day off has no hours" }
+  ],
+  "free": [
+    { "name": "an empty morning",                       "windows": [["09:00", "11:00"]], "grid": 30, "duration": 30, "busy": [],                         "free": ["09:00", "09:30", "10:00", "10:30"] },
+    { "name": "one booked in the middle",               "windows": [["09:00", "11:00"]], "grid": 30, "duration": 30, "busy": [["09:30", "10:00"]],      "free": ["09:00", "10:00", "10:30"] },
+    { "name": "a 40-minute visit on a 20-minute grid",  "windows": [["09:00", "10:20"]], "grid": 20, "duration": 40, "busy": [],                         "free": ["09:00", "09:20", "09:40"] },
+    { "name": "a long visit is blocked by what it touches", "windows": [["09:00", "11:00"]], "grid": 30, "duration": 60, "busy": [["09:30", "10:00"]],  "free": ["10:00"] },
+    { "name": "nothing before the current time",        "windows": [["09:00", "11:00"]], "grid": 30, "duration": 30, "busy": [], "not_before": "09:45",  "free": ["10:00", "10:30"] },
+    { "name": "two stretches around the break",         "windows": [["09:00", "10:00"], ["14:00", "15:00"]], "grid": 30, "duration": 30, "busy": [], "free": ["09:00", "09:30", "14:00", "14:30"] },
+    { "name": "fully booked",                           "windows": [["09:00", "10:00"]], "grid": 30, "duration": 30, "busy": [["09:00", "10:00"]],      "free": [] },
+    { "name": "a day off",                              "windows": [],                   "grid": 30, "duration": 30, "busy": [],                         "free": [] }
+  ]
+}

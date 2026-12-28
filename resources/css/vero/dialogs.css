@@ -1,0 +1,13 @@
+/* 9 · dialogs, toasts ------------------------------------------------------ */
+.mb-back{position:fixed;inset:0;z-index:120;background:rgba(6,14,28,.55);backdrop-filter:blur(4px);display:flex;align-items:flex-start;justify-content:center;padding:6vh 16px;overflow:auto;animation:fadeb .18s}
+@keyframes fadeb{from{opacity:0}to{opacity:1}}
+.mdl{width:100%;max-width:640px;background:var(--card);border-radius:var(--r-l);box-shadow:var(--shadow-pop);border:1px solid var(--line);animation:up .22s ease-out}
+.mdl.w{max-width:900px}.mdl.xw{max-width:1100px}.mdl.s{max-width:460px}
+@keyframes up{from{opacity:0;transform:translateY(16px) scale(.98)}to{opacity:1;transform:none}}
+.mdl .mh{display:flex;align-items:center;gap:12px;padding:18px 22px;border-bottom:1px solid var(--line)}.mdl .mh h3{font-size:17px;font-weight:700}
+.mdl .mc{padding:22px}.mdl .mf{display:flex;gap:10px;justify-content:flex-end;padding:14px 22px;border-top:1px solid var(--line);background:var(--s2);border-radius:0 0 var(--r-l) var(--r-l)}
+.cmd .inp{height:52px;border:0;border-bottom:1px solid var(--line);border-radius:var(--r-l) var(--r-l) 0 0;font-size:15px;padding-inline:20px}
+.cmd .lst{max-height:50vh;overflow:auto;padding:8px}
+.cmd .it{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:10px;width:100%;text-align:start}.cmd .it:hover,.cmd .it.on{background:var(--hover)}
+#toast{position:fixed;bottom:24px;inset-inline:0;margin:auto;width:max-content;max-width:90vw;z-index:300;display:flex;align-items:center;gap:10px;padding:12px 18px;border-radius:999px;background:var(--navy);color:#fff;font-weight:500;box-shadow:var(--shadow-pop);transform:translateY(24px);opacity:0;pointer-events:none;transition:.25s}
+#toast.on{transform:none;opacity:1}#toast .ic{color:#86CC55}

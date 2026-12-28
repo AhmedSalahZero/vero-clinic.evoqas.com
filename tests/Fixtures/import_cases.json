@@ -1,0 +1,24 @@
+{
+  "_about": "How the cells of an imported file are read, worked by hand — for the finance expert to confirm. Numbers may carry thousands commas, Arabic digits or a decimal comma; dates are day first (or a real Excel date); words are understood in English and Arabic; anything not understood is refused, never guessed.",
+  "number": [
+    ["1250", 1250.0], ["1,250", 1250.0], ["1,250,000", 1250000.0], ["1,250.50", 1250.5], ["1.250,50", 1250.5], ["12,5", 12.5], ["12,50", 12.5], ["١٢٣٫٥", 123.5], ["١٬٢٥٠", 1250.0],
+    ["  75 ", 75.0], ["EGP 300", 300.0], ["300 EGP", 300.0], ["-5", -5.0], ["0", 0.0], ["abc", null], ["", null], ["12 apples", null], ["1,2,3", 123.0]
+  ],
+  "date": [
+    ["2026-11-02", "2026-11-02"], ["02/11/2026", "2026-11-02"], ["2-11-2026", "2026-11-02"], ["2.11.2026", "2026-11-02"], ["2026/11/02", "2026-11-02"], ["٢٠٢٦-١١-٠٢", "2026-11-02"],
+    ["2026-11-02 14:30:00", "2026-11-02"], ["2026-11-02T14:30:00", "2026-11-02"], ["31/02/2026", null], ["2026-13-01", null], ["11/25/2026", null], ["yesterday", null], ["", null], ["1850-01-01", null]
+  ],
+  "excel_dates": [ [46328, "2026-11-02"], [45000, "2023-03-15"], [44927, "2023-01-01"], [61, null], [100, null], [999999, null] ],
+  "phone": [
+    ["0100 123 4567", "01001234567"], ["+20 100 123 4567", "+201001234567"], ["(010) 0123-4567", "01001234567"], ["٠١٠٠١٢٣٤٥٦٧", "01001234567"], ["", null], ["call me", null]
+  ],
+  "phone_numeric": [ [1001234567, "1001234567"], [1001234567.0, "1001234567"] ],
+  "gender": [ ["M", "M"], ["male", "M"], ["Male", "M"], ["ذكر", "M"], ["F", "F"], ["Female", "F"], ["أنثى", "F"], ["انثى", "F"], ["x", null], ["", null] ],
+  "bool": [ ["yes", true, null], ["No", false, null], ["نعم", true, null], ["لا", false, null], ["1", true, null], ["0", false, null], ["", true, true], ["", false, false], ["maybe", null, true] ],
+  "category": [ ["cons", "cons"], ["Consultation", "cons"], ["كشف", "cons"], ["Dental", "dent"], ["أسنان", "dent"], ["Laboratory", "lab"], ["Radiology", "rad"], ["Vaccines", "vac"], ["skin", "derm"], ["surgery", null] ],
+  "source": [ ["google", "google"], ["Google", "google"], ["Walk-in", "walkin"], ["referral", "referral"], ["Facebook", "facebook"], ["Insurance list", "insurance_list"], ["newspaper", null] ],
+  "opening_kind": [ ["owing", "owing"], ["Patient owes", "owing"], ["advance", "advance"], ["insurer", "insurer"], ["Supplier", "supplier"], ["equipment", "equipment"], ["loan", null] ],
+  "equipment_group": [ ["", "medical"], ["medical", "medical"], ["Furniture & IT", "furniture"], ["furniture", "furniture"], ["car", null] ],
+  "header": [ ["Date of birth", "dateofbirth"], ["date_of_birth *", "dateofbirth"], ["DATE OF BIRTH", "dateofbirth"], ["الاسم", "الاسم"], [" Phone ", "phone"] ],
+  "text": [ ["  Dr.   Layla  ", "Dr. Layla"], ["", null], [null, null], [12, "12"], [12.0, "12"], [1.5, "1.5"] ]
+}

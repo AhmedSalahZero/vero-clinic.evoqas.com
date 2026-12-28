@@ -1,0 +1,116 @@
+{
+  "_about": "The never-negative rule for cash and bank, worked out BY HAND. A payment must fit in what the account holds on its date, and it must not push any LATER day below zero. 'available' is the most that could be paid.",
+  "cases": [
+    {
+      "why": "1,000 in the account, pay 400: fine",
+      "balance": 1000,
+      "amount": 400,
+      "date": "2026-11-02",
+      "later": [],
+      "result": null
+    },
+    {
+      "why": "300 in the account, pay 400: refused, 300 available",
+      "balance": 300,
+      "amount": 400,
+      "date": "2026-11-02",
+      "later": [],
+      "result": {
+        "date": "2026-11-02",
+        "available": 300
+      }
+    },
+    {
+      "why": "exactly all of it is allowed",
+      "balance": 400,
+      "amount": 400,
+      "date": "2026-11-02",
+      "later": [],
+      "result": null
+    },
+    {
+      "why": "1,000 on the day, pay 600, but 500 goes out on 5 Nov: that day would be minus 100, so only 500 can be paid",
+      "balance": 1000,
+      "amount": 600,
+      "date": "2026-11-01",
+      "later": [
+        {
+          "date": "2026-11-05",
+          "net": -500
+        }
+      ],
+      "result": {
+        "date": "2026-11-05",
+        "available": 500
+      }
+    },
+    {
+      "why": "later money going out is fine while the account stays at zero or above",
+      "balance": 1000,
+      "amount": 600,
+      "date": "2026-11-01",
+      "later": [
+        {
+          "date": "2026-11-05",
+          "net": -400
+        }
+      ],
+      "result": null
+    },
+    {
+      "why": "money coming in later does not help the day it is short, but rescues the days after",
+      "balance": 500,
+      "amount": 500,
+      "date": "2026-11-01",
+      "later": [
+        {
+          "date": "2026-11-03",
+          "net": 200
+        },
+        {
+          "date": "2026-11-04",
+          "net": -150
+        }
+      ],
+      "result": null
+    },
+    {
+      "why": "short on a later day even after money came in",
+      "balance": 500,
+      "amount": 500,
+      "date": "2026-11-01",
+      "later": [
+        {
+          "date": "2026-11-03",
+          "net": -10
+        }
+      ],
+      "result": {
+        "date": "2026-11-03",
+        "available": 490
+      }
+    },
+    {
+      "why": "nothing in the account at all",
+      "balance": 0,
+      "amount": 1,
+      "date": "2026-11-02",
+      "later": [],
+      "result": {
+        "date": "2026-11-02",
+        "available": 0
+      }
+    },
+    {
+      "why": "an account already below zero allows nothing",
+      "balance": -50,
+      "amount": 10,
+      "date": "2026-11-02",
+      "later": [],
+      "result": {
+        "date": "2026-11-02",
+        "available": 0
+      }
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "_about": "Golden numbers for subscriptions, worked out by hand. Monthly total = users × price per user. 'today' is fixed at 2026-11-01. The end date itself is still a working day: access stops after it. The warning starts 7 days before the end date.",
+  "totals": [
+    { "users": 10, "price": 150,   "total": 1500 },
+    { "users": 3,  "price": 99.5,  "total": 298.5 },
+    { "users": 1,  "price": 0,     "total": 0 },
+    { "users": 25, "price": 33.33, "total": 833.25 },
+    { "users": 7,  "price": 19.99, "total": 139.93 }
+  ],
+  "today": "2026-11-01",
+  "days": [
+    { "ends": "2026-10-31", "lapsed": true,  "days_left": 0,  "expiring": false },
+    { "ends": "2026-11-01", "lapsed": false, "days_left": 0,  "expiring": true  },
+    { "ends": "2026-11-08", "lapsed": false, "days_left": 7,  "expiring": true  },
+    { "ends": "2026-11-09", "lapsed": false, "days_left": 8,  "expiring": false },
+    { "ends": "2026-12-01", "lapsed": false, "days_left": 30, "expiring": false }
+  ]
+}

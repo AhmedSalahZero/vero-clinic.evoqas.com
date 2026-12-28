@@ -1,0 +1,12 @@
+{
+  "_about": "When a clinic switches a module off, these menu items must disappear for the owner.",
+  "inventory":  ["items", "purchases"],
+  "dispense":   ["pos"],
+  "lab":        ["lab"],
+  "radiology":  ["radiology"],
+  "insurance":  ["claims", "contracts"],
+  "commission": ["doctors"],
+  "packages":   ["packages"],
+  "vat":        ["tax"],
+  "assets":     ["assets"]
+}

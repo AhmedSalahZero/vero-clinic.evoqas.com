@@ -1,0 +1,41 @@
+/* Vero Clinics — design tokens (colours from the logo, light + dark) */
+:root{
+  --bg:#EFF4F9; --card:#FFFFFF; --s2:#F6F9FC; --s3:#EBF1F8; --field:#FFFFFF;
+  --line:#E0E8F1; --line2:#CBD7E6; --ink:#0B1A33; --mute:#52627C; --faint:#7B8AA3;
+  --navy:#0A2A5E; --navy2:#0E3A7D;
+  --blue:#0F62C9; --blue-h:#0C52AB; --blue-s:#E6EFFC; --blue-i:#0C4FA8;
+  --teal:#0E9AAE; --teal-s:#DDF3F7; --teal-i:#08707F;
+  --green:#4E9A25; --green-s:#E5F4DA; --green-i:#336F13;
+  --amber:#E3A008; --amber-s:#FFF3D3; --amber-i:#7A4E05;
+  --red:#D3343B; --red-s:#FCE7E8; --red-i:#A12026;
+  --violet:#6D4FD6; --violet-s:#EEE9FC; --pink:#D4407A; --pink-s:#FCE6EF;
+  --hover:#F0F5FB; --focus:#0F62C9;
+  --c1:#1F6FE0; --c2:#0E9AAE; --c3:#5FA832; --c4:#E3A008; --c5:#6D4FD6; --c6:#D4407A; --c7:#64748B; --c8:#0A2A5E;
+  --side-a:#0A2350; --side-b:#0B3568; --side-ink:#C9D7EE; --side-mute:#8FA5C8;
+  --shadow:0 1px 2px rgba(11,26,51,.05),0 1px 1px rgba(11,26,51,.03);
+  --shadow-m:0 6px 20px -6px rgba(11,26,51,.14);
+  --shadow-pop:0 24px 60px -12px rgba(8,17,31,.45);
+  --r-s:8px; --r-m:12px; --r-l:18px;
+  --font:'IBM Plex Sans','IBM Plex Sans Arabic','Segoe UI',system-ui,-apple-system,Tahoma,sans-serif;
+  --sideW:272px; --topH:64px;
+  --grad:linear-gradient(135deg,#0F62C9 0%,#0E9AAE 70%,#4E9A25 130%);
+  --grad-soft:linear-gradient(135deg,#E6EFFC,#DDF3F7);
+  --chev:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' fill='none' stroke='%2352627C' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#08111F; --card:#0F1B30; --s2:#132240; --s3:#18294A; --field:#0B1628;
+  --line:#21324F; --line2:#2F4468; --ink:#E8EEF8; --mute:#A2B1CB; --faint:#7D8DAA;
+  --blue:#4B8CF2; --blue-h:#6AA0F6; --blue-s:#14305E; --blue-i:#A9C7FF;
+  --teal:#26C0D6; --teal-s:#0B3340; --teal-i:#7FE0EE;
+  --green:#7CC24A; --green-s:#173319; --green-i:#B0E58A;
+  --amber:#F0B72F; --amber-s:#3A2B0A; --amber-i:#FFCF70;
+  --red:#F0646A; --red-s:#3F1B1E; --red-i:#FFA3A7;
+  --violet:#9B84F2; --violet-s:#251F50; --pink:#F472A8; --pink-s:#3E1A2D;
+  --hover:#152540; --focus:#7FB0FF;
+  --c1:#5B9BFF; --c2:#2BC6DB; --c3:#86CC55; --c4:#F2B93A; --c5:#A18CF5; --c6:#F472A8; --c7:#94A3B8; --c8:#C7D6EE;
+  --side-a:#071329; --side-b:#0A2347;
+  --shadow:0 1px 2px rgba(0,0,0,.35); --shadow-m:0 8px 24px -6px rgba(0,0,0,.55); --shadow-pop:0 24px 60px -12px rgba(0,0,0,.8);
+  --grad-soft:linear-gradient(135deg,#14305E,#0B3340);
+  --chev:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' fill='none' stroke='%23A2B1CB' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}

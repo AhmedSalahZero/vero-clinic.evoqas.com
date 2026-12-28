@@ -1,0 +1,14 @@
+{
+  "_about": "Margin = (price − direct cost) ÷ price, in percent, one decimal. Unknown when there is no cost or no price. Worked out by hand from the prototype's own prices.",
+  "margins": [
+    { "price": 3500, "cost": 1400, "margin": 60.0 },
+    { "price": 1500, "cost": 280,  "margin": 81.3 },
+    { "price": 300,  "cost": 180,  "margin": 40.0 },
+    { "price": 80,   "cost": 25,   "margin": 68.8 },
+    { "price": 450,  "cost": 0,    "margin": 100.0 },
+    { "price": 450,  "cost": null, "margin": null },
+    { "price": 0,    "cost": 10,   "margin": null }
+  ],
+  "categories": ["cons", "proc", "dent", "derm", "lab", "rad", "vac"],
+  "codes": [ [1, "S01"], [9, "S09"], [10, "S10"], [28, "S28"], [100, "S100"] ]
+}

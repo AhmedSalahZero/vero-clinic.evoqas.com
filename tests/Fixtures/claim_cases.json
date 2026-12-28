@@ -1,0 +1,576 @@
+{
+  "_about": "Insurance claims, worked out BY HAND. A claim line is one invoice: claimed (what was asked), approved (what the insurer accepted; until it answers, all of it is expected), paid (the receivable the insurer's payments cleared, before the withholding tax it deducted) and written off (given up on). A write-off first takes away the rejected part, then anything approved but unpaid. The insurer's payment: debit the bank with what reached it, debit Withholding tax receivable (1160) with what it deducted, credit the insurer receivable (1110) with the whole. Example agreed: insurer share 912 (800 + 14% VAT), tax 1% of 800 = 8: bank 904, tax 8, receivable cleared 912.",
+  "lines": [
+    {
+      "claimed": 912,
+      "approved": null,
+      "paid": 0,
+      "written_off": 0,
+      "payable": 912,
+      "rejected_left": 0,
+      "outstanding": 912,
+      "why": "not answered yet: all of it is expected"
+    },
+    {
+      "claimed": 1000,
+      "approved": 1000,
+      "paid": 400,
+      "written_off": 0,
+      "payable": 600,
+      "rejected_left": 0,
+      "outstanding": 600,
+      "why": "part paid"
+    },
+    {
+      "claimed": 1000,
+      "approved": 600,
+      "paid": 0,
+      "written_off": 0,
+      "payable": 600,
+      "rejected_left": 400,
+      "outstanding": 1000,
+      "why": "600 approved, 400 rejected"
+    },
+    {
+      "claimed": 1000,
+      "approved": 600,
+      "paid": 0,
+      "written_off": 400,
+      "payable": 600,
+      "rejected_left": 0,
+      "outstanding": 600,
+      "why": "the rejected 400 was written off"
+    },
+    {
+      "claimed": 1000,
+      "approved": 600,
+      "paid": 600,
+      "written_off": 400,
+      "payable": 0,
+      "rejected_left": 0,
+      "outstanding": 0,
+      "why": "paid the approved and wrote off the rest"
+    },
+    {
+      "claimed": 1000,
+      "approved": 1000,
+      "paid": 900,
+      "written_off": 100,
+      "payable": 0,
+      "rejected_left": 0,
+      "outstanding": 0,
+      "why": "short paid by 100, which was written off"
+    },
+    {
+      "claimed": 1000,
+      "approved": 0,
+      "paid": 0,
+      "written_off": 0,
+      "payable": 0,
+      "rejected_left": 1000,
+      "outstanding": 1000,
+      "why": "rejected altogether"
+    },
+    {
+      "claimed": 1000,
+      "approved": 0,
+      "paid": 0,
+      "written_off": 1000,
+      "payable": 0,
+      "rejected_left": 0,
+      "outstanding": 0,
+      "why": "rejected and written off"
+    },
+    {
+      "claimed": 500,
+      "approved": 500,
+      "paid": 0,
+      "written_off": 200,
+      "payable": 300,
+      "rejected_left": 0,
+      "outstanding": 300,
+      "why": "part of what was approved was given up"
+    }
+  ],
+  "status": [
+    {
+      "name": "sent, not answered",
+      "current": "submitted",
+      "lines": [
+        {
+          "state": "open",
+          "claimed": 912,
+          "approved": null,
+          "paid": 0,
+          "written_off": 0
+        },
+        {
+          "state": "open",
+          "claimed": 500,
+          "approved": null,
+          "paid": 0,
+          "written_off": 0
+        }
+      ],
+      "status": "submitted"
+    },
+    {
+      "name": "under review",
+      "current": "pending",
+      "lines": [
+        {
+          "state": "open",
+          "claimed": 912,
+          "approved": null,
+          "paid": 0,
+          "written_off": 0
+        }
+      ],
+      "status": "pending"
+    },
+    {
+      "name": "approved in full, unpaid",
+      "current": "submitted",
+      "lines": [
+        {
+          "state": "open",
+          "claimed": 912,
+          "approved": 912,
+          "paid": 0,
+          "written_off": 0
+        }
+      ],
+      "status": "approved"
+    },
+    {
+      "name": "everything rejected",
+      "current": "submitted",
+      "lines": [
+        {
+          "state": "open",
+          "claimed": 912,
+          "approved": 0,
+          "paid": 0,
+          "written_off": 0
+        },
+        {
+          "state": "open",
+          "claimed": 500,
+          "approved": 0,
+          "paid": 0,
+          "written_off": 0
+        }
+      ],
+      "status": "rejected"
+    },
+    {
+      "name": "partly approved is still awaiting payment",
+      "current": "submitted",
+      "lines": [
+        {
+          "state": "open",
+          "claimed": 1000,
+          "approved": 600,
+          "paid": 0,
+          "written_off": 0
+        }
+      ],
+      "status": "approved"
+    },
+    {
+      "name": "approved part paid, rejected part still open",
+      "current": "approved",
+      "lines": [
+        {
+          "state": "open",
+          "claimed": 1000,
+          "approved": 600,
+          "paid": 600,
+          "written_off": 0
+        }
+      ],
+      "status": "rejected"
+    },
+    {
+      "name": "approved part paid, rejected part written off",
+      "current": "approved",
+      "lines": [
+        {
+          "state": "open",
+          "claimed": 1000,
+          "approved": 600,
+          "paid": 600,
+          "written_off": 400
+        }
+      ],
+      "status": "settled"
+    },
+    {
+      "name": "everything paid",
+      "current": "approved",
+      "lines": [
+        {
+          "state": "open",
+          "claimed": 912,
+          "approved": 912,
+          "paid": 912,
+          "written_off": 0
+        }
+      ],
+      "status": "settled"
+    },
+    {
+      "name": "every invoice taken out",
+      "current": "rejected",
+      "lines": [
+        {
+          "state": "returned",
+          "claimed": 912,
+          "approved": 0,
+          "paid": 0,
+          "written_off": 0
+        }
+      ],
+      "status": "cancelled"
+    },
+    {
+      "name": "nothing answered but all given up on",
+      "current": "submitted",
+      "lines": [
+        {
+          "state": "open",
+          "claimed": 912,
+          "approved": null,
+          "paid": 0,
+          "written_off": 912
+        }
+      ],
+      "status": "settled"
+    },
+    {
+      "name": "a draft stays a draft",
+      "current": "draft",
+      "lines": [
+        {
+          "state": "open",
+          "claimed": 912,
+          "approved": null,
+          "paid": 0,
+          "written_off": 0
+        }
+      ],
+      "status": "draft"
+    },
+    {
+      "name": "a returned invoice does not count",
+      "current": "approved",
+      "lines": [
+        {
+          "state": "returned",
+          "claimed": 500,
+          "approved": 0,
+          "paid": 0,
+          "written_off": 0
+        },
+        {
+          "state": "open",
+          "claimed": 912,
+          "approved": 912,
+          "paid": 912,
+          "written_off": 0
+        }
+      ],
+      "status": "settled"
+    },
+    {
+      "name": "one paid, one rejected",
+      "current": "approved",
+      "lines": [
+        {
+          "state": "open",
+          "claimed": 912,
+          "approved": 912,
+          "paid": 912,
+          "written_off": 0
+        },
+        {
+          "state": "open",
+          "claimed": 500,
+          "approved": 0,
+          "paid": 0,
+          "written_off": 0
+        }
+      ],
+      "status": "rejected"
+    }
+  ],
+  "allocation": [
+    {
+      "payables": [
+        912,
+        500,
+        300
+      ],
+      "gross": 1000,
+      "allocation": [
+        912,
+        88,
+        0
+      ],
+      "left": 0,
+      "why": "first invoice first"
+    },
+    {
+      "payables": [
+        912,
+        500,
+        300
+      ],
+      "gross": 912,
+      "allocation": [
+        912,
+        0,
+        0
+      ],
+      "left": 0
+    },
+    {
+      "payables": [
+        912,
+        500,
+        300
+      ],
+      "gross": 2000,
+      "allocation": [
+        912,
+        500,
+        300
+      ],
+      "left": 288,
+      "why": "more than the claim can take"
+    },
+    {
+      "payables": [
+        912,
+        500,
+        300
+      ],
+      "gross": 0,
+      "allocation": [
+        0,
+        0,
+        0
+      ],
+      "left": 0
+    },
+    {
+      "payables": [
+        100,
+        100
+      ],
+      "gross": 150.5,
+      "allocation": [
+        100,
+        50.5
+      ],
+      "left": 0
+    }
+  ],
+  "withholding": [
+    {
+      "tax": 8,
+      "share": 912,
+      "cleared_before": 0,
+      "withheld_before": 0,
+      "cleared_now": 912,
+      "withheld": 8,
+      "why": "the agreed example: paid in full"
+    },
+    {
+      "tax": 8,
+      "share": 912,
+      "cleared_before": 0,
+      "withheld_before": 0,
+      "cleared_now": 500,
+      "withheld": 4.39
+    },
+    {
+      "tax": 8,
+      "share": 912,
+      "cleared_before": 500,
+      "withheld_before": 4.39,
+      "cleared_now": 412,
+      "withheld": 3.61,
+      "why": "the second part brings the total to exactly 8"
+    },
+    {
+      "tax": 8,
+      "share": 912,
+      "cleared_before": 0,
+      "withheld_before": 0,
+      "cleared_now": 456,
+      "withheld": 4
+    },
+    {
+      "tax": 8,
+      "share": 912,
+      "cleared_before": 456,
+      "withheld_before": 4,
+      "cleared_now": 456,
+      "withheld": 4
+    },
+    {
+      "tax": 0,
+      "share": 912,
+      "cleared_before": 0,
+      "withheld_before": 0,
+      "cleared_now": 912,
+      "withheld": 0,
+      "why": "no tax on this invoice"
+    },
+    {
+      "tax": 40,
+      "share": 912,
+      "cleared_before": 0,
+      "withheld_before": 0,
+      "cleared_now": 912,
+      "withheld": 40,
+      "why": "an invoice with the rate changed to 5%"
+    },
+    {
+      "tax": 10.8,
+      "share": 1181,
+      "cleared_before": 0,
+      "withheld_before": 0,
+      "cleared_now": 1181,
+      "withheld": 10.8
+    }
+  ],
+  "spread": [
+    {
+      "weights": [
+        912,
+        500
+      ],
+      "total": 9,
+      "shares": [
+        5.81,
+        3.19
+      ]
+    },
+    {
+      "weights": [
+        100
+      ],
+      "total": 7.77,
+      "shares": [
+        7.77
+      ]
+    },
+    {
+      "weights": [
+        100,
+        100
+      ],
+      "total": 0,
+      "shares": [
+        0,
+        0
+      ]
+    },
+    {
+      "weights": [
+        1,
+        1,
+        1
+      ],
+      "total": 1,
+      "shares": [
+        0.33,
+        0.33,
+        0.34
+      ],
+      "why": "the last takes the cent left over"
+    }
+  ],
+  "payment_entries": [
+    {
+      "name": "the agreed example",
+      "gross": 912,
+      "withheld": 8,
+      "entry": [
+        [
+          "1010",
+          904,
+          0
+        ],
+        [
+          "1160",
+          8,
+          0
+        ],
+        [
+          "1110",
+          0,
+          912
+        ]
+      ]
+    },
+    {
+      "name": "no withholding tax",
+      "gross": 500,
+      "withheld": 0,
+      "entry": [
+        [
+          "1010",
+          500,
+          0
+        ],
+        [
+          "1110",
+          0,
+          500
+        ]
+      ]
+    },
+    {
+      "name": "a part payment",
+      "gross": 456,
+      "withheld": 4,
+      "entry": [
+        [
+          "1010",
+          452,
+          0
+        ],
+        [
+          "1160",
+          4,
+          0
+        ],
+        [
+          "1110",
+          0,
+          456
+        ]
+      ]
+    }
+  ],
+  "writeoff_entry": [
+    {
+      "amount": 400,
+      "entry": [
+        [
+          "5920",
+          400,
+          0
+        ],
+        [
+          "1110",
+          0,
+          400
+        ]
+      ]
+    }
+  ]
+}

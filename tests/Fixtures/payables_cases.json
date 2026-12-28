@@ -1,0 +1,252 @@
+{
+  "_about": "Supplier bills, expenses and payments, worked out BY HAND. VAT and withholding are both worked on the amount before VAT. VAT paid on a purchase is a tax we can take back (debit). The tax we withhold is kept for the tax authority (credit) and is not paid to the supplier, so the supplier is owed: amount + VAT \u2212 withheld.",
+  "bills": [
+    {
+      "why": "rent 1,000 with 14% VAT and 1% withheld: VAT 140, withheld 10, the supplier is owed 1,130",
+      "lines": [
+        1000
+      ],
+      "vat_rate": 14,
+      "wht_rate": 1,
+      "net": 1000,
+      "vat": 140,
+      "wht": 10,
+      "payable": 1130,
+      "entry": [
+        [
+          "5300",
+          1000,
+          0
+        ],
+        [
+          "1150",
+          140,
+          0
+        ],
+        [
+          "2000",
+          0,
+          1130
+        ],
+        [
+          "2150",
+          0,
+          10
+        ]
+      ],
+      "accounts": {
+        "5300": 1000
+      }
+    },
+    {
+      "why": "no VAT and no withholding: the supplier is owed the net",
+      "lines": [
+        500
+      ],
+      "vat_rate": 0,
+      "wht_rate": 0,
+      "net": 500,
+      "vat": 0,
+      "wht": 0,
+      "payable": 500,
+      "entry": [
+        [
+          "5340",
+          500,
+          0
+        ],
+        [
+          "2000",
+          0,
+          500
+        ]
+      ],
+      "accounts": {
+        "5340": 500
+      }
+    },
+    {
+      "why": "two lines on two expense accounts, VAT only",
+      "lines": [
+        800,
+        200
+      ],
+      "vat_rate": 14,
+      "wht_rate": 0,
+      "net": 1000,
+      "vat": 140,
+      "wht": 0,
+      "payable": 1140,
+      "entry": [
+        [
+          "5300",
+          800,
+          0
+        ],
+        [
+          "5310",
+          200,
+          0
+        ],
+        [
+          "1150",
+          140,
+          0
+        ],
+        [
+          "2000",
+          0,
+          1140
+        ]
+      ],
+      "accounts": {
+        "5300": 800,
+        "5310": 200
+      }
+    },
+    {
+      "why": "cents: 33.33 + VAT 4.67 \u2212 withheld 0.33 = 37.67",
+      "lines": [
+        33.33
+      ],
+      "vat_rate": 14,
+      "wht_rate": 1,
+      "net": 33.33,
+      "vat": 4.67,
+      "wht": 0.33,
+      "payable": 37.67,
+      "entry": [
+        [
+          "5900",
+          33.33,
+          0
+        ],
+        [
+          "1150",
+          4.67,
+          0
+        ],
+        [
+          "2000",
+          0,
+          37.67
+        ],
+        [
+          "2150",
+          0,
+          0.33
+        ]
+      ],
+      "accounts": {
+        "5900": 33.33
+      }
+    }
+  ],
+  "statuses": [
+    {
+      "payable": 1000,
+      "paid": 0,
+      "status": "unpaid",
+      "balance": 1000
+    },
+    {
+      "payable": 1000,
+      "paid": 400,
+      "status": "part",
+      "balance": 600
+    },
+    {
+      "payable": 1000,
+      "paid": 1000,
+      "status": "paid",
+      "balance": 0
+    },
+    {
+      "payable": 1000,
+      "paid": 999.998,
+      "status": "paid",
+      "balance": 0
+    }
+  ],
+  "expenses": [
+    {
+      "why": "electricity 200 + VAT 28 paid from the bank: 228 leaves the bank",
+      "account": "5310",
+      "net": 200,
+      "vat": 28,
+      "from": "bank",
+      "entry": [
+        [
+          "5310",
+          200,
+          0
+        ],
+        [
+          "1150",
+          28,
+          0
+        ],
+        [
+          "1010",
+          0,
+          228
+        ]
+      ]
+    },
+    {
+      "why": "cleaning 90 without VAT paid from the drawer",
+      "account": "5340",
+      "net": 90,
+      "vat": 0,
+      "from": "cash",
+      "entry": [
+        [
+          "5340",
+          90,
+          0
+        ],
+        [
+          "1000",
+          0,
+          90
+        ]
+      ]
+    }
+  ],
+  "payments": [
+    {
+      "why": "paying a supplier 400 in cash",
+      "amount": 400,
+      "from": "cash",
+      "entry": [
+        [
+          "2000",
+          400,
+          0
+        ],
+        [
+          "1000",
+          0,
+          400
+        ]
+      ]
+    },
+    {
+      "why": "paying a supplier 250.50 from the bank",
+      "amount": 250.5,
+      "from": "bank",
+      "entry": [
+        [
+          "2000",
+          250.5,
+          0
+        ],
+        [
+          "1010",
+          0,
+          250.5
+        ]
+      ]
+    }
+  ]
+}

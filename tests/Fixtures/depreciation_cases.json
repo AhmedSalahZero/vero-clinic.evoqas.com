@@ -1,0 +1,54 @@
+{
+  "_about": "Straight-line depreciation and the entries around an asset, worked by hand — for the finance expert to confirm. Amount to write off = cost − salvage − already written off before registering. Spread evenly over the life in months; the monthly amount is rounded to the cent and the LAST month takes what is left. Full months only: from the start month (normally the month AFTER the purchase) up to the month BEFORE it is sold. Running depreciation up to a month charges every month not yet charged.",
+  "schedules": [
+    { "name": "12,000 over 24 months from January 2026: 500 a month", "cost": 12000, "salvage": 0, "opening": 0, "life": 24, "start": "2026-01",
+      "checks": [ ["2025-12", 0], ["2026-01", 500], ["2026-06", 3000], ["2026-12", 6000], ["2027-12", 12000], ["2028-01", 12000] ] },
+    { "name": "10,000 with a salvage value of 1,000 over 36 months: 9,000 ÷ 36 = 250", "cost": 10000, "salvage": 1000, "opening": 0, "life": 36, "start": "2026-01",
+      "checks": [ ["2026-12", 3000], ["2028-12", 9000], ["2029-06", 9000] ] },
+    { "name": "1,000 over 7 months: 142.86 a month and the last month 142.84", "cost": 1000, "salvage": 0, "opening": 0, "life": 7, "start": "2026-01",
+      "checks": [ ["2026-01", 142.86], ["2026-06", 857.16], ["2026-07", 1000] ] },
+    { "name": "1,000 over 6 months: 166.67 a month and the last month 166.65", "cost": 1000, "salvage": 0, "opening": 0, "life": 6, "start": "2026-01",
+      "checks": [ ["2026-05", 833.35], ["2026-06", 1000] ] },
+    { "name": "an asset the clinic already owned: cost 20,000, salvage 2,000, 8,000 already written off, 20 months left", "cost": 20000, "salvage": 2000, "opening": 8000, "life": 20, "start": "2026-11",
+      "checks": [ ["2026-10", 0], ["2026-11", 500], ["2026-12", 1000], ["2028-06", 10000] ] },
+    { "name": "tiny amounts never charge more than there is: 0.05 over 10 months", "cost": 0.05, "salvage": 0, "opening": 0, "life": 10, "start": "2026-01",
+      "checks": [ ["2026-09", 0.05], ["2026-10", 0.05] ] }
+  ],
+  "due": [
+    { "name": "January was charged; run up to March: two months due", "depreciable": 12000, "life": 24, "start": "2026-01", "month": "2026-03", "posted": 500, "due": 1000 },
+    { "name": "run again for March: nothing due", "depreciable": 12000, "life": 24, "start": "2026-01", "month": "2026-03", "posted": 1500, "due": 0 },
+    { "name": "then up to June", "depreciable": 12000, "life": 24, "start": "2026-01", "month": "2026-06", "posted": 1500, "due": 1500 },
+    { "name": "a month before the start: nothing", "depreciable": 12000, "life": 24, "start": "2026-04", "month": "2026-03", "posted": 0, "due": 0 },
+    { "name": "the final month takes the cents left", "depreciable": 1000, "life": 7, "start": "2026-01", "month": "2026-07", "posted": 857.16, "due": 142.84 },
+    { "name": "never below nothing, even if too much was charged", "depreciable": 1000, "life": 7, "start": "2026-01", "month": "2026-01", "posted": 500, "due": 0 }
+  ],
+  "previous_month": [ ["2026-03", "2026-02"], ["2026-01", "2025-12"], ["2026-12", "2026-11"] ],
+  "book_value": [
+    { "cost": 12000, "opening": 3000, "posted": 2000, "book": 7000 },
+    { "cost": 12000, "opening": 0, "posted": 0, "book": 12000 },
+    { "cost": 12000, "opening": 0, "posted": 12000, "book": 0 }
+  ],
+  "purchase": [
+    { "name": "medical equipment paid in cash", "category": "medical", "cost": 15000, "paid_from": "cash", "lines": [ ["1300", 15000, 0], ["1000", 0, 15000] ] },
+    { "name": "furniture and IT paid from the bank", "category": "furniture", "cost": 4000, "paid_from": "bank", "lines": [ ["1310", 4000, 0], ["1010", 0, 4000] ] },
+    { "name": "paid by the owner out of his own pocket", "category": "medical", "cost": 9000, "paid_from": "owner", "lines": [ ["1300", 9000, 0], ["3100", 0, 9000] ] }
+  ],
+  "run": [ { "total": 1250, "lines": [ ["5400", 1250, 0], ["1390", 0, 1250] ] } ],
+  "disposal": [
+    { "name": "sold for more than it is worth in the books: cost 12,000, 6,000 written off (500 of it now), sold for 7,000 cash → gain 1,000",
+      "category": "medical", "cost": 12000, "before": 5500, "catch_up": 500, "proceeds": 7000, "to": "cash",
+      "lines": [ ["5400", 500, 0], ["1390", 5500, 0], ["1000", 7000, 0], ["1300", 0, 12000], ["4110", 0, 1000] ] },
+    { "name": "sold for less: worth 6,000, sold for 4,000 into the bank → loss 2,000",
+      "category": "furniture", "cost": 12000, "before": 6000, "catch_up": 0, "proceeds": 4000, "to": "bank",
+      "lines": [ ["1390", 6000, 0], ["1010", 4000, 0], ["5940", 2000, 0], ["1310", 0, 12000] ] },
+    { "name": "scrapped with 6,000 of value left: loss 6,000",
+      "category": "medical", "cost": 12000, "before": 6000, "catch_up": 0, "proceeds": 0, "to": null,
+      "lines": [ ["1390", 6000, 0], ["5940", 6000, 0], ["1300", 0, 12000] ] },
+    { "name": "scrapped when fully written off: no gain and no loss",
+      "category": "medical", "cost": 12000, "before": 12000, "catch_up": 0, "proceeds": 0, "to": null,
+      "lines": [ ["1390", 12000, 0], ["1300", 0, 12000] ] },
+    { "name": "sold exactly for its worth in the books: no gain and no loss",
+      "category": "medical", "cost": 12000, "before": 6000, "catch_up": 0, "proceeds": 6000, "to": "cash",
+      "lines": [ ["1390", 6000, 0], ["1000", 6000, 0], ["1300", 0, 12000] ] }
+  ]
+}

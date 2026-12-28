@@ -1,0 +1,89 @@
+// @vitest-environment jsdom
+// Vero Clinics — invoice buttons behaviour tests (run: npm test)
+// Location: tests/js/invoiceButtons.spec.js
+// The buttons around an invoice that the editor tests do not press: Issue, back to draft, delete, approve a discount,
+// refresh from the visit and print. Each is pressed like a person would, and the request sent is checked.
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { button, click, lastCall, mount, reset, tick, ui } from './helpers.js';
+
+vi.mock('@inertiajs/vue3', async () => (await import('./helpers.js')).inertiaMock());
+
+const { default: Show } = await import('@/Pages/Invoices/Show.vue');
+
+const pat = { id: 3, code: 'P-10003', name: 'Salma Adel', name_ar: 'سلمى عادل' };
+const line = (id, name, qty, price, extra = {}) => ({ id, service_id: id, package_id: null, name, name_ar: name, quantity: qty, unit_price: price, standard_price: price, covered: true, needs_approval: false, approval_number: null, taxable: false, amount: qty * price, discount: 0, vat: 0, total: qty * price, ...extra });
+const invoice = (over = {}) => ({ id: 5, number: null, status: 'draft', invoice_date: '2026-11-02', visit_id: null, patient: pat, doctor: { id: 1, name: 'Dr. Layla Hamdy' }, insurer: null, contract: null, currency: 'EGP', exchange_rate: 1,
+    total_foreign: null, subtotal: 450, discount_type: 'percent', discount_value: 0, discount_amount: 0, discount_percent: 0, discount_reason: null, discount_approved: false, vat_rate: 14, vat_amount: 0, total: 450,
+    copay_percent: null, patient_share: 450, insurer_share: 0, wht_rate: null, wht_amount: 0, notes: null, issued_at: null, cancelled_at: null, cancel_reason: null, ...over });
+const base = (over = {}) => ({
+    invoice: invoice(), lines: [line(1, 'General consultation', 1, 450)], entries: [], problems: {},
+    can: { edit: true, delete: false, change_issued: false, cancel_draft: true, approve_discount: false },
+    catalog: [{ id: 1, code: 'S01', name: 'General consultation', name_ar: 'كشف عام', category: 'cons', price: 450, taxable: false }, { id: 2, code: 'S02', name: 'Laser session', name_ar: 'جلسة ليزر', category: 'derm', price: 1000, taxable: true }],
+    packages: [], currencies: { main: 'EGP', extra: ['USD'], rates: { USD: 50 } }, clinic: { name: 'Vero Clinic Group', name_ar: 'مجموعة فيرو', branch: null }, my_limit: 10, ...over,
+});
+
+const issued = (can = {}, over = {}) => base({
+    invoice: invoice({ status: 'issued', number: 'INV-2026-11-00001', patient_share: 450, total: 450 }),
+    can: { edit: false, delete: false, change_issued: false, cancel_draft: false, approve_discount: false, ...can },
+    billing: { paid: 0, credited: 0, due: 450, pay_status: 'unpaid', payments: [], credit_notes: [], credited_quantity: {}, patient_credit: 0, shift: { id: 1 }, can_collect: true, can_credit_note: true, refund_limit: 500, unlimited_refund: false, insurer: null }, ...over });
+
+beforeEach(() => { reset(); window.axios = { put: vi.fn(async () => ({ data: { invoice: invoice(), lines: [], problems: {}, can: base().can } })) }; });
+
+describe('the buttons of an invoice', () => {
+    it('Issue sends the invoice to be numbered and posted, stays off while it works, and comes back when finished', async () => {
+        const el = await mount(Show, base());
+        await click(button(el, ui.en.inv_issue));
+        await tick();
+        const sent = lastCall('/invoices/5/issue');
+        expect(sent.method).toBe('post');
+        expect(button(el, ui.en.inv_issue).disabled).toBe(true);      // cannot be pressed twice while it works
+        sent.options.onFinish();
+        await tick();
+        expect(button(el, ui.en.inv_issue).disabled).toBe(false);
+    });
+
+    it('an issued invoice can be set back to draft by those allowed, and others do not see the button', async () => {
+        const el = await mount(Show, issued({ change_issued: true }));
+        await click(button(el, ui.en.inv_back_to_draft));
+        expect(lastCall('/invoices/5/draft')).toMatchObject({ method: 'post' });
+        reset();
+        const plain = await mount(Show, issued());
+        expect(button(plain, ui.en.inv_back_to_draft)).toBeUndefined();
+    });
+
+    it('a draft is deleted by its button, only for those who may', async () => {
+        const el = await mount(Show, base({ can: { edit: true, delete: true, change_issued: false, cancel_draft: true, approve_discount: false } }));
+        await click(button(el, ui.en.inv_delete));
+        expect(lastCall('/invoices/5')).toMatchObject({ method: 'delete' });
+        reset();
+        const plain = await mount(Show, base());
+        expect(button(plain, ui.en.inv_delete)).toBeUndefined();
+    });
+
+    it('a discount above the persons own limit is approved by someone with a higher limit', async () => {
+        const el = await mount(Show, base({ invoice: invoice({ discount_value: 20, discount_percent: 20, discount_amount: 90 }), can: { edit: true, delete: false, change_issued: false, cancel_draft: true, approve_discount: true } }));
+        await click(button(el, ui.en.inv_discount_approve));
+        expect(lastCall('/invoices/5/approve-discount')).toMatchObject({ method: 'post' });
+        expect(lastCall('/invoices/5/approve-discount').options.preserveScroll).toBe(true);
+        reset();
+        const plain = await mount(Show, base());
+        expect(button(plain, ui.en.inv_discount_approve)).toBeUndefined();
+    });
+
+    it('a draft made from a visit can be refreshed from that visit, and a manual one has no such button', async () => {
+        const el = await mount(Show, base({ invoice: invoice({ visit_id: 9 }) }));
+        await click(button(el, ui.en.inv_refresh));
+        expect(lastCall('/invoices/5/refresh')).toMatchObject({ method: 'post' });
+        reset();
+        const manual = await mount(Show, base());
+        expect(button(manual, ui.en.inv_refresh)).toBeUndefined();
+    });
+
+    it('Print opens the browser print window', async () => {
+        const print = vi.fn();
+        window.print = print;
+        const el = await mount(Show, base());
+        await click(button(el, ui.en.inv_print));
+        expect(print).toHaveBeenCalledTimes(1);
+    });
+});
