@@ -12,7 +12,7 @@ import { useT } from '@/composables/useT';
 const props = defineProps({
     date: String, today: String, view: String, week_days: Array, doctors: Array, hours: Object, appointments: Array, week: Object,
     noshows: Array, waiting: Array, services: Array, branch_list: Array, current_branch: Number, insurance_on: Boolean, prefill: Object,
-    can_checkin: { type: Boolean, default: false },
+    can_checkin: { type: Boolean, default: false }, branch_locked: { type: Boolean, default: false },
 });
 const { t, tt, nm, pn, isAr } = useT();
 
@@ -52,14 +52,16 @@ const nowTop = computed(() => `${((nowMin.value % 60) / 60) * HOUR_PX}px`);
 const booking = ref(null);   // the object the modal starts from, or null when closed
 const blank = (extra = {}) => ({ date: props.date, ...extra });
 const openBook = (extra = {}) => { booking.value = blank(extra); };
+// a doctor of another branch is shown for the appointment they have here, and takes no new one
+const bookable = computed(() => props.doctors.filter((d) => d.bookable !== false));
 const slotClick = (d, h) => {
-    if (isOff(d, h)) return;
+    if (isOff(d, h) || d.bookable === false) return;
     const first = d.windows.map(([a]) => mins(a)).filter((m) => m >= h * 60 && m < (h + 1) * 60).sort((x, y) => x - y)[0];
     openBook({ doctor_id: d.id, time: clock(first ?? h * 60) });
 };
 const editAppointment = (a) => { details.value = null; booking.value = { id: a.id, patient: a.patient, doctor_id: a.doctor_id, date: a.date, time: a.time, duration: a.duration, service_id: a.service_id, branch_id: a.branch_id, notes: a.notes, reminder: a.reminder }; };
 const rebook = (n) => openBook({ patient: n.patient, doctor_id: n.doctor_id });
-const offer = (w) => openBook({ patient: w.patient, doctor_id: w.doctor_id ?? props.doctors[0]?.id, waiting_id: w.id });
+const offer = (w) => openBook({ patient: w.patient, doctor_id: w.doctor_id, doctor: w.doctor, waiting_id: w.id });
 
 if (props.prefill) booking.value = blank({ patient: props.prefill });   // arriving from "Save and book" or a patient profile
 
@@ -100,7 +102,7 @@ const weekBadge = (n) => (n === 0 ? 'mute' : n > 9 ? 'warn' : 'info');
             <button type="button" class="ib" :aria-label="t('next')" @click="go(shift(step))"><Icon :name="isAr() ? 'chevl' : 'chevr'" /></button>
             <button v-if="!isToday" type="button" class="btn line sm" @click="go(today)">{{ t('ap_today') }}</button>
         </div>
-        <button type="button" class="btn" :disabled="!doctors.length" @click="openBook()"><Icon name="plus" size="sm" />{{ t('ap_book') }}</button>
+        <button type="button" class="btn" :disabled="!bookable.length" @click="openBook()"><Icon name="plus" size="sm" />{{ t('ap_book') }}</button>
     </PageHeader>
 
     <div v-if="!doctors.length" class="note"><Icon name="info" size="sm" /><span>{{ t('ap_no_doctors') }}</span></div>
@@ -122,7 +124,7 @@ const weekBadge = (n) => (n === 0 ? 'mute' : n > 9 ? 'warn' : 'info');
         </div>
         <template v-for="h in hourList" :key="h">
             <div class="tm" dir="ltr">{{ pad(h) }}:00</div>
-            <div v-for="d in doctors" :key="d.id" class="cl" :class="{ off: isOff(d, h) }" @click="slotClick(d, h)">
+            <div v-for="d in doctors" :key="d.id" class="cl" :class="{ off: isOff(d, h) || d.bookable === false }" @click="slotClick(d, h)">
                 <div v-if="h === nowHour" class="now-line" :style="{ top: nowTop }"></div>
                 <button v-for="a in apps(d, h)" :key="a.id" type="button" class="ap" :style="style(a, d)" :title="`${a.time} · ${pn(a.patient)}`" @click.stop="open(a)">
                     <b>{{ a.time }} {{ pn(a.patient) }}</b>
@@ -169,6 +171,7 @@ const weekBadge = (n) => (n === 0 ? 'mute' : n > 9 ? 'warn' : 'info');
                 <div v-for="n in noshows" :key="n.id" class="row listrow">
                     <Person :name="pn(n.patient)" :idx="n.patient.id"><template #sub><span dir="ltr">{{ n.time }}</span> · {{ nm(n.doctor) }}</template></Person>
                     <span class="sp"></span>
+                    <span v-if="n.elsewhere" class="bd mute nodot" data-elsewhere>{{ nm(n.elsewhere) }}</span>
                     <span v-if="n.called" class="bd ok nodot">{{ t('ap_called') }}</span>
                     <template v-else>
                         <a :href="`tel:${n.patient.phone}`" class="btn soft xs"><Icon name="phone" size="sm" />{{ t('ap_call') }}</a>
@@ -183,7 +186,7 @@ const weekBadge = (n) => (n === 0 ? 'mute' : n > 9 ? 'warn' : 'info');
 
     <!-- Book or change -->
     <AppointmentModal v-if="booking" :key="JSON.stringify([booking.id, booking.doctor_id, booking.time, booking.waiting_id, booking.patient?.id])" :initial="booking" :doctors="doctors" :services="services" :branch_list="branch_list"
-        :insurance-on="insurance_on" :current-branch="current_branch" @close="booking = null" />
+        :insurance-on="insurance_on" :current-branch="current_branch" :branch-locked="branch_locked" @close="booking = null" />
 
     <!-- One appointment -->
     <div v-if="details" class="mb-back" @click.self="details = null">
@@ -194,6 +197,7 @@ const weekBadge = (n) => (n === 0 ? 'mute' : n > 9 ? 'warn' : 'info');
                 <dl class="kv" style="margin-top:14px">
                     <dt>{{ t('ap_doctor') }}</dt><dd>{{ nm(docOf(details.doctor_id)) }}</dd>
                     <dt>{{ t('ap_date') }}</dt><dd dir="ltr">{{ details.date }} · {{ details.time }} · {{ t('ap_min', { n: details.duration }) }}</dd>
+                    <template v-if="details.elsewhere"><dt>{{ t('ap_branch') }}</dt><dd data-elsewhere>{{ nm(details.elsewhere) }}</dd></template>
                     <template v-if="details.service"><dt>{{ t('ap_service') }}</dt><dd>{{ nm(details.service) }}</dd></template>
                     <dt>{{ t('status') }}</dt><dd><span class="bd" :class="statusBadge(details.status)">{{ t('ap_status_' + details.status) }}</span></dd>
                     <template v-if="details.notes"><dt>{{ t('ap_notes') }}</dt><dd>{{ details.notes }}</dd></template>
@@ -207,7 +211,7 @@ const weekBadge = (n) => (n === 0 ? 'mute' : n > 9 ? 'warn' : 'info');
                 <Link :href="`/patients/${details.patient.id}`" class="btn ghost">{{ t('ap_open_patient') }}</Link>
                 <Link v-if="details.status === 'arrived' && can_checkin" href="/queue" class="btn line">{{ t('ap_open_queue') }}</Link>
                 <template v-if="details.status === 'booked' && !cancelling">
-                    <button v-if="can_checkin && details.date === today" type="button" class="btn soft" @click="checkIn(details)">{{ t('ap_checkin') }}</button>
+                    <button v-if="can_checkin && details.date === today && !details.elsewhere" type="button" class="btn soft" @click="checkIn(details)">{{ t('ap_checkin') }}</button>
                     <button type="button" class="btn line" @click="cancelling = true">{{ t('ap_cancel_appt') }}</button>
                     <button v-if="started(details)" type="button" class="btn line" @click="post(`/appointments/${details.id}/noshow`)">{{ t('ap_mark_noshow') }}</button>
                     <button type="button" class="btn" @click="editAppointment(details)">{{ t('ap_reschedule') }}</button>
@@ -227,7 +231,7 @@ const weekBadge = (n) => (n === 0 ? 'mute' : n > 9 ? 'warn' : 'info');
             <div class="mc"><div class="form">
                 <div class="fld full"><label>{{ t('ap_patient') }}</label><PatientPicker v-model="wpatient" /><div v-if="wf.errors.patient_id" class="err">{{ wf.errors.patient_id }}</div></div>
                 <div class="fld"><label>{{ t('ap_doctor') }}</label>
-                    <select v-model="wf.doctor_id" class="inp"><option value="">{{ t('ap_waiting_any') }}</option><option v-for="d in doctors" :key="d.id" :value="d.id">{{ nm(d) }}</option></select></div>
+                    <select v-model="wf.doctor_id" class="inp"><option value="">{{ t('ap_waiting_any') }}</option><option v-for="d in bookable" :key="d.id" :value="d.id">{{ nm(d) }}</option></select></div>
                 <div class="fld"><label>{{ t('ap_waiting_note') }}</label><input v-model="wf.note" class="inp"></div>
             </div></div>
             <div class="mf">

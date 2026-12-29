@@ -9,14 +9,14 @@ import { money } from '@/lib/format';
 import { addMonths, equalLoanRows, equalPlanRows, loanSum, planAmounts } from '@/lib/funding';
 
 // Register an asset (bought now — paid at once, on credit with a payment plan, or through a bank loan — or already owned) or change one.
-const props = defineProps({ a: Object, locked: Boolean, categories: Array, branches: Array, suppliers: Array, today: String, this_month: String, currency: String });
+const props = defineProps({ a: Object, locked: Boolean, categories: Array, branch_list: Array, suppliers: Array, today: String, this_month: String, currency: String, pinned: { type: Number, default: null } });   // pinned: the only branch this person records for
 const { t, nm } = useT();
 
 const editing = !!props.a;
 const nextMonthOf = (date) => addMonths(`${(date || props.today).slice(0, 7)}-01`, 1).slice(0, 7);
 
 const form = useForm({
-    name: props.a?.name ?? '', name_ar: props.a?.name_ar ?? '', category: props.a?.category ?? 'medical', serial_no: props.a?.serial_no ?? '', notes: props.a?.notes ?? '', branch_id: props.a?.branch_id ?? '',
+    name: props.a?.name ?? '', name_ar: props.a?.name_ar ?? '', category: props.a?.category ?? 'medical', serial_no: props.a?.serial_no ?? '', notes: props.a?.notes ?? '', branch_id: props.a ? (props.a.branch_id ?? '') : (props.pinned ?? ''),
     purchase_date: props.a?.purchase_date ?? props.today, cost: props.a?.cost ?? '', salvage_value: props.a?.salvage_value ?? '', source: props.a?.source ?? 'purchase', opening_accumulated: props.a?.opening_accumulated ?? '',
     life_years: props.a ? props.a.life_years : '', start_month: props.a?.start_month ?? nextMonthOf(props.today), paid_from: props.a?.paid_from ?? 'cash',
     funding: 'paid', down_payment: '', supplier_id: '', lender: '',
@@ -72,12 +72,12 @@ const err = (k) => form.errors[k];
     </PageHeader>
 
     <form class="col" style="gap:16px;max-width:900px" novalidate @submit.prevent="submit">
-        <Card :title="t('fa_form_new')" acc="blue">
+        <Card :title="editing ? t('fa_form_edit') : t('fa_form_new')" acc="blue">
             <div class="form">
                 <div class="fld"><label>{{ t('fa_l_name') }}</label><input v-model="form.name" class="inp" name="name" required><div v-if="err('name')" class="err">{{ err('name') }}</div></div>
                 <div class="fld"><label>{{ t('fa_l_name_ar') }}</label><input v-model="form.name_ar" class="inp" name="name_ar" dir="rtl"></div>
                 <div class="fld"><label>{{ t('fa_l_category') }}</label><select v-model="form.category" class="inp" name="category" :disabled="costLocked"><option v-for="c in categories" :key="c" :value="c">{{ t('fa_cat_' + c) }}</option></select></div>
-                <div class="fld"><label>{{ t('fa_l_branch') }}</label><select v-model="form.branch_id" class="inp" name="branch_id"><option value="">{{ t('fa_shared') }}</option><option v-for="b in branches" :key="b.id" :value="b.id">{{ nm(b) }}</option></select></div>
+                <div class="fld"><label>{{ t('fa_l_branch') }}</label><select v-model="form.branch_id" class="inp" name="branch_id"><option v-if="!pinned || (a && a.branch_id === null)" value="">{{ t('fa_shared') }}</option><option v-for="b in (a && a.branch_id === null && pinned ? [] : branch_list)" :key="b.id" :value="b.id">{{ nm(b) }}</option></select></div>
                 <div class="fld"><label>{{ t('fa_l_serial') }}</label><input v-model="form.serial_no" class="inp" name="serial_no" dir="ltr"></div>
                 <div class="fld"><label>{{ t('fa_l_date') }}</label><input v-model="form.purchase_date" class="inp" name="purchase_date" type="date" dir="ltr" :disabled="costLocked || (termsLocked && !opening)"><div v-if="err('purchase_date')" class="err">{{ err('purchase_date') }}</div></div>
             </div>

@@ -2,7 +2,10 @@
 
 namespace App\Models;
 
+use App\Support\Concerns\BelongsToBranch;
 use App\Support\Concerns\BelongsToCompany;
+use App\Support\Concerns\BindsToBranch;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -10,7 +13,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 /** What a supplier bills the clinic. Never edited: it is cancelled (while nothing is paid on it), which reverses its entry. */
 class SupplierBill extends Model
 {
-    use BelongsToCompany;
+    use BelongsToCompany, BelongsToBranch, BindsToBranch;
 
     protected $fillable = [
         'company_id', 'branch_id', 'number', 'series_ym', 'seq', 'supplier_id', 'supplier_ref', 'bill_date', 'due_date', 'net', 'vat_rate', 'vat', 'wht_rate', 'wht', 'payable',
@@ -40,10 +43,28 @@ class SupplierBill extends Model
     /** The payment plan with what has been paid shared between the rows, oldest first. @return array<int, array{id: int, due_date: string, amount: float, paid: float, remaining: float}> */
     public function plan(): array
     {
-        $rows = $this->installments()->get();
+        $rows = $this->relationLoaded('installments') ? $this->installments : $this->installments()->get();
         $alloc = \App\Support\FundingMath::allocate($rows->pluck('amount')->all(), (float) $this->paid_amount);
 
         return $rows->map(fn ($r, $i) => ['id' => $r->id, 'due_date' => $r->due_date->toDateString()] + $alloc[$i])->values()->all();
+    }
+
+    /** How much of what is still owed falls due on or before a day: each installment on its own day, a bill with no due date on its own date. */
+    public function dueBy(string $day): float
+    {
+        if ($this->balance() <= 0.004) {
+            return 0.0;
+        }
+
+        $rows = $this->installments;
+
+        if ($rows->isEmpty()) {
+            return ($this->due_date ?? $this->bill_date)->toDateString() <= $day ? $this->balance() : 0.0;
+        }
+
+        $alloc = \App\Support\FundingMath::allocate($rows->pluck('amount')->all(), (float) $this->paid_amount);
+
+        return round($rows->values()->filter(fn ($r) => $r->due_date->toDateString() <= $day)->keys()->sum(fn ($i) => $alloc[$i]['remaining']), 2);
     }
 
     public function payments(): HasMany
@@ -60,5 +81,11 @@ class SupplierBill extends Model
     public function payStatus(): string
     {
         return $this->status === 'cancelled' ? 'cancelled' : \App\Support\PayablesMath::status((float) $this->payable, (float) $this->paid_amount);
+    }
+
+    /** An opening bill has no branch and is a debt of the whole group: a pinned person would pay it from their own till. */
+    protected function branchRule(Builder $query, int $branch): void
+    {
+        $query->where($this->qualifyColumn('branch_id'), $branch);
     }
 }

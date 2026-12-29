@@ -38,7 +38,7 @@ final class ListExport
     public static function send(Request $r, string $file, string $title, array $head, array $rows, array $lines = [], array $widths = []): \Illuminate\Http\Response
     {
         $company = auth()->user()->company;
-        $sheet   = [[[$company->name, 't']], [[$title, 'b']]];
+        $sheet   = [[[$company->nameIn(self::locale($r)), 't']], [[$title, 'b']]];
         foreach ($lines as $l) {
             $sheet[] = [$l];
         }

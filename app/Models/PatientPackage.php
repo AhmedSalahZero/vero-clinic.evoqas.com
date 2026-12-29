@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Concerns\BelongsToBranch;
 use App\Support\Concerns\BelongsToCompany;
 use App\Support\PackageMath;
 use Illuminate\Database\Eloquent\Model;
@@ -15,7 +16,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class PatientPackage extends Model
 {
-    use BelongsToCompany;
+    use BelongsToCompany, BelongsToBranch;
 
     public const STATUSES = ['active', 'completed', 'expired', 'cancelled'];
 

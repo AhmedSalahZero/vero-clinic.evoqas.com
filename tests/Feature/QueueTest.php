@@ -279,6 +279,29 @@ class QueueTest extends TestCase
         $this->post("/queue/{$e->id}/move")->assertStatus(422);   // done is the end
     }
 
+    public function test_a_screen_that_is_behind_does_not_move_the_patient_a_second_step(): void
+    {
+        $e = $this->entry($this->doctor(), $this->patient());
+
+        $this->actingAs($this->desk())->post("/queue/{$e->id}/move", ['from' => 'waiting'])->assertSessionHasNoErrors();
+        \Illuminate\Support\Facades\Cache::flush();
+        $this->actingAs($this->desk())->post("/queue/{$e->id}/move", ['from' => 'waiting'])->assertStatus(422);   // the other desk still sees him waiting
+        $this->assertSame('vitals', $e->refresh()->status);
+        \Illuminate\Support\Facades\Cache::flush();
+        $this->actingAs($this->desk())->post("/queue/{$e->id}/move", ['from' => 'vitals'])->assertSessionHasNoErrors();
+        $this->assertSame('inconsult', $e->refresh()->status);
+    }
+
+    /** In the browser a refusal is a notice on the page. An error page of the server would cover the queue, in English, and leave the old list behind it. */
+    public function test_the_desk_that_is_behind_reads_why_on_its_own_page(): void
+    {
+        $e = $this->entry($this->doctor(), $this->patient(), 'vitals');
+
+        $this->actingAs($this->desk())->from('/queue')->withHeaders(['X-Inertia' => 'true', 'X-Requested-With' => 'XMLHttpRequest'])
+            ->post("/queue/{$e->id}/move", ['from' => 'waiting'])->assertRedirect('/queue')->assertSessionHasErrors(['refused' => __('ui.qu_already_moved')]);
+        $this->assertSame('vitals', $e->refresh()->status);
+    }
+
     public function test_the_appointment_follows_the_patient_through_the_queue(): void
     {
         $d = $this->doctor();

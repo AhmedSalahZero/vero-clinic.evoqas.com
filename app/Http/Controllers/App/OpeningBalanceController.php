@@ -44,7 +44,7 @@ class OpeningBalanceController extends Controller
         return Inertia::render('OpeningBalance/Index', [
             'prefill'  => $prefill,
             'patients' => $names,
-            'branches' => Branch::query()->where('is_active', true)->orderBy('id')->get()->map(fn (Branch $b) => ['id' => $b->id, 'name' => $b->name, 'name_ar' => $b->name_ar])->values(),
+            'branch_list' => Branch::query()->where('is_active', true)->orderBy('id')->get()->map(fn (Branch $b) => ['id' => $b->id, 'name' => $b->name, 'name_ar' => $b->name_ar])->values(),
             'insurers' => \App\Models\Insurer::query()->orderBy('name')->get(['id', 'name', 'name_ar'])->values(),
             'suppliers' => \App\Models\Supplier::query()->orderBy('name')->get(['id', 'name', 'name_ar'])->values(),
             'currency' => $company->currency,

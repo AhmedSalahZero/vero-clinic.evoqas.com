@@ -12,12 +12,12 @@ const { t, nm } = useT();
 
 const f = reactive({ q: props.filters.q, category: props.filters.category });
 let timer;
-const refresh = () => router.get('/services', { q: f.q || undefined, category: f.category || undefined }, { preserveState: true, replace: true });
+const refresh = () => router.get('/services', { q: f.q || undefined, category: f.category || undefined }, { preserveScroll: true, preserveState: true, replace: true });
 const typing = () => { clearTimeout(timer); timer = setTimeout(refresh, 300); };
 const pick = (k) => { f.category = k === 'all' ? '' : k; refresh(); };
 const on = (k) => (k === 'all' ? !f.category : f.category === k);
 
-const toggle = (s) => router.patch(`/services/${s.id}/toggle-active`, {}, { preserveScroll: true });
+const toggle = (s) => router.patch(`/services/${s.id}/toggle-active`, { on: !s.is_active }, { preserveScroll: true });
 </script>
 
 <template>

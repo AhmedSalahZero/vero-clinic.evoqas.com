@@ -7,7 +7,7 @@ import Icon from '@/Components/Icon.vue';
 import { useT } from '@/composables/useT';
 import { money, today } from '@/lib/format';
 
-const props = defineProps({ package: Object, sessions: Array, invoice: Object, entries: Array, doctors: Array, can: Object, currency: String });
+const props = defineProps({ package: Object, sessions: Array, invoice: Object, entries: Array, doctors: Array, can: Object, currency: String, branch: { type: Object, default: null }, credit_waiting: { type: Boolean, default: false } });   // branch: the one that sold it, when it is not the reader's
 const { t, nm, pn } = useT();
 const page = usePage();
 
@@ -41,13 +41,14 @@ const accountTotal = (e, side) => e.lines.reduce((s, l) => s + l[side], 0);
         <Link :href="`/patients/${package.patient.id}?tab=bill`" class="btn line">{{ pn(package.patient) }}</Link>
     </PageHeader>
 
+    <div v-if="branch" class="note" role="status" style="margin-bottom:10px" data-other-branch><Icon name="info" size="sm" /><span>{{ t('pk_other_branch', { branch: nm(branch) }) }}</span></div>
     <div v-for="m in errors" :key="m" class="note bad" role="alert" style="margin-bottom:10px"><Icon name="alert" size="sm" /><span>{{ m }}</span></div>
 
     <div class="grid g-21">
         <div class="col" style="gap:16px;min-width:0">
             <Card :title="t('pk_sessions_given')" acc="blue" pad0>
                 <div style="padding:16px 18px 6px"><div class="small b" dir="ltr" style="text-align:start">{{ package.used }} / {{ package.total }}</div><div class="pbar mt2"><i :style="{ width: (package.total ? package.used / package.total * 100 : 0) + '%' }"></i></div></div>
-                <table class="tbl dense">
+                <div class="tw"><table class="tbl dense">
                     <tbody>
                         <tr v-for="s in sessions" :key="s.id" :class="{ 'is-off': s.status === 'voided' }">
                             <td><b>{{ t('pk_session_n', { n: s.number }) }}</b><span v-if="s.status === 'voided'" class="bd bad nodot" style="margin-inline-start:6px">{{ t('pk_void') }}</span>
@@ -58,16 +59,16 @@ const accountTotal = (e, side) => e.lines.reduce((s, l) => s + l[side], 0);
                         </tr>
                         <tr v-if="!sessions.length"><td colspan="3" class="mute" style="text-align:center;padding:22px">{{ t('pk_session_none') }}</td></tr>
                     </tbody>
-                </table>
+                </table></div>
             </Card>
 
             <Card :title="t('pk_entries')" acc="violet">
                 <div v-for="e in entries" :key="e.id" class="jv">
                     <div class="row" style="gap:6px;flex-wrap:wrap"><b dir="ltr">{{ e.number }}</b><span class="xs mute" dir="ltr">{{ e.date }}</span><span v-if="e.reverses" class="bd warn nodot">{{ t('inv_entry_reversal') }}</span></div>
                     <div class="xs mute">{{ e.memo }}</div>
-                    <table class="tbl dense"><thead><tr><th>{{ t('inv_account') }}</th><th class="num">{{ t('inv_debit') }}</th><th class="num">{{ t('inv_credit') }}</th></tr></thead>
+                    <div class="tw"><table class="tbl dense"><thead><tr><th>{{ t('inv_account') }}</th><th class="num">{{ t('inv_debit') }}</th><th class="num">{{ t('inv_credit') }}</th></tr></thead>
                         <tbody><tr v-for="(l, k) in e.lines" :key="k"><td><span class="xs mute" dir="ltr">{{ l.code }}</span> {{ nm(l) }}</td><td class="num" dir="ltr">{{ l.debit ? money(l.debit) : '' }}</td><td class="num" dir="ltr">{{ l.credit ? money(l.credit) : '' }}</td></tr>
-                            <tr class="b"><td></td><td class="num" dir="ltr">{{ money(accountTotal(e, 'debit')) }}</td><td class="num" dir="ltr">{{ money(accountTotal(e, 'credit')) }}</td></tr></tbody></table>
+                            <tr class="b"><td></td><td class="num" dir="ltr">{{ money(accountTotal(e, 'debit')) }}</td><td class="num" dir="ltr">{{ money(accountTotal(e, 'credit')) }}</td></tr></tbody></table></div>
                 </div>
                 <div v-if="!entries.length" class="small mute">{{ t('pk_entries_none') }}</div>
             </Card>
@@ -87,10 +88,10 @@ const accountTotal = (e, side) => e.lines.reduce((s, l) => s + l[side], 0);
                     <template v-if="package.released > 0"><dt>{{ t('pk_credit_released') }}</dt><dd dir="ltr">{{ money(package.released) }}</dd></template>
                     <dt>{{ t('pk_sold_on') }}</dt><dd dir="ltr">{{ package.sold_on }}</dd>
                     <dt>{{ t('pk_expires_label') }}</dt><dd dir="ltr">{{ package.expires_on ?? t('pk_never') }}</dd>
-                    <dt>{{ t('pk_invoice') }}</dt><dd><Link :href="`/invoices/${invoice.id}`" class="b" dir="ltr">{{ invoice.number }}</Link></dd>
+                    <dt>{{ t('pk_invoice') }}</dt><dd><component :is="invoice.can_open !== false ? Link : 'span'" :href="invoice.can_open !== false ? `/invoices/${invoice.id}` : undefined" class="b" dir="ltr">{{ invoice.number }}</component></dd>
                 </dl>
                 <div v-if="package.cancel_reason" class="small neg" style="margin-top:8px">{{ package.cancel_reason }}</div>
-                <div v-if="package.status === 'active' && package.blocked_unpaid" class="note" style="margin-top:12px"><Icon name="info" size="sm" /><span>{{ t('pk_allowed', { n: package.allowed }) }}</span></div>
+                <div v-if="package.status === 'active' && package.blocked_unpaid" class="note" style="margin-top:12px"><Icon name="info" size="sm" /><span>{{ credit_waiting ? t('bl_package_unpaid_elsewhere', { allowed: package.allowed, total: package.total }) : t('pk_allowed', { n: package.allowed }) }}</span></div>
 
                 <div class="col" style="gap:8px;margin-top:14px">
                     <button v-if="package.can_session" type="button" class="btn green" @click="startSession"><Icon name="check" size="sm" />{{ t('pk_record') }}</button>

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\App;
 use App\Http\Controllers\Controller;
 use App\Models\DoctorLeave;
 use App\Models\User;
+use App\Rules\Day;
 use App\Services\Audit;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -17,8 +18,8 @@ class DoctorLeaveController extends Controller
         $this->doctor($user);
 
         $data = $request->validate([
-            'starts_on' => ['required', 'date'],
-            'ends_on'   => ['required', 'date', 'after_or_equal:starts_on'],
+            'starts_on' => ['required', 'date', new Day],
+            'ends_on'   => ['required', 'date', new Day, 'after_or_equal:starts_on'],
             'reason'    => ['nullable', 'string', 'max:150'],
         ]);
 

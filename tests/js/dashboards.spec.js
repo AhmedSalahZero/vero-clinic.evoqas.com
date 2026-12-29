@@ -3,7 +3,7 @@
 // Location: tests/js/dashboards.spec.js
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { click, ctx, lastCall, mount, reset, ui } from './helpers.js';
-import { areaOf, barLayout, compact, donutSlices, hbarWidths, linePoints, niceMax, pathOf, ticks } from '@/lib/charts';
+import { areaOf, barLayout, chartRange, compact, donutSlices, gridValues, hbarWidths, linePoints, niceMax, pathOf } from '@/lib/charts';
 import { deltaText, deltaTone, monthLabel } from '@/lib/dash';
 
 vi.mock('@inertiajs/vue3', async () => (await import('./helpers.js')).inertiaMock());
@@ -22,7 +22,6 @@ describe('the chart calculations', () => {
     });
     it('a round top for the grid', () => {
         expect([0, -5, 0.7, 1, 1.5, 3, 7, 12, 480, 1234, 98000].map(niceMax)).toEqual([1, 1, 1, 1, 2, 5, 10, 20, 500, 2000, 100000]);
-        expect(ticks(100, 4)).toEqual([0, 25, 50, 75, 100]);
     });
     it('a line sits between the left and right edges and a single point in the middle', () => {
         const p = linePoints([0, 50, 100], 200, 100, 100);
@@ -31,6 +30,22 @@ describe('the chart calculations', () => {
         expect(pathOf(p)).toBe('M0.0,100.0 L100.0,50.0 L200.0,0.0');
         expect(areaOf(p, 100)).toBe('M0.0,100.0 L100.0,50.0 L200.0,0.0 L200.0,100 L0.0,100 Z');
         expect(areaOf([], 100)).toBe('');
+    });
+    it('a loss goes under the zero line, and zero stays on the grid', () => {
+        expect(chartRange([100, 40, 0])).toMatchObject({ min: 0, max: 100 });
+        expect(chartRange([])).toMatchObject({ min: 0, max: 1 });
+        expect(chartRange([16953, 500, -7597])).toMatchObject({ min: -10000, max: 20000 });
+        expect(chartRange([-7597])).toMatchObject({ min: -8000, max: 0 });
+        expect(gridValues(chartRange([16953, 500, -7597]))).toEqual([-10000, 0, 10000, 20000]);
+        expect(gridValues(chartRange([100]))).toEqual([0, 25, 50, 75, 100]);
+        expect(linePoints([-100, 0, 100], 200, 100, 100, -100).map((p) => p.y)).toEqual([100, 50, 0]);
+    });
+    it('a negative bar hangs from the zero line, alone and in a stack', () => {
+        const alone = barLayout([{ data: [100, -100] }], 2, 200, 100);
+        expect([alone.min, alone.max]).toEqual([-100, 100]);
+        expect(alone.bars.map((b) => [b.v, b.y, b.h])).toEqual([[100, 0, 50], [-100, 50, 50]]);
+        const stack = barLayout([{ data: [100] }, { data: [-50] }, { data: [-50] }], 1, 200, 100, true);
+        expect(stack.bars.map((b) => [b.y, b.h])).toEqual([[0, 50], [50, 25], [75, 25]]);
     });
     it('bars side by side and stacked', () => {
         const s = [{ data: [10, 20] }, { data: [30, 0] }];
@@ -77,6 +92,18 @@ describe('the chart components', () => {
         expect(el.querySelectorAll('[data-bar]').length).toBe(3);
         expect(el.querySelector('.legend')).toBeFalsy();
     });
+    it.each([['a line', () => TrendChart], ['bars', () => BarChart]])('the names under %s are whole, never two side by side, and dates are shortened', async (_, chart) => {
+        const shown = async (labels) => {
+            const el = await mount(chart(), { labels, series: [{ name: 'Revenue', data: labels.map(() => 5) }], title: 'T' });
+            return [...el.querySelectorAll('svg > text')].filter((x) => x.style.display !== 'none').map((x) => x.textContent);
+        };
+        expect(await shown(['سبتمبر 26', 'أكتوبر 26', 'نوفمبر 26'])).toEqual(['سبتمبر 26', 'أكتوبر 26', 'نوفمبر 26']);
+        expect(await shown(['Sept 26', 'Oct 26'])).toEqual(['Sept 26', 'Oct 26']);
+        expect(await shown(['2026-09', '2026-10'])).toEqual(['26-09', '26-10']);
+        expect(await shown(['2026-11-04', '2026-11-05'])).toEqual(['11-04', '11-05']);
+        expect(await shown(Array.from({ length: 12 }, (_, i) => `M${i + 1}`))).toEqual(['M2', 'M4', 'M6', 'M8', 'M10', 'M12']);
+    });
+
     it('a ring has a slice and a legend row for each item, and an empty ring still draws', async () => {
         const el = await mount(Donut, { items: [{ name: 'A', value: 3 }, { name: 'B', value: 1 }], center: '4', sub: 'total' });
         expect(el.querySelectorAll('[data-slice]').length).toBe(2);
@@ -152,7 +179,36 @@ describe('the owner dashboard', () => {
     });
 });
 
+describe('a month that lost money', () => {
+    const lost = { ...owner().tiles, profit: { value: -7597.52, margin: -44.8, delta: null } };
+
+    it.each(['en', 'ar'])('the owner sees the minus sign in %s, in front of the number', async (lang) => {
+        ctx.locale = lang;
+        const el = await show(owner({ tiles: lost }));
+        expect(el.querySelector('[data-tile="profit"] .v bdi').textContent).toBe('-7,597.52');
+    });
+    it('the line of the profit goes under zero', async () => {
+        const el = await show(owner({ trend: [{ month: '2026-10', revenue: 500, profit: 500 }, { month: '2026-11', revenue: 16953, profit: -7597 }] }));
+        const card = el.querySelector('[data-card="trend"]');
+        const dots = card.querySelectorAll('circle');
+        const zero = [...card.querySelectorAll('svg g > text')].find((x) => x.textContent === '0');
+        expect(Number(dots[3].getAttribute('cy')) + 12).toBeGreaterThan(Number(zero.getAttribute('y')));
+    });
+    it('the accountant sees it too, and cash or VAT below zero as well', async () => {
+        const el = await show({ kind: 'accountant', today: '2026-11-05', currency: 'EGP', attention: [], tiles: { cash: { value: -10 }, receivables: { value: 0, insurers: 0 }, payables: { value: 0 }, vat: { value: -280 }, profit: { value: -8097.52 } },
+            checklist: [], cash_trend: [], recent: [] });
+        expect(['cash', 'vat', 'profit'].map((k) => el.querySelector(`[data-tile="${k}"] .v`).textContent)).toEqual(['-10', '-280', '-8,097.52']);
+    });
+});
+
 describe('needs attention', () => {
+    it('the dot stays between the words and the amount in Arabic', async () => {
+        ctx.locale = 'ar';
+        const el = await show(owner());
+        const amount = el.querySelector('[data-attention] [dir="ltr"]');
+        expect(amount.textContent).toBe('4,500');
+        expect(amount.parentElement.parentElement.textContent).toBe(`${ui.ar.db_att_unpaid_old} · 4,500`);
+    });
     it('lists what is waiting with its number, its money and where to go', async () => {
         const el = await show(owner());
         const rows = el.querySelectorAll('[data-attention]');

@@ -31,7 +31,7 @@ describe('Excel and PDF on a list', () => {
 });
 
 describe('opening balances: insurers and suppliers', () => {
-    const props = (over = {}) => ({ branches: [{ id: 1, name: 'Main' }], currency: 'EGP', today: '2026-11-02', opening: null,
+    const props = (over = {}) => ({ branch_list: [{ id: 1, name: 'Main' }], currency: 'EGP', today: '2026-11-02', opening: null,
         insurers: [{ id: 3, name: 'MedNet', name_ar: null }], suppliers: [{ id: 4, name: 'MediSupply', name_ar: null }], ...over });
 
     it('the preview adds what insurers owe us and takes off what we owe suppliers', () => {

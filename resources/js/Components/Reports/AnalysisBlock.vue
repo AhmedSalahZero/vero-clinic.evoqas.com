@@ -7,7 +7,7 @@ import Donut from '@/Components/Charts/Donut.vue';
 import HBars from '@/Components/Charts/HBars.vue';
 import HeatMap from '@/Components/Charts/HeatMap.vue';
 import { useT } from '@/composables/useT';
-import { moneyAbs as money } from '@/lib/format';
+import { money } from '@/lib/format';
 import { compact } from '@/lib/charts';
 import { deltaText, deltaTone, monthLabel } from '@/lib/dash';
 
@@ -56,7 +56,7 @@ const emptyTable = computed(() => props.block.type === 'table' && !props.block.r
     <div v-if="block.type === 'kpis'" class="tiles" data-block="kpis">
         <div v-for="k in block.items" :key="k.key" class="tile t-blue" :data-kpi="k.key">
             <div class="l">{{ t('an_f_' + k.key) }}</div>
-            <div class="v" dir="ltr">{{ fmt(k.value, k.kind) }}</div>
+            <div class="v"><bdi>{{ fmt(k.value, k.kind) }}</bdi></div>
             <div class="d" :class="deltaTone(k.delta, k.less_is_better)" data-delta>
                 <template v-if="k.delta !== null">{{ deltaText(k.delta) }} · </template><span v-if="k.prior !== null" class="mute" dir="ltr">{{ t('an_before') }}: {{ fmt(k.prior, k.kind) }}</span><span v-else-if="k.delta === null && k.prior === null" class="mute">{{ t('an_no_compare') }}</span>
             </div>

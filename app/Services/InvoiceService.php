@@ -11,8 +11,8 @@ use App\Support\DiscountLimits;
 use App\Support\InvoiceMath;
 use App\Support\InvoicePosting;
 use App\Support\Numbering;
+use App\Support\OneAtATime;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -111,17 +111,15 @@ class InvoiceService
     /** @throws ValidationException when something stops it (see problems()) */
     public static function issue(Invoice $invoice, User $by): Invoice
     {
-        abort_unless($invoice->isDraft(), 422, __('ui.bl_not_draft'));
-
-        $invoice = self::recalculate($invoice);
-
-        if ($problems = self::problems($invoice, $by)) {
-            throw ValidationException::withMessages($problems);
-        }
-
-        return DB::transaction(function () use ($invoice, $by) {
-            Company::query()->whereKey($invoice->company_id)->lockForUpdate()->first();
+        return OneAtATime::run($invoice->company_id, function () use ($invoice, $by) {
             $invoice = Invoice::query()->whereKey($invoice->id)->lockForUpdate()->firstOrFail();
+            abort_unless($invoice->isDraft(), 422, __('ui.bl_not_draft'));
+
+            $invoice = self::recalculate($invoice);
+
+            if ($problems = self::problems($invoice, $by)) {
+                throw ValidationException::withMessages($problems);
+            }
 
             // the number is given the first time only, so issued invoices have no gaps and an edited one keeps its number
             if ($invoice->number === null) {
@@ -159,10 +157,9 @@ class InvoiceService
     /** Set an issued invoice back to draft so it can be edited: its entry is reversed first. */
     public static function backToDraft(Invoice $invoice, User $by): Invoice
     {
-        self::assertCanChangeIssued($invoice);
-
-        return DB::transaction(function () use ($invoice, $by) {
+        return OneAtATime::run($invoice->company_id, function () use ($invoice, $by) {
             $invoice = Invoice::query()->whereKey($invoice->id)->lockForUpdate()->firstOrFail();
+            self::assertCanChangeIssued($invoice);
 
             AccountingPeriods::assertOpen($invoice->company_id, $invoice->invoice_date, 'invoice_date');
             PackageService::removeForInvoice($invoice);              // refused if a session of its packages was already given
@@ -180,16 +177,12 @@ class InvoiceService
     /** Cancel an invoice, keeping it with its number and the reason. An issued one is reversed; a draft that had a number has nothing to reverse. */
     public static function cancel(Invoice $invoice, User $by, string $reason): Invoice
     {
-        abort_if($invoice->status === 'cancelled', 422, __('ui.bl_already_cancelled'));
-
-        if ($invoice->isIssued()) {
-            self::assertCanChangeIssued($invoice);
-        }
-
-        return DB::transaction(function () use ($invoice, $by, $reason) {
+        return OneAtATime::run($invoice->company_id, function () use ($invoice, $by, $reason) {
             $invoice = Invoice::query()->whereKey($invoice->id)->lockForUpdate()->firstOrFail();
+            abort_if($invoice->status === 'cancelled', 422, __('ui.bl_already_cancelled'));
 
             if ($invoice->isIssued()) {
+                self::assertCanChangeIssued($invoice);
                 AccountingPeriods::assertOpen($invoice->company_id, $invoice->invoice_date, 'invoice_date');
                 PackageService::removeForInvoice($invoice);
 

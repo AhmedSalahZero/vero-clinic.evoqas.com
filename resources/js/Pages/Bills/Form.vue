@@ -8,7 +8,7 @@ import { useT } from '@/composables/useT';
 import { money } from '@/lib/format';
 import { billPayload, billTotals } from '@/lib/payables';
 
-const props = defineProps({ suppliers: Array, categories: Array, branches: Array, branch: Number, currency: String, today: String, vat: Object, wht: Object });
+const props = defineProps({ suppliers: Array, categories: Array, branch_list: Array, branch: Number, currency: String, today: String, vat: Object, wht: Object });
 const { t, nm } = useT();
 
 const blank = () => ({ category_id: props.categories[0]?.id ?? '', description: '', amount: '' });

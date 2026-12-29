@@ -31,7 +31,7 @@ class HandleInertiaRequests extends Middleware
             'csrf_token' => fn () => csrf_token(),
             'auth'       => fn () => $this->resolveAuth($request),
             'nav'        => fn () => $request->user() ? Navigation::menu($request->user()) : [],
-            'branches'   => fn () => $this->resolveBranches($request),
+            'branches'   => fn () => $this->resolveBranches($request),          // a page that needs a list of its own calls it 'branch_list'
 
             'flash' => fn () => [
                 'success' => $request->session()->get('success'),
@@ -108,9 +108,7 @@ class HandleInertiaRequests extends Middleware
             return 0;
         }
 
-        $branch = \App\Support\Branches::current();
-
-        return \App\Models\QueueEntry::query()->today()->where('status', 'waiting')->when($branch, fn ($q) => $q->where('branch_id', $branch))->count();
+        return \App\Models\QueueEntry::query()->today()->where('status', 'waiting')->inCurrentBranch()->count();
     }
 
     private function resolveImpersonation(Request $request): ?array

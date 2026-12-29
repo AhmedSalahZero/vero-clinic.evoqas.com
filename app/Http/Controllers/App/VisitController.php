@@ -21,7 +21,9 @@ use App\Services\Audit;
 use App\Services\InvoiceBuilder;
 use App\Services\QueueService;
 use App\Support\AllergyCheck;
+use App\Support\Branches;
 use App\Support\Navigation;
+use App\Support\OneAtATime;
 use App\Support\Vitals;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -53,7 +55,7 @@ class VisitController extends Controller
         $this->clinical();
         abort_if($entry->status === 'left', 404);
 
-        $visit = DB::transaction(function () use ($entry) {
+        $visit = OneAtATime::run($entry->company_id, function () use ($entry) {
             $entry = QueueEntry::query()->whereKey($entry->id)->lockForUpdate()->firstOrFail();
 
             if ($existing = Visit::query()->where('queue_entry_id', $entry->id)->first()) {
@@ -122,6 +124,7 @@ class VisitController extends Controller
             'features' => ['lab' => (bool) $company->hasFeature('lab'), 'radiology' => (bool) $company->hasFeature('radiology'), 'insurance' => (bool) $company->hasFeature('insurance')],
             'currency' => $company->currency,
             'clinic' => ['name' => $company->name, 'name_ar' => $company->name_ar, 'branch' => $visit->branch ? ['name' => $visit->branch->name, 'name_ar' => $visit->branch->name_ar] : null],
+            'can_edit' => $this->mine($visit),
             'tab' => in_array($request->query('tab'), ['c', 'o', 'r', 'b'], true) ? $request->query('tab') : 'c',
             'follow_up_choices' => self::FOLLOW_UP,
             'sick_leave_choices' => self::SICK_LEAVE,
@@ -271,7 +274,8 @@ class VisitController extends Controller
             'items.*.duration'  => ['nullable', 'string', 'max:100'],
         ]);
 
-        DB::transaction(function () use ($visit, $data) {
+        OneAtATime::run($visit->company_id, function () use ($visit, $data) {
+            $this->editable($visit->refresh());
             $visit->prescriptions()->delete();
 
             foreach (array_values($data['items']) as $i => $row) {
@@ -325,7 +329,9 @@ class VisitController extends Controller
             'items.*.quantity'   => ['required', 'integer', 'between:1,99'],
         ]);
 
-        DB::transaction(function () use ($visit, $data) {
+        OneAtATime::run($visit->company_id, function () use ($visit, $data) {
+            $this->editable($visit->refresh());
+
             // A line that was already on the visit keeps the name and price it had; a new one takes today's.
             $kept = $visit->services()->get()->keyBy('service_id');
             $visit->services()->delete();
@@ -363,7 +369,10 @@ class VisitController extends Controller
             'service_ids.*' => ['integer', Rule::exists('services', 'id')->where('company_id', $company->id)->whereIn('category', ['lab', 'rad'])],
         ]);
 
-        InvestigationService::syncOrders($visit, $data['service_ids'], auth()->user());
+        OneAtATime::run($visit->company_id, function () use ($visit, $data) {
+            $this->editable($visit->refresh());
+            InvestigationService::syncOrders($visit, $data['service_ids'], auth()->user());
+        });
 
         $visit->load('orders');
 
@@ -377,15 +386,18 @@ class VisitController extends Controller
     {
         $this->editable($visit);
 
-        $entry = $visit->queueEntry;
-        if ($entry && $entry->status !== 'inconsult') {
-            throw ValidationException::withMessages(['visit' => __('ui.vs_not_with_doctor')]);
-        }
+        OneAtATime::run($visit->company_id, function () use ($visit) {
+            $this->editable($visit->refresh());
 
-        DB::transaction(function () use ($visit, $entry) {
+            $entry = $visit->queueEntry()->first();
+            // the desk may have moved the patient on from the board already; before the doctor there is nothing to finish
+            if ($entry && ! in_array($entry->status, ['inconsult', 'billing', 'done'], true)) {
+                throw ValidationException::withMessages(['visit' => __('ui.vs_not_with_doctor')]);
+            }
+
             $visit->update(['status' => 'finished', 'finished_at' => now(), 'finished_by' => auth()->id()]);
 
-            if ($entry) {
+            if ($entry?->status === 'inconsult') {
                 QueueService::advance($entry);
             }
         });
@@ -406,6 +418,7 @@ class VisitController extends Controller
     public function reopen(Visit $visit): RedirectResponse
     {
         $this->clinical();
+        abort_unless($this->mine($visit), 403, __('ui.vs_other_branch'));
         abort_unless($visit->isFinished(), 422, __('ui.vs_not_finished'));
 
         $visit->update(['status' => 'open', 'finished_at' => null, 'finished_by' => null]);
@@ -422,10 +435,17 @@ class VisitController extends Controller
         abort_unless(Navigation::can(auth()->user(), 'clinical'), 403, __('errors.forbidden'));
     }
 
-    /** Clinical permission, and the visit must still be open. */
+    /** A visit of another branch is read, not changed. A doctor who moved still finishes the visits they had open, and reopens none. */
+    private function mine(Visit $visit): bool
+    {
+        return Branches::allows($visit->branch_id) || (! $visit->isFinished() && $visit->doctor_id === auth()->id());
+    }
+
+    /** Clinical permission, a visit of this person's branch, and it must still be open. */
     private function editable(Visit $visit): void
     {
         $this->clinical();
+        abort_unless($this->mine($visit), 403, __('ui.vs_other_branch'));
         abort_if($visit->isFinished(), 422, __('ui.vs_is_finished'));
     }
 

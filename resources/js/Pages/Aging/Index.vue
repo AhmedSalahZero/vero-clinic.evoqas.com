@@ -9,7 +9,7 @@ const props = defineProps({ report: Object, tab: String, currency: String, insur
 const { t, nm } = useT();
 
 const tabs = () => ['patients', ...(props.insurance ? ['insurers'] : []), 'suppliers'];
-const go = (k) => router.get('/aging', { tab: k }, { preserveState: true, replace: true });
+const go = (k) => router.get('/aging', { tab: k }, { preserveScroll: true, preserveState: true, replace: true });
 const href = (id) => (props.tab === 'patients' ? `/patients/${id}` : props.tab === 'insurers' ? `/insurers/${id}` : `/suppliers/${id}`);
 const colour = { current: 'ok', d1_30: 'info', d31_60: 'warn', d61_90: 'warn2', over_90: 'bad' };
 </script>

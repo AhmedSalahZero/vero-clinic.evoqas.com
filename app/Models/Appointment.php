@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use App\Support\Concerns\BelongsToBranch;
 use App\Support\Concerns\BelongsToCompany;
+use App\Support\Concerns\BindsToBranch;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -12,7 +14,7 @@ use Illuminate\Support\Carbon;
 /** A patient booked with a doctor for a stretch of time. */
 class Appointment extends Model
 {
-    use HasFactory, BelongsToCompany;
+    use HasFactory, BelongsToCompany, BelongsToBranch, BindsToBranch;
 
     public const STATUSES  = ['booked', 'arrived', 'inconsult', 'done', 'noshow', 'cancelled'];
 
@@ -66,5 +68,12 @@ class Appointment extends Model
     public function branch(): BelongsTo
     {
         return $this->belongsTo(Branch::class);
+    }
+
+    /** A doctor keeps the appointments made with them, also in another branch. */
+    protected function branchRule(Builder $query, int $branch): void
+    {
+        $query->where($this->qualifyColumn('branch_id'), $branch)->orWhereNull($this->qualifyColumn('branch_id'))
+            ->orWhere($this->qualifyColumn('doctor_id'), auth()->id());
     }
 }

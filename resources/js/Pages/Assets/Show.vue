@@ -8,7 +8,7 @@ import { useT } from '@/composables/useT';
 import { money } from '@/lib/format';
 
 // One asset: what it is worth, what has been charged, and selling or scrapping it.
-const props = defineProps({ a: Object, history: Array, book_today: Number, funding: Object, today: String, currency: String, locked: Boolean });
+const props = defineProps({ a: Object, history: Array, book_today: Number, funding: Object, today: String, currency: String, locked: Boolean, can_cancel: { type: Boolean, default: true } });
 const { t, nm } = useT();
 
 const active = props.a.status === 'active';
@@ -69,14 +69,14 @@ const remove = () => router.post(`/assets/${props.a.id}/cancel`, { reason: reaso
 
                 <div v-if="funding.bill" style="margin-top:12px" data-bill>
                     <div class="row small"><b>{{ t('fa_k_supplier') }}: {{ nm(funding.bill.supplier || {}) }}</b><span class="sp"></span>
-                        <Link :href="`/bills/${funding.bill.id}`" class="btn line xs" data-act="open-bill">{{ t('fa_bill_open') }} <span dir="ltr">{{ funding.bill.number }}</span></Link></div>
-                    <table class="tbl dense" style="margin-top:6px"><tbody>
+                        <Link v-if="funding.bill.can_open !== false" :href="`/bills/${funding.bill.id}`" class="btn line xs" data-act="open-bill">{{ t('fa_bill_open') }} <span dir="ltr">{{ funding.bill.number }}</span></Link><span v-else dir="ltr">{{ funding.bill.number }}</span></div>
+                    <div class="tw"><table class="tbl dense" style="margin-top:6px"><tbody>
                         <tr v-for="(r, i) in funding.bill.plan" :key="r.id" data-plan-row>
                             <td class="mute" dir="ltr">#{{ i + 1 }} · {{ r.due_date }}</td><td class="num" dir="ltr">{{ money(r.amount) }}</td>
                             <td><span class="bd nodot" :class="PLAN_BADGE[planStatus(r)]" :data-plan-status="planStatus(r)">{{ t('fa_plan_status_' + planStatus(r)) }}</span></td>
                         </tr>
                         <tr class="tot"><td>{{ t('fa_k_balance') }}</td><td class="num" dir="ltr" data-bill-balance>{{ money(funding.bill.balance) }}</td><td></td></tr>
-                    </tbody></table>
+                    </tbody></table></div>
                     <div class="hint" style="margin-top:6px">{{ t('fa_plan_pay_hint') }}</div>
                 </div>
 
@@ -84,32 +84,32 @@ const remove = () => router.post(`/assets/${props.a.id}/cancel`, { reason: reaso
                     <div class="row small"><b dir="ltr">{{ t('fa_loan_card', { code: funding.loan.code }) }}</b> · {{ funding.loan.lender }}<span class="sp"></span>
                         <span v-if="funding.loan.status === 'closed'" class="bd ok nodot">{{ t('fa_loan_status_closed') }}</span>
                         <span v-else class="small" dir="ltr" data-outstanding>{{ t('fa_loan_outstanding') }}: <b>{{ money(funding.loan.outstanding) }}</b></span></div>
-                    <div v-if="funding.loan.status !== 'cancelled'" class="row" style="gap:8px;margin:8px 0">
+                    <div v-if="funding.loan.status !== 'cancelled' && funding.loan.can_pay !== false" class="row" style="gap:8px;margin:8px 0">
                         <select v-model="pay.paid_from" class="inp" name="paid_from" style="max-width:130px"><option value="cash">{{ t('fa_paid_cash') }}</option><option value="bank">{{ t('fa_paid_bank') }}</option></select>
                         <input v-model="pay.paid_on" class="inp" name="paid_on" type="date" :max="today" dir="ltr" style="max-width:170px"></div>
-                    <table class="tbl dense"><tbody>
+                    <div class="tw"><table class="tbl dense"><tbody>
                         <template v-for="i in funding.loan.installments" :key="i.id">
                             <tr data-installment :class="{ 'is-off': i.status === 'paid' }">
                                 <td class="mute" dir="ltr">#{{ i.sequence }} · {{ i.due_date }}</td>
                                 <td class="num" dir="ltr">{{ money(i.principal) }}<div class="xs mute">{{ t('fa_loan_interest') }} {{ money(i.interest) }}</div></td>
                                 <td class="num" style="white-space:nowrap">
                                     <span v-if="i.status === 'paid'" class="bd ok nodot">{{ t('fa_loan_paid_on', { date: i.paid_on }) }}</span>
-                                    <button v-if="i.status === 'paid'" type="button" class="btn ghost xs" data-act="void-installment" @click="voiding = voiding === i.id ? null : i.id">{{ t('fa_loan_void') }}</button>
-                                    <button v-else type="button" class="btn soft xs" data-act="pay-installment" @click="payInstallment(i)">{{ t('fa_loan_pay') }}</button>
+                                    <button v-if="i.status === 'paid' && funding.loan.can_pay !== false" type="button" class="btn ghost xs" data-act="void-installment" @click="voiding = voiding === i.id ? null : i.id">{{ t('fa_loan_void') }}</button>
+                                    <button v-else-if="i.status !== 'paid' && funding.loan.can_pay !== false" type="button" class="btn soft xs" data-act="pay-installment" @click="payInstallment(i)">{{ t('fa_loan_pay') }}</button>
                                 </td>
                             </tr>
                             <tr v-if="voiding === i.id" data-void-form><td colspan="3"><div class="row" style="gap:8px"><input v-model="voidReason" class="inp" name="reason" :placeholder="t('fa_loan_void_reason')">
                                 <button type="button" class="btn sm" data-act="void-confirm" :disabled="!voidReason.trim()" @click="submitVoid(i)">{{ t('fa_loan_void_confirm') }}</button></div></td></tr>
                         </template>
-                    </tbody></table>
+                    </tbody></table></div>
                 </div>
             </Card>
 
             <Card :title="t('fa_history')" acc="blue" pad0>
-                <table class="tbl dense"><tbody>
+                <div class="tw"><table class="tbl dense"><tbody>
                     <tr v-for="h in history" :key="h.id" data-history><td class="mute" dir="ltr">{{ t('fa_dep_months', { from: h.from, to: h.to }) }}</td><td class="mute xs" dir="ltr">{{ h.run }}</td><td class="num" dir="ltr">{{ money(h.amount) }}</td></tr>
                     <tr v-if="!history.length"><td class="mute" style="text-align:center;padding:20px">{{ t('fa_history_none') }}</td></tr>
-                </tbody></table>
+                </tbody></table></div>
             </Card>
         </div>
 
@@ -131,7 +131,7 @@ const remove = () => router.post(`/assets/${props.a.id}/cancel`, { reason: reaso
                 </div>
             </Card>
 
-            <Card v-if="active && !locked" :title="t('fa_cancel_title')" acc="red" data-card="remove">
+            <Card v-if="active && !locked && can_cancel" :title="t('fa_cancel_title')" acc="red" data-card="remove">
                 <div class="hint" style="margin-bottom:8px">{{ t('fa_cancel_hint') }}</div>
                 <button v-if="!removing" type="button" class="btn line" data-act="ask-remove" @click="removing = true">{{ t('fa_cancel_btn') }}</button>
                 <div v-else class="row" style="gap:8px"><input v-model="reason" class="inp" name="reason" :placeholder="t('fa_cancel_reason')">

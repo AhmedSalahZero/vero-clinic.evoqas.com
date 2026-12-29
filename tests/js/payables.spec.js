@@ -48,7 +48,7 @@ describe('the sums while typing', () => {
 describe('expenses', () => {
     const props = (over = {}) => ({
         expenses: pager, filters: { q: '', category: '', status: '', from: '', to: '' }, categories: [{ id: 1, name: 'Rent', name_ar: 'الإيجار', account_code: '5300' }, { id: 2, name: 'Utilities', name_ar: null, account_code: '5310' }],
-        accounts: [{ code: '5300', name: 'Rent', name_ar: null }], branches: [{ id: 1, name: 'Main', name_ar: null }], branch: 1, currency: 'EGP', today: '2026-11-02', vat: { on: true, rate: 14 },
+        accounts: [{ code: '5300', name: 'Rent', name_ar: null }], branch_list: [{ id: 1, name: 'Main', name_ar: null }], branch: 1, currency: 'EGP', today: '2026-11-02', vat: { on: true, rate: 14 },
         balances: { cash: 500, bank: 2000 }, month_total: 120, can_manage_categories: true, ...over,
     });
     const row = (over = {}) => ({ id: 5, number: 'EX-2026-11-00001', date: '2026-11-02', description: 'Electricity', category: { name: 'Utilities', name_ar: null }, net: 200, vat: 28, total: 228, paid_from: 'bank', status: 'posted', has_receipt: true, void_reason: null, ...over });
@@ -141,7 +141,7 @@ describe('bills list', () => {
 });
 
 describe('the bill form', () => {
-    const props = (over = {}) => ({ suppliers: [{ id: 1, name: 'MedSupply', name_ar: null }], categories: [{ id: 1, name: 'Rent', name_ar: null }], branches: [{ id: 1, name: 'Main', name_ar: null }], branch: 1, currency: 'EGP', today: '2026-11-02', vat: { on: true, rate: 14 }, wht: { on: true, rate: 1 }, ...over });
+    const props = (over = {}) => ({ suppliers: [{ id: 1, name: 'MedSupply', name_ar: null }], categories: [{ id: 1, name: 'Rent', name_ar: null }], branch_list: [{ id: 1, name: 'Main', name_ar: null }], branch: 1, currency: 'EGP', today: '2026-11-02', vat: { on: true, rate: 14 }, wht: { on: true, rate: 1 }, ...over });
     const fill = async (el) => { await type(q(el, 'px-supplier'), '1'); q(el, 'px-supplier').dispatchEvent(new Event('change', { bubbles: true })); const line = q(el, 'px-line'); const inputs = line.querySelectorAll('input'); await type(inputs[0], 'Rent'); await type(inputs[1], '1000'); };
 
     it('the summary follows the lines, the VAT and the withholding exactly as the sheet says', async () => {

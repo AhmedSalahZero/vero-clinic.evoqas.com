@@ -13,8 +13,19 @@ const { default: Forgot } = await import('@/Pages/Auth/ForgotPassword.vue');
 const { default: Reset } = await import('@/Pages/Auth/ResetPassword.vue');
 const { default: Verify } = await import('@/Pages/Auth/VerifyEmail.vue');
 const { default: Topbar } = await import('@/Components/Topbar.vue');
+const { default: Toasts } = await import('@/Components/Toasts.vue');
 
 beforeEach(() => { reset(); try { localStorage.removeItem('vero_theme'); } catch (e) { /* some Node versions give no usable localStorage */ } document.documentElement.removeAttribute('data-theme'); });
+
+describe('the direction of the sign-in pages', () => {
+    it.each([['en', 'ltr'], ['ar', 'rtl']])('a page in %s runs %s, also after switching without a reload', async (lang, dir) => {
+        document.documentElement.setAttribute('dir', dir === 'rtl' ? 'ltr' : 'rtl');      // what the page before it left
+        ctx.locale = lang;
+        await mount(Login, {});
+        expect(document.documentElement.getAttribute('dir')).toBe(dir);
+        expect(document.documentElement.getAttribute('lang')).toBe(lang);
+    });
+});
 
 describe('sign in', () => {
     it('sends the email, the password, the "remember me" tick and the language', async () => {
@@ -95,10 +106,10 @@ describe('forgot / reset password / verify e-mail', () => {
         const el = await mount(Verify, { email: 'x@y.com' });
         await type(el.querySelector('input'), '482913');
         await submit(el.querySelector('form'));
-        expect(lastCall('/verify-email').data).toEqual({ code: '482913' });
+        expect(lastCall('/verify-email').data).toEqual({ email: 'x@y.com', code: '482913' });
         const resend = [...el.querySelectorAll('button')].find((b) => b.textContent.includes(ui.en.resend_code));
         await click(resend);
-        expect(lastCall('/verify-email/resend').options).toMatchObject({ preserveScroll: true });
+        expect(lastCall('/verify-email/resend')).toMatchObject({ data: { email: 'x@y.com' }, options: { preserveScroll: true } });
     });
 });
 
@@ -171,5 +182,30 @@ describe('top bar', () => {
         const out = [...document.body.querySelectorAll('button.it')].find((b) => b.textContent.includes(ui.en.sign_out));
         await click(out);
         expect(lastCall('/logout')).toBeTruthy();
+    });
+
+    const nav = [{ en: 'Money', ar: 'المال', items: [{ id: 'dashboard', href: '/dashboard', en: 'Dashboard', ar: 'لوحة التحكم' }, { id: 'invoices', href: '/invoices', en: 'Invoices', ar: 'الفواتير' }, { id: 'reports', href: '/reports/revenue', en: 'Reports', ar: 'التقارير' },
+        { id: 'is', href: '/statements', en: 'Profit & loss', ar: 'الأرباح' }, { id: 'bs', href: '/statements?tab=bs', en: 'What we own', ar: 'ما نملكه' }, { id: 'cf', href: '/statements?tab=cf', en: 'Cash flow', ar: 'التدفقات' }, { id: 'auditor', href: '/auditor/journal', en: 'For the auditor', ar: 'للمراجع' }] }];
+    it.each([['/invoices', 'Invoices'], ['/invoices?status=draft', 'Invoices'], ['/invoices/12', 'Invoices'], ['/dashboard', 'Dashboard'], ['/profile', null], ['/statements', 'Profit & loss'], ['/statements?from=2026-01-01&tab=pl', 'Profit & loss'], ['/statements?from=2026-01-01&tab=cf', 'Cash flow'], ['/statements?tab=bs', 'What we own'], ['/statements/issue', null], ['/auditor/trial', 'For the auditor']])('the bar at %s names %s, never another page', async (url, name) => {
+        ctx.url = url; ctx.page = { nav };
+        const el = await mount(Topbar);
+        ctx.url = '/';
+        expect(el.querySelector('.crumb b')?.textContent ?? null).toBe(name);
+    });
+});
+
+describe('a refused form', () => {
+    const toast = async (props) => { ctx.page = props; const el = await mount(Toasts); return el.querySelector('#toast'); };
+
+    it('says why at the bottom of the page: not every page has a place for the reason', async () => {
+        const el = await toast({ errors: { pulse: 'The pulse must be between 20 and 250.', other: 'Second' } });
+        expect(el.classList.contains('on')).toBe(true);
+        expect(el.textContent).toContain('The pulse must be between 20 and 250.');
+    });
+
+    it('a notice of the server comes first, and with nothing to say it stays hidden', async () => {
+        expect((await toast({ errors: { a: 'Reason' }, flash: { error: 'Already moved' } })).textContent).toContain('Already moved');
+        reset();
+        expect((await toast({})).classList.contains('on')).toBe(false);
     });
 });

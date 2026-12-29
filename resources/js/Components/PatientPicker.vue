@@ -32,7 +32,7 @@ onBeforeUnmount(() => clearTimeout(timer));
 
 <template>
     <div v-if="modelValue" class="pickedpt">
-        <Person :name="pn(modelValue)" :idx="modelValue.id"><template #sub><span dir="ltr">{{ modelValue.code }} · {{ modelValue.phone }}</span></template></Person>
+        <Person :name="pn(modelValue)" :idx="modelValue.id"><template #sub><span dir="ltr">{{ [modelValue.code, modelValue.phone].filter(Boolean).join(' · ') }}</span></template></Person>
         <span class="sp"></span>
         <button type="button" class="btn ghost xs" @click="emit('update:modelValue', null)">{{ t('ap_patient_change') }}</button>
     </div>
@@ -40,7 +40,7 @@ onBeforeUnmount(() => clearTimeout(timer));
         <div class="sch"><Icon name="search" size="sm" class="ic" /><input v-model="q" class="inp" :placeholder="t('ap_patient_search')" autocomplete="off" @input="search"></div>
         <ul v-if="results.length" class="ptresults" role="listbox">
             <li v-for="p in results" :key="p.id" role="option"><button type="button" @click="choose(p)">
-                <Person :name="pn(p)" :idx="p.id"><template #sub><span dir="ltr">{{ p.code }} · {{ p.phone }}</span></template></Person></button></li>
+                <Person :name="pn(p)" :idx="p.id"><template #sub><span dir="ltr">{{ [p.code, p.phone].filter(Boolean).join(' · ') }}</span></template></Person></button></li>
         </ul>
     </div>
 </template>

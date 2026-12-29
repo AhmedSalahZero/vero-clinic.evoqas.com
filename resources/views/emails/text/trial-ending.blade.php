@@ -1,18 +1,18 @@
 {{-- Plain-text twin — see text/verify-email-code.blade.php for why. --}}
 @php $lang = $locale ?? app()->getLocale(); @endphp
-{{ __('emails.trial_ending.heading', [], $lang) }}
+{{ __('emails.subscription_ending.heading', [], $lang) }}
 
-{{ __('emails.trial_ending.greeting', ['name' => $user->name], $lang) }}
+{{ __('emails.subscription_ending.greeting', ['name' => $user->name], $lang) }}
 
-{{ __('emails.trial_ending.intro', ['company' => $company->name, 'days' => $daysLeft], $lang) }}
+{{ trans_choice('emails.subscription_ending.intro', $daysLeft, ['company' => $company->nameIn($lang), 'days' => $daysLeft], $lang) }}
 
-{{ __('emails.trial_ending.ends_on_label', [], $lang) }} {{ $endsOn }}
+{{ __('emails.subscription_ending.ends_on_label', [], $lang) }} {{ $endsOn }}
 
-{{ __('emails.trial_ending.what_happens', [], $lang) }}
+{{ __('emails.subscription_ending.what_happens', [], $lang) }}
 
-{{ __('emails.trial_ending.how_to_renew', [], $lang) }}
+{{ __('emails.subscription_ending.how_to_renew', [], $lang) }}
 
-{{ __('emails.trial_ending.closing', [], $lang) }}
+{{ __('emails.subscription_ending.closing', [], $lang) }}
 
 --
 {{ config('app.name') }} · {{ __('emails.footer_tagline', [], $lang) }}

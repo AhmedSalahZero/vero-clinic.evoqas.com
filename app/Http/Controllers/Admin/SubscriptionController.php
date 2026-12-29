@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Company;
 use App\Models\SubscriptionRenewal;
 use App\Models\User;
+use App\Rules\Day;
 use App\Services\SubscriptionService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -73,7 +74,7 @@ class SubscriptionController extends Controller
         $data = $request->validate([
             'max_users'            => ['required', 'integer', 'min:1', 'max:100000'],
             'price_per_user'       => ['required', 'numeric', 'min:0', 'max:9999999'],
-            'subscription_ends_at' => ['required', 'date', 'after_or_equal:today'],
+            'subscription_ends_at' => ['required', 'date', new Day, 'after_or_equal:today'],
         ]);
 
         $active = User::query()->where('company_id', $company->id)->where('is_active', true)->count();

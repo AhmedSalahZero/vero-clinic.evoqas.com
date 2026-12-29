@@ -4,12 +4,12 @@ namespace App\Http\Controllers\App;
 
 use App\Http\Controllers\Controller;
 use App\Models\Account;
-use App\Models\Branch;
 use App\Models\Expense;
 use App\Models\ExpenseCategory;
 use App\Services\Audit;
 use App\Services\CashBalance;
 use App\Services\PayablesService;
+use App\Support\Branches;
 use App\Support\FinancialRules;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -35,7 +35,7 @@ class ExpenseController extends Controller
         $from   = (string) $request->query('from', '');
         $to     = (string) $request->query('to', '');
 
-        $expenses = Expense::query()->with('category:id,name,name_ar')
+        $expenses = Expense::query()->inMyBranch()->with('category:id,name,name_ar')
             ->when($q !== '', fn ($b) => $b->where(fn ($w) => $w->where('number', 'like', "%{$q}%")->orWhere('description', 'like', "%{$q}%")))
             ->when($cat > 0, fn ($b) => $b->where('category_id', $cat))
             ->when(in_array($status, ['posted', 'voided'], true), fn ($b) => $b->where('status', $status))
@@ -68,7 +68,7 @@ class ExpenseController extends Controller
             'categories' => ExpenseCategory::query()->where('is_active', true)->orderBy('id')->get(['id', 'name', 'name_ar', 'account_code']),
             'accounts'   => in_array($user->role, self::CATEGORY_ROLES, true)
                 ? Account::query()->where('type', 'expense')->orderBy('code')->get(['code', 'name', 'name_ar']) : [],
-            'branches'   => Branch::query()->where('is_active', true)->orderBy('id')->get(['id', 'name', 'name_ar']),
+            'branch_list'   => Branches::choices(),
             'branch'     => PayablesService::branchFor($user),
             'currency'   => $company->currency,
             'today'      => today()->toDateString(),
@@ -77,7 +77,7 @@ class ExpenseController extends Controller
                 'cash' => round(CashBalance::ledger($company->id, PayablesService::branchFor($user), '1000'), 2),
                 'bank' => round(CashBalance::ledger($company->id, null, '1010'), 2),
             ],
-            'month_total' => (float) Expense::query()->where('status', 'posted')->where('expense_date', '>=', $month)->sum('net'),
+            'month_total' => (float) Expense::query()->inMyBranch()->where('status', 'posted')->where('expense_date', '>=', $month)->sum('net'),
             'can_manage_categories' => in_array($user->role, self::CATEGORY_ROLES, true),
         ]);
     }
@@ -92,7 +92,7 @@ class ExpenseController extends Controller
             'net'          => ['required', ...FinancialRules::amount(0.01)],
             'vat'          => ['nullable', 'boolean'],
             'paid_from'    => ['required', Rule::in(['cash', 'bank'])],
-            'branch_id'    => ['nullable', 'integer', Rule::exists('branches', 'id')->where('company_id', $user->company_id)],
+            'branch_id'    => ['nullable', 'integer', ...Branches::rule($user->company_id)],
             'receipt'      => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp,pdf', \App\Support\UploadRules::pdfImages(), 'max:4096'],
         ]);
 

@@ -412,11 +412,13 @@ class ImportService
             $hit && $data['name'] = $hit->name;
         } elseif ($kind === 'equipment') {
             $cost = ImportValues::number($get('cost'));
-            $acc  = ImportValues::number($get('accumulated')) ?? 0.0;
+            $acc  = ImportValues::number($get('accumulated'));
             $grp  = ImportValues::equipmentGroup($get('group'));
             $name === null && self::err($errors, 'required', 'name');
             ($cost === null || $cost <= 0) && self::err($errors, ImportValues::text($get('cost')) === null ? 'required' : 'invalid', 'cost');
             $grp === null && self::err($errors, 'invalid', 'group');
+            $acc === null && ImportValues::text($get('accumulated')) !== null && self::err($errors, 'invalid', 'accumulated');      // words are never taken for a zero
+            $acc ??= 0.0;
             ($acc < 0 || ($cost !== null && $acc > $cost)) && self::err($errors, 'invalid', 'accumulated');
             $data += ['name' => $name, 'group' => $grp, 'cost' => $cost !== null ? round($cost, 2) : null, 'accumulated' => round($acc, 2)];
         }

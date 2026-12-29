@@ -14,7 +14,7 @@ const { default: Opening } = await import('@/Pages/OpeningBalance/Index.vue');
 beforeEach(reset);
 
 const branches = [{ id: 1, name: 'Main', name_ar: 'الرئيسي' }, { id: 2, name: 'North', name_ar: null }];
-const props = (over = {}) => ({ branches, currency: 'EGP', today: '2026-11-02', opening: null, ...over });
+const props = (over = {}) => ({ branch_list: branches, currency: 'EGP', today: '2026-11-02', opening: null, ...over });
 const q = (el, sel) => el.querySelector(`[data-test="${sel}"]`);
 const qa = (el, sel) => [...el.querySelectorAll(`[data-test="${sel}"]`)];
 

@@ -13,6 +13,7 @@ use App\Models\Invoice;
 use App\Models\InvoiceLine;
 use App\Models\JournalEntry;
 use App\Models\User;
+use App\Support\Branches;
 use App\Support\CommissionMath;
 use App\Support\Numbering;
 use Illuminate\Support\Carbon;
@@ -46,6 +47,15 @@ class CommissionService
         return User::query()->practicing()->where('company_id', auth()->user()->company_id)->orderBy('name');
     }
 
+    /**
+     * The doctors whose commission this person sees, runs and pays. Commission is worked out once for all the branches, so a doctor
+     * who works in more than one (not pinned) is for the owner and the accountant: the first manager to run it would pay all of it from their till.
+     */
+    public static function doctorsOfMyBranch()
+    {
+        return self::doctors()->when(Branches::pinned(), fn ($q, $branch) => $q->where('branch_id', $branch));
+    }
+
     // ── what is waiting to be added ─────────────────────────────────────
 
     /**
@@ -73,9 +83,10 @@ class CommissionService
             ->selectRaw('invoice_line_id, sum(amount) as a, sum(discount) as d, sum(quantity) as q')->groupBy('invoice_line_id')->get()->keyBy('invoice_line_id');
 
         $rows = [];
+        $contracts = DoctorContract::query()->where('user_id', $doctor->id)->with('fees')->orderByDesc('starts_on')->get();
 
         foreach ($invoices as $invoice) {
-            $contract = self::contractOn($doctor->id, $invoice->invoice_date);
+            $contract = $contracts->first(fn (DoctorContract $c) => $c->starts_on->toDateString() <= $invoice->invoice_date->toDateString());
             if (! $contract) {
                 continue;
             }
@@ -118,7 +129,7 @@ class CommissionService
     {
         $made = [];
 
-        foreach (self::doctors()->when($onlyDoctorId, fn ($q) => $q->whereKey($onlyDoctorId))->get() as $doctor) {
+        foreach (self::doctorsOfMyBranch()->when($onlyDoctorId, fn ($q) => $q->whereKey($onlyDoctorId))->get() as $doctor) {
             if (! DoctorContract::query()->where('user_id', $doctor->id)->exists()) {
                 continue;
             }

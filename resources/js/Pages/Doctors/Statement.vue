@@ -7,7 +7,7 @@ import { useT } from '@/composables/useT';
 import { money } from '@/lib/format';
 
 // A commission statement: the invoices behind what the doctor earned in one run. Printable.
-const props = defineProps({ s: Object, cancel_problem: String, clinic: Object, currency: String, can_manage: Boolean, can_invoices: Boolean });
+const props = defineProps({ s: Object, cancel_problem: String, clinic: Object, currency: String, can_manage: Boolean, can_invoices: Boolean, can_cancel: { type: Boolean, default: true } });
 const { t, tt, pn } = useT();
 
 const asking = ref(false);
@@ -21,7 +21,7 @@ const period = () => (props.s.period_start ? t('dc_stmt_period', { from: props.s
     <Head :title="`${t('dc_stmt_title')} ${s.number}`" />
     <PageHeader class="no-print" :title="s.number" :subtitle="`${s.doctor.name} · ${period()}`">
         <Link :href="`/doctors/${s.doctor.id}`" class="btn ghost">{{ s.doctor.name }}</Link>
-        <button v-if="can_manage && s.status === 'accrued' && !cancel_problem" type="button" class="btn line" data-act="ask-cancel" @click="asking = !asking">{{ t('dc_cancel_btn') }}</button>
+        <button v-if="can_manage && can_cancel && s.status === 'accrued' && !cancel_problem" type="button" class="btn line" data-act="ask-cancel" @click="asking = !asking">{{ t('dc_cancel_btn') }}</button>
         <button type="button" class="btn" data-act="print" @click="print"><Icon name="print" size="sm" />{{ t('dc_stmt_print') }}</button>
     </PageHeader>
 
@@ -29,7 +29,7 @@ const period = () => (props.s.period_start ? t('dc_stmt_period', { from: props.s
         <div class="row" style="gap:8px"><input v-model="reason" class="inp" name="reason" :placeholder="t('dc_cancel_reason')">
             <button type="button" class="btn" data-act="cancel" :disabled="!reason.trim()" @click="cancel">{{ t('dc_cancel_confirm') }}</button></div>
     </div>
-    <div v-if="can_manage && s.status === 'accrued' && cancel_problem" class="note no-print" style="margin-bottom:16px" data-cancel-problem><Icon name="info" size="sm" /><span>{{ cancel_problem }}</span></div>
+    <div v-if="can_manage && can_cancel && s.status === 'accrued' && cancel_problem" class="note no-print" style="margin-bottom:16px" data-cancel-problem><Icon name="info" size="sm" /><span>{{ cancel_problem }}</span></div>
 
     <div class="paper">
         <div class="hd">
@@ -41,18 +41,18 @@ const period = () => (props.s.period_start ? t('dc_stmt_period', { from: props.s
 
         <div class="small" style="margin-top:6px"><b>{{ s.doctor.name }}</b></div>
 
-        <table style="margin-top:18px">
+        <div class="tw-paper"><table style="margin-top:18px">
             <thead><tr><th>{{ t('dc_col_invoice') }}</th><th>{{ t('dc_col_patient') }}</th><th class="num">{{ t('dc_col_collected') }}</th><th class="num">{{ t('dc_col_earn') }}</th></tr></thead>
             <tbody>
                 <tr v-for="l in s.lines" :key="l.id" data-line>
-                    <td dir="ltr"><component :is="can_invoices ? Link : 'span'" :href="can_invoices ? `/invoices/${l.invoice_id}` : undefined" class="b">{{ l.number || l.invoice_id }}</component><div class="xs" style="color:#52627C">{{ l.date }}</div></td>
+                    <td dir="ltr"><component :is="can_invoices && l.can_open !== false ? Link : 'span'" :href="can_invoices && l.can_open !== false ? `/invoices/${l.invoice_id}` : undefined" class="b">{{ l.number || l.invoice_id }}</component><div class="xs" style="color:#52627C">{{ l.date }}</div></td>
                     <td>{{ pn(l.patient) }}</td>
                     <td class="num" dir="ltr">{{ money(l.base) }}</td>
                     <td class="num" dir="ltr"><b>{{ money(l.commission) }}</b></td>
                 </tr>
                 <tr class="tot"><td colspan="3"><b>{{ t('dc_total') }} ({{ currency }})</b></td><td class="num" dir="ltr"><b data-total>{{ money(s.total) }}</b></td></tr>
             </tbody>
-        </table>
+        </table></div>
         <div class="small" style="margin-top:20px;color:#52627C">{{ t('dc_stmt_note') }}</div>
     </div>
 </template>

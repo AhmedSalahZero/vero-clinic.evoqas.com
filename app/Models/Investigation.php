@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Concerns\BelongsToBranch;
 use App\Support\Concerns\BelongsToCompany;
 use App\Support\InvestigationFlow;
 use Illuminate\Database\Eloquent\Model;
@@ -14,7 +15,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class Investigation extends Model
 {
-    use BelongsToCompany;
+    use BelongsToCompany, BelongsToBranch;
 
     protected $fillable = [
         'company_id', 'branch_id', 'patient_id', 'visit_id', 'visit_order_id', 'service_id', 'kind', 'name', 'name_ar',

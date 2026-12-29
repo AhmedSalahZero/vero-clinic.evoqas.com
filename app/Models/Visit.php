@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Concerns\BelongsToBranch;
 use App\Support\Concerns\BelongsToCompany;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -12,7 +13,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 /** One consultation: from the moment the patient reaches the doctor until the doctor finishes. */
 class Visit extends Model
 {
-    use HasFactory, BelongsToCompany;
+    use HasFactory, BelongsToCompany, BelongsToBranch;
 
     protected $fillable = [
         'company_id', 'branch_id', 'patient_id', 'doctor_id', 'queue_entry_id', 'appointment_id', 'visit_date', 'status',

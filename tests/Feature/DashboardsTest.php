@@ -427,4 +427,43 @@ class DashboardsTest extends TestCase
     {
         $this->get('/dashboard')->assertRedirect('/login');
     }
+
+    // ── what was owed on day one ────────────────────────────────────────
+
+    /** Opening balances typed on the day the clinic starts: a debt of 700 and an advance of 250 are old business, not today's sales or today's takings. */
+    public function test_opening_balances_of_today_are_not_todays_sales_or_takings(): void
+    {
+        $this->signIn(UserRole::Owner);
+        $salma = $this->patient();
+        $this->again();
+        $this->post('/opening-balances', ['as_of' => '2026-11-02', 'cash' => [], 'bank' => 0, 'stock' => 0, 'equipment' => [], 'owing' => [['patient_id' => $salma->id, 'amount' => 700]], 'advances' => [['patient_id' => $salma->id, 'amount' => 250]]])->assertSessionHasNoErrors();
+        $this->again();
+        $this->assertEquals([0, 0], array_values($this->dash()['payer_mix']), 'who pays, on the page of the owner');
+
+        $this->signIn(UserRole::BranchManager);
+        $tiles = $this->dash()['tiles'];
+        $this->assertEquals([0, 0], [$tiles['revenue']['value'], $tiles['collected']['value']], 'sold today, collected today');
+    }
+
+    public function test_every_installment_that_is_late_is_counted_not_only_the_first(): void
+    {
+        $this->signIn(UserRole::Owner);
+        $supplier = Supplier::create(['company_id' => $this->company->id, 'name' => 'MedSupply']);
+        $bill = SupplierBill::withoutGlobalScopes()->create(['company_id' => $this->company->id, 'number' => 'BL-2026-08-00001', 'series_ym' => 202608, 'seq' => 1, 'supplier_id' => $supplier->id, 'bill_date' => '2026-08-01', 'due_date' => '2026-09-01',
+            'net' => 1000, 'payable' => 1000, 'paid_amount' => 100, 'status' => 'posted']);
+        $n = 0;
+        foreach (['2026-09-01' => 300, '2026-10-01' => 300, '2026-12-01' => 400] as $due => $amount) {
+            \App\Models\SupplierBillInstallment::withoutGlobalScopes()->create(['company_id' => $this->company->id, 'supplier_bill_id' => $bill->id, 'sequence' => ++$n, 'due_date' => $due, 'amount' => $amount]);
+        }
+        SupplierBill::withoutGlobalScopes()->create(['company_id' => $this->company->id, 'number' => 'BL-2026-10-00001', 'series_ym' => 202610, 'seq' => 1, 'supplier_id' => $supplier->id, 'bill_date' => '2026-10-01', 'due_date' => null,
+            'net' => 50, 'payable' => 50, 'paid_amount' => 0, 'status' => 'posted']);
+
+        // 200 left of September and 300 of October are late, December is not; 50 more on the bill with no due date
+        $item = collect($this->dash()['attention'])->keyBy('key')['bills_due'];
+        $this->assertEquals([2, 550], [$item['count'], $item['amount']]);
+
+        $this->again();
+        $this->get('/bills')->assertInertia(fn (Assert $p) => $p->where('late', fn ($v) => abs($v - 550) < 0.001)->where('bills.data.0.late', true)->where('bills.data.1.late', true));
+        $this->assertEqualsWithDelta(550, \App\Services\AgingService::report($this->company->id, 'suppliers')['late'], 0.001, 'as on the aging page');
+    }
 }

@@ -574,10 +574,10 @@ class ReportsTest extends TestCase
         $this->get("/reports/revenue?branch={$theirs}")->assertInertia(fn (Assert $p) => $p->where('filters.branch', ''));
 
         $mine = Branch::factory()->create(['company_id' => $this->company->id, 'name' => 'Heliopolis', 'code' => 'HELI']);
-        $this->get("/reports/revenue?branch={$mine->id}")->assertInertia(fn (Assert $p) => $p->where('filters.branch', $mine->id)->has('branches', 2));
+        $this->get("/reports/revenue?branch={$mine->id}")->assertInertia(fn (Assert $p) => $p->where('filters.branch', $mine->id)->has('branch_list', 2));
 
         $this->signIn(UserRole::BranchManager, ['branch_id' => $mine->id]);
-        $this->get('/reports/revenue')->assertInertia(fn (Assert $p) => $p->where('filters.branch', $mine->id)->where('branches', []));
+        $this->get('/reports/revenue')->assertInertia(fn (Assert $p) => $p->where('filters.branch', $mine->id)->where('branch_list', []));
     }
 
     // ── Excel ───────────────────────────────────────────────────────────

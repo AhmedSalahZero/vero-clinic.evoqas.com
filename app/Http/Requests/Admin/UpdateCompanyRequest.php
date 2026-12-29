@@ -5,6 +5,7 @@ namespace App\Http\Requests\Admin;
 use App\Enums\UserRole;
 use App\Models\Company;
 use App\Models\User;
+use App\Rules\Day;
 use App\Services\UserInvitations;
 use App\Support\PasswordRules;
 use Illuminate\Foundation\Http\FormRequest;
@@ -42,7 +43,7 @@ class UpdateCompanyRequest extends FormRequest
 
             'max_users'            => ['required', 'integer', 'min:1', 'max:100000'],
             'price_per_user'       => ['required', 'numeric', 'min:0', 'max:9999999'],
-            'subscription_ends_at' => ['required', 'date'],   // a different date must not be in the past: checked in the controller
+            'subscription_ends_at' => ['required', 'date', new Day],   // a different date must not be in the past: checked in the controller
 
             // The admin account. When the organization has none, one is created here.
             'owner_name'  => ['required', 'string', 'min:2', 'max:100'],

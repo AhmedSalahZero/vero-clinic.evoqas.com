@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\PayrollLine;
 use App\Models\PayrollPayment;
 use App\Models\PayrollRun;
+use App\Rules\Day;
 use App\Services\Audit;
 use App\Services\PayrollService;
 use Illuminate\Http\RedirectResponse;
@@ -27,7 +28,7 @@ class PayrollController extends Controller
         $first   = today()->day <= 10 ? today()->subMonthNoOverflow()->format('Y-m') : today()->format('Y-m');
 
         return Inertia::render('Payroll/Index', [
-            'runs'     => PayrollRun::query()->orderByDesc('month')->orderByDesc('id')->limit(36)->get()->map(fn (PayrollRun $r) => $this->runRow($r))->values(),
+            'runs'     => PayrollRun::query()->orderByDesc('month')->orderByDesc('id')->limit(36)->withSum('lines', 'paid_amount')->withCount(['lines as people_count' => fn ($q) => $q->where('excluded', false)])->get()->map(fn (PayrollRun $r) => $this->runRow($r))->values(),
             'rules'    => PayrollService::rules($company),
             'suggest'  => $first,
             'this_month' => today()->format('Y-m'),
@@ -74,7 +75,7 @@ class PayrollController extends Controller
         $live  = $lines->where('excluded', false);
 
         return Inertia::render('Payroll/Show', [
-            'run'   => $this->runRow($run) + ['rules' => $run->rules, 'entry_count' => count((array) $run->entry_ids), 'cancel_reason' => $run->cancel_reason, 'posted_at' => $run->posted_at?->format('Y-m-d H:i')],
+            'run'   => $this->runRow($run->loadSum('lines', 'paid_amount')->loadCount(['lines as people_count' => fn ($q) => $q->where('excluded', false)])) + ['rules' => $run->rules, 'entry_count' => count((array) $run->entry_ids), 'cancel_reason' => $run->cancel_reason, 'posted_at' => $run->posted_at?->format('Y-m-d H:i')],
             'lines' => $lines->map(fn (PayrollLine $l) => $this->lineRow($l))->values(),
             'departments' => $live->groupBy('department')->map(fn ($g, $d) => ['department' => $d, 'people' => $g->count(), 'gross' => round($g->sum('gross'), 2), 'net' => round($g->sum('net'), 2), 'cost' => round($g->sum('gross') + $g->sum('employer_insurance'), 2)])->values(),
             'payments' => $run->payments()->get()->map(fn (PayrollPayment $p) => [
@@ -158,7 +159,7 @@ class PayrollController extends Controller
         $this->must(PayrollService::POSTERS);
         $data = $request->validate([
             'paid_from' => ['required', Rule::in(['cash', 'bank'])],
-            'paid_on'   => ['required', 'date'],
+            'paid_on'   => ['required', 'date', new Day(Day::MONEY)],
             'reference' => ['nullable', 'string', 'max:255'],
             'line_ids'  => ['nullable', 'array'],
             'line_ids.*' => ['integer', Rule::exists('payroll_lines', 'id')->where('run_id', $run->id)],
@@ -218,7 +219,7 @@ class PayrollController extends Controller
         return [
             'id' => $r->id, 'number' => $r->number, 'month' => $r->month, 'status' => $r->status, 'gross' => $r->gross, 'employee_insurance' => $r->employee_insurance, 'employer_insurance' => $r->employer_insurance,
             'income_tax' => $r->income_tax, 'other_deductions' => $r->other_deductions, 'net' => $r->net, 'employer_cost' => $r->employer_cost,
-            'paid' => round((float) PayrollLine::query()->where('run_id', $r->id)->sum('paid_amount'), 2), 'people' => PayrollLine::query()->where('run_id', $r->id)->where('excluded', false)->count(),
+            'paid' => round((float) $r->lines_sum_paid_amount, 2), 'people' => (int) $r->people_count,
         ];
     }
 

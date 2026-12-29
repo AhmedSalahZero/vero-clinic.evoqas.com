@@ -2,8 +2,11 @@
 
 namespace App\Models;
 
+use App\Support\Concerns\BelongsToBranch;
 use App\Support\Concerns\BelongsToCompany;
+use App\Support\Concerns\BindsToBranch;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -15,7 +18,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class Invoice extends Model
 {
-    use HasFactory, BelongsToCompany;
+    use HasFactory, BelongsToCompany, BelongsToBranch, BindsToBranch;
 
     public const STATUSES = ['draft', 'issued', 'cancelled'];
 
@@ -129,5 +132,12 @@ class Invoice extends Model
     public function entries()
     {
         return JournalEntry::query()->where('source_type', self::class)->where('source_id', $this->id)->orderBy('id');
+    }
+
+    /** An opening bill on an insurer has no patient and no branch: it is for people who are not pinned. */
+    protected function branchRule(Builder $query, int $branch): void
+    {
+        $query->where($this->qualifyColumn('branch_id'), $branch)
+            ->orWhere(fn (Builder $q) => $q->whereNull($this->qualifyColumn('branch_id'))->whereNotNull($this->qualifyColumn('patient_id')));
     }
 }

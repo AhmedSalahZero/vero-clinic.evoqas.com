@@ -6,7 +6,7 @@ import Icon from '@/Components/Icon.vue';
 import { useT } from '@/composables/useT';
 
 // Add or change a member of staff.
-const props = defineProps({ e: Object, departments: Array, branches: Array, logins: Array, default_annual: Number, currency: String, today: String });
+const props = defineProps({ e: Object, departments: Array, branch_list: Array, logins: Array, default_annual: Number, currency: String, today: String });
 const { t, nm } = useT();
 
 const editing = !!props.e;
@@ -36,7 +36,7 @@ const err = (k) => form.errors[k];
     </PageHeader>
 
     <form class="col" style="gap:16px;max-width:900px" novalidate @submit.prevent="submit">
-        <Card :title="t('em_form_new')" acc="blue">
+        <Card :title="editing ? t('em_form_edit') : t('em_form_new')" acc="blue">
             <div class="form">
                 <div class="fld"><label>{{ t('em_l_name') }}</label><input v-model="form.name" class="inp" name="name" required><div v-if="err('name')" class="err">{{ err('name') }}</div></div>
                 <div class="fld"><label>{{ t('em_l_name_ar') }}</label><input v-model="form.name_ar" class="inp" name="name_ar" dir="rtl"></div>
@@ -45,7 +45,7 @@ const err = (k) => form.errors[k];
                 <div class="fld"><label>{{ t('em_l_dept') }}</label>
                     <select v-model="form.department" class="inp" name="department"><option v-for="d in departments" :key="d" :value="d">{{ t('em_dep_' + d) }}</option></select></div>
                 <div class="fld"><label>{{ t('em_l_branch') }}</label>
-                    <select v-model="form.branch_id" class="inp" name="branch_id"><option value="">—</option><option v-for="b in branches" :key="b.id" :value="b.id">{{ nm(b) }}</option></select></div>
+                    <select v-model="form.branch_id" class="inp" name="branch_id"><option value="">—</option><option v-for="b in branch_list" :key="b.id" :value="b.id">{{ nm(b) }}</option></select></div>
                 <div class="fld"><label>{{ t('em_l_phone') }}</label><input v-model="form.phone" class="inp" name="phone" dir="ltr"></div>
                 <div class="fld"><label>{{ t('em_l_nid') }}</label><input v-model="form.national_id" class="inp" name="national_id" dir="ltr"></div>
                 <div class="fld"><label>{{ t('em_l_join') }}</label><input v-model="form.join_date" class="inp" name="join_date" type="date" dir="ltr" required><div v-if="err('join_date')" class="err">{{ err('join_date') }}</div></div>

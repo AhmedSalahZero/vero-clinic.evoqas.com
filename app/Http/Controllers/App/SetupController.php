@@ -146,6 +146,6 @@ class SetupController extends Controller
 
         $id = $request->input('company', $request->query('company'));
 
-        return $id ? Company::query()->find($id) : null;
+        return is_scalar($id) && $id ? Company::query()->find($id) : null;
     }
 }

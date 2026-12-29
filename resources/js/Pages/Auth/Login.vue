@@ -37,6 +37,7 @@ const submit = () => {
             <input id="password" v-model="form.password" class="inp" type="password" autocomplete="current-password" dir="ltr" required>
 
             <div v-if="form.errors.email && !form.errors.needs_verification" class="err" role="alert">{{ form.errors.email }}</div>
+            <div v-if="form.errors.password" class="err" role="alert">{{ form.errors.password }}</div>
 
             <div class="row-link">
                 <label style="display:flex;align-items:center;gap:8px;margin:0;font-weight:500">

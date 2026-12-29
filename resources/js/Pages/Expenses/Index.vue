@@ -11,7 +11,7 @@ import { money } from '@/lib/format';
 import { expenseTotals } from '@/lib/payables';
 
 const props = defineProps({
-    expenses: Object, filters: Object, categories: Array, accounts: Array, branches: Array, branch: Number, currency: String, today: String, vat: Object,
+    expenses: Object, filters: Object, categories: Array, accounts: Array, branch_list: Array, branch: Number, currency: String, today: String, vat: Object,
     balances: Object, month_total: Number, can_manage_categories: Boolean,
 });
 const { t, nm } = useT();
@@ -19,7 +19,7 @@ const { t, nm } = useT();
 // ── the list ──
 const f = reactive({ q: props.filters.q, status: props.filters.status, category: props.filters.category, from: props.filters.from, to: props.filters.to });
 let timer;
-const refresh = () => router.get('/expenses', { q: f.q || undefined, status: f.status || undefined, category: f.category || undefined, from: f.from || undefined, to: f.to || undefined }, { preserveState: true, replace: true });
+const refresh = () => router.get('/expenses', { q: f.q || undefined, status: f.status || undefined, category: f.category || undefined, from: f.from || undefined, to: f.to || undefined }, { preserveScroll: true, preserveState: true, replace: true });
 const typing = () => { clearTimeout(timer); timer = setTimeout(refresh, 300); };
 const pick = (s) => { f.status = s; refresh(); };
 
@@ -92,7 +92,7 @@ const saveCat = () => cat.post('/expense-categories', { preserveScroll: true, on
                     <div class="chips"><button v-for="k in ['cash', 'bank']" :key="k" type="button" class="chip" :class="{ on: form.paid_from === k }" :data-test="'px-from-' + k" @click="form.paid_from = k">{{ t('px_from_' + k) }}</button></div></div>
                 <div v-if="vat.on" class="fld full setup-row"><div style="flex:1">{{ t('px_f_vat', { rate: vat.rate }) }}</div>
                     <button type="button" class="sw" :class="{ on: form.vat }" role="switch" :aria-checked="form.vat" :aria-label="t('px_f_vat', { rate: vat.rate })" data-test="px-vat" @click="form.vat = !form.vat"></button></div>
-                <div v-if="branches.length > 1" class="fld"><label>{{ t('px_f_branch') }}</label><select v-model="form.branch_id" class="inp"><option v-for="b in branches" :key="b.id" :value="b.id">{{ nm(b) }}</option></select></div>
+                <div v-if="branch_list.length > 1" class="fld"><label>{{ t('px_f_branch') }}</label><select v-model="form.branch_id" class="inp"><option v-for="b in branch_list" :key="b.id" :value="b.id">{{ nm(b) }}</option></select></div>
                 <div class="fld full"><label>{{ t('px_f_receipt') }}</label><input class="inp" type="file" accept="image/*,application/pdf" @change="onFile"><div v-if="form.errors.receipt" class="err">{{ form.errors.receipt }}</div></div>
             </div>
             <div class="row mt"><b>{{ t('px_total_paid') }}</b><span class="sp"></span><b dir="ltr" data-test="px-total">{{ money(totals.total) }} {{ currency }}</b></div>

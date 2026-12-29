@@ -4,7 +4,7 @@
 // The buttons around an invoice that the editor tests do not press: Issue, back to draft, delete, approve a discount,
 // refresh from the visit and print. Each is pressed like a person would, and the request sent is checked.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { button, click, lastCall, mount, reset, tick, ui } from './helpers.js';
+import { button, click, ctx, lastCall, mount, reset, tick, ui } from './helpers.js';
 
 vi.mock('@inertiajs/vue3', async () => (await import('./helpers.js')).inertiaMock());
 
@@ -28,6 +28,23 @@ const issued = (can = {}, over = {}) => base({
     billing: { paid: 0, credited: 0, due: 450, pay_status: 'unpaid', payments: [], credit_notes: [], credited_quantity: {}, patient_credit: 0, shift: { id: 1 }, can_collect: true, can_credit_note: true, refund_limit: 500, unlimited_refund: false, insurer: null }, ...over });
 
 beforeEach(() => { reset(); window.axios = { put: vi.fn(async () => ({ data: { invoice: invoice(), lines: [], problems: {}, can: base().can } })) }; });
+
+describe('the opening balance of an insurer (an invoice without a patient)', () => {
+    it.each(['en', 'ar'])('opens in %s with the insurer in place of the patient, and no link to a patient file', async (lang) => {
+        ctx.locale = lang;
+        const mednet = { id: 7, name: 'MedNet', name_ar: 'ميدنت', type: 'insurance' };
+        const props = issued({}, { invoice: invoice({ status: 'issued', number: 'OB-1-I1', patient: null, doctor: null, insurer: mednet, patient_share: 0, insurer_share: 800, total: 800 }), lines: [] });
+        const el = await mount(Show, props);
+        expect(el.textContent).toContain('OB-1-I1');
+        expect(el.textContent).toContain(lang === 'ar' ? 'ميدنت' : 'MedNet');
+        expect(el.querySelector('a[href^="/patients/"]')).toBeNull();
+    });
+
+    it('an invoice of a patient still links to the file', async () => {
+        const el = await mount(Show, issued());
+        expect(el.querySelector('a[href="/patients/3"]')).not.toBeNull();
+    });
+});
 
 describe('the buttons of an invoice', () => {
     it('Issue sends the invoice to be numbered and posted, stays off while it works, and comes back when finished', async () => {

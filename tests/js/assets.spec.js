@@ -88,7 +88,7 @@ describe('the register', () => {
 });
 
 describe('the asset form', () => {
-    const base = { a: null, locked: false, categories: ['medical', 'furniture'], branches: [{ id: 1, name: 'Maadi', name_ar: 'المعادي' }], suppliers: [{ id: 8, name: 'MedSupply', name_ar: null }], today: '2026-11-05', this_month: '2026-11', currency: 'EGP' };
+    const base = { a: null, locked: false, categories: ['medical', 'furniture'], branch_list: [{ id: 1, name: 'Maadi', name_ar: 'المعادي' }], suppliers: [{ id: 8, name: 'MedSupply', name_ar: null }], today: '2026-11-05', this_month: '2026-11', currency: 'EGP' };
 
     it('a purchase is sent with its cost, life in years, the start month (the month AFTER the purchase) and what it was paid from', async () => {
         const el = await mount(Form, base);
@@ -222,7 +222,7 @@ describe('the funding rules — the same answers as the server (tests/Fixtures/f
 });
 
 describe('buying on credit, in installments, or through a loan', () => {
-    const base = { a: null, locked: false, categories: ['medical', 'furniture'], branches: [], suppliers: [{ id: 8, name: 'MedSupply', name_ar: null }], today: '2026-11-05', this_month: '2026-11', currency: 'EGP' };
+    const base = { a: null, locked: false, categories: ['medical', 'furniture'], branch_list: [], suppliers: [{ id: 8, name: 'MedSupply', name_ar: null }], today: '2026-11-05', this_month: '2026-11', currency: 'EGP' };
     const fill = async (el, name = 'Ultrasound', cost = '30000') => {
         await type(el.querySelector('[name="name"]'), name);
         await type(el.querySelector('[name="cost"]'), cost);

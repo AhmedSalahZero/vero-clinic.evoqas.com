@@ -10,7 +10,7 @@ import { money } from '@/lib/format';
 import { summarize, overWrittenOff, hasAnything, payload } from '@/lib/openingBalance';
 
 // The one-time "what the clinic already has" form. Plain words only — no accounting terms on this screen.
-const props = defineProps({ prefill: { type: Object, default: null }, insurers: { type: Array, default: () => [] }, suppliers: { type: Array, default: () => [] }, branches: Array, currency: String, today: String, patients: { type: Object, default: () => ({}) }, opening: { type: Object, default: null } });
+const props = defineProps({ prefill: { type: Object, default: null }, insurers: { type: Array, default: () => [] }, suppliers: { type: Array, default: () => [] }, branch_list: Array, currency: String, today: String, patients: { type: Object, default: () => ({}) }, opening: { type: Object, default: null } });
 const { t } = useT();
 const page = usePage();
 const isAr = () => page.props.locale === 'ar';
@@ -18,7 +18,7 @@ const bname = (b) => (isAr() && b.name_ar ? b.name_ar : b.name);
 
 const asOf = ref(props.today);
 const form = reactive({
-    cash: props.branches.map((b) => ({ branch_id: b.id, amount: '' })),
+    cash: props.branch_list.map((b) => ({ branch_id: b.id, amount: '' })),
     bank: '',
     stock: '',
     equipment: [],
@@ -59,7 +59,7 @@ const doClear = () => {
     router.post(`/opening-balances/${props.opening.id}/clear`, { reason: reason.value }, { preserveScroll: true, onSuccess: () => { clearing.value = false; reason.value = ''; } });
 };
 
-const branchOf = (id) => props.branches.find((b) => b.id === id);
+const branchOf = (id) => props.branch_list.find((b) => b.id === id);
 const doneCash = computed(() => (props.opening?.data?.cash ?? []).filter((c) => Number(c.amount) > 0));
 const doneEquipment = computed(() => props.opening?.data?.equipment ?? []);
 const doneOwing = computed(() => props.opening?.data?.owing ?? []);
@@ -118,10 +118,10 @@ const pname = (id) => { const p = props.patients?.[id]; return p ? (isAr() && p.
 
             <Card :title="t('ob_cash_title')" acc="green">
                 <p class="mute mb">{{ t('ob_cash_help') }}</p>
-                <div v-if="!branches.length" class="mute">{{ t('ob_no_branch') }}</div>
+                <div v-if="!branch_list.length" class="mute">{{ t('ob_no_branch') }}</div>
                 <div class="form">
                     <div v-for="(row, i) in form.cash" :key="row.branch_id" class="fld">
-                        <label>{{ bname(branches[i]) }} ({{ currency }})</label>
+                        <label>{{ bname(branch_list[i]) }} ({{ currency }})</label>
                         <input v-model="row.amount" class="inp" type="number" min="0" step="0.01" dir="ltr" data-test="ob-cash">
                         <div v-if="errors['cash.' + i + '.amount']" class="err">{{ errors['cash.' + i + '.amount'] }}</div>
                     </div>

@@ -18,11 +18,11 @@ const FILTERS = ['all', 'active', 'partial', 'completed', 'expired', 'cancelled'
 
 const f = reactive({ q: props.filters.q, status: props.filters.status });
 let timer;
-const go = () => router.get('/packages', { q: f.q || undefined, status: f.status || undefined }, { preserveState: true, replace: true });
+const go = () => router.get('/packages', { q: f.q || undefined, status: f.status || undefined }, { preserveScroll: true, preserveState: true, replace: true });
 const typing = () => { clearTimeout(timer); timer = setTimeout(go, 300); };
 const pick = (k) => { f.status = k === 'all' ? '' : k; go(); };
 const on = (k) => (k === 'all' ? !f.status : f.status === k);
-const tabTo = (k) => router.get('/packages', k === 'catalog' ? { tab: 'catalog' } : {}, { preserveState: false });
+const tabTo = (k) => router.get('/packages', k === 'catalog' ? { tab: 'catalog' } : {}, { preserveScroll: true, preserveState: false });
 
 // ── sell: the patient and the package, then the invoice is made ──
 const selling = ref(false);

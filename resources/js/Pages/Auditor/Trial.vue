@@ -10,7 +10,7 @@ import { money } from '@/lib/format';
 const props = defineProps({ as_of: String, trial: Object, tabs: Array, currency: String });
 const { t, nm } = useT();
 const asOf = ref(props.as_of);
-const apply = () => router.get('/auditor/trial', { as_of: asOf.value || undefined }, { preserveState: true, replace: true });
+const apply = () => router.get('/auditor/trial', { as_of: asOf.value || undefined }, { preserveScroll: true, preserveState: true, replace: true });
 </script>
 
 <template>

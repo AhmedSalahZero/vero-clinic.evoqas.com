@@ -40,6 +40,10 @@ class DoctorProfile extends Model
     {
         $day = Carbon::parse($date)->toDateString();
 
+        if ($this->relationLoaded('leaves')) {
+            return $this->leaves->contains(fn (DoctorLeave $l) => $l->starts_on->toDateString() <= $day && $l->ends_on->toDateString() >= $day);
+        }
+
         return DoctorLeave::query()->where('user_id', $this->user_id)->where('starts_on', '<=', $day)->where('ends_on', '>=', $day)->exists();
     }
 

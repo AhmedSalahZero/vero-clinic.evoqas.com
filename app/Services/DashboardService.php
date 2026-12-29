@@ -83,7 +83,7 @@ class DashboardService
             $trend[] = ['month' => $m, 'revenue' => $inc['net_revenue'], 'profit' => $inc['net_profit']];
         }
 
-        $payers = Invoice::query()->where('status', 'issued')->whereBetween('invoice_date', [$r['from'], $r['to']])->when($branch, fn ($q) => $q->where('branch_id', $branch))
+        $payers = Invoice::query()->where('status', 'issued')->where('is_opening', false)->whereBetween('invoice_date', [$r['from'], $r['to']])->when($branch, fn ($q) => $q->where('branch_id', $branch))
             ->selectRaw('coalesce(sum(patient_share), 0) as patient, coalesce(sum(insurer_share), 0) as insurer')->first();
 
         return [
@@ -116,9 +116,9 @@ class DashboardService
 
         $waiting  = QueueEntry::query()->today()->whereIn('status', ['waiting', 'vitals'])->when($branch, fn ($q) => $q->where('branch_id', $branch))->get();
         $waits    = $waiting->map(fn ($q) => DashboardMath::waitMinutes($q->arrived_at?->toDateTimeString(), now()->toDateTimeString()));
-        $invoices = Invoice::query()->where('status', 'issued')->whereDate('invoice_date', $today)->when($branch, fn ($q) => $q->where('branch_id', $branch))
+        $invoices = Invoice::query()->where('status', 'issued')->where('is_opening', false)->whereDate('invoice_date', $today)->when($branch, fn ($q) => $q->where('branch_id', $branch))
             ->selectRaw('coalesce(sum(coalesce(subtotal, 0) - coalesce(discount_amount, 0)), 0) as revenue')->first();
-        $paid     = Payment::query()->where('status', 'posted')->whereIn('type', ['payment', 'advance'])->whereDate('paid_at', $today)->when($branch, fn ($q) => $q->where('branch_id', $branch))
+        $paid     = Payment::query()->where('status', 'posted')->where('is_opening', false)->whereIn('type', ['payment', 'advance'])->whereDate('paid_at', $today)->when($branch, fn ($q) => $q->where('branch_id', $branch))
             ->selectRaw('method, coalesce(sum(amount), 0) as total')->groupBy('method')->pluck('total', 'method');
 
         $doctors = [];
@@ -268,7 +268,7 @@ class DashboardService
         return ['kind' => 'cashier', 'tiles' => [
             'shift'   => ['value' => $shift?->number, 'since' => $shift?->opened_at?->format('H:i')],
             'took'    => ['value' => round($took, 2)],
-            'to_pay'  => ['value' => QueueEntry::query()->today()->where('status', 'billing')->count()],
+            'to_pay'  => ['value' => QueueEntry::query()->inMyBranch()->today()->where('status', 'billing')->count()],
             'unpaid'  => self::unpaid(Branches::current()),
         ]];
     }
@@ -290,9 +290,10 @@ class DashboardService
         $payroll = PayrollRun::query()->where('month', today()->copy()->subMonthNoOverflow()->format('Y-m'))->where('status', '!=', 'cancelled')->first();
 
         return ['kind' => 'hr', 'tiles' => [
-            'people'    => ['value' => Employee::query()->where('status', 'active')->count()],
-            'leave'     => ['value' => LeaveRequest::query()->where('status', 'pending')->count()],
-            'documents' => ['value' => EmployeeDocument::query()->whereNotNull('expires_on')->whereDate('expires_on', '<=', today()->addDays(30))->count()],
+            // the same people as the staff list: somebody without a branch is not in the list of a branch
+            'people'    => ['value' => Employee::query()->when(Branches::pinned(), fn ($q, $b) => $q->where('branch_id', $b))->where('status', 'active')->count()],
+            'leave'     => ['value' => LeaveRequest::query()->inMyBranch()->where('status', 'pending')->count()],
+            'documents' => ['value' => EmployeeDocument::query()->whereIn('employee_id', Employee::query()->active()->when(Branches::pinned(), fn ($q, $b) => $q->where('branch_id', $b))->select('id'))->whereNotNull('expires_on')->whereDate('expires_on', '<=', today()->addDays(30))->count()],
             'payroll'   => ['value' => $payroll?->status, 'month' => today()->copy()->subMonthNoOverflow()->format('Y-m')],
         ]];
     }
@@ -363,7 +364,8 @@ class DashboardService
     /** What patients still owe on issued invoices. @return array{value: int, amount: float} */
     private static function unpaid(?int $branch): array
     {
-        $r = Invoice::query()->where('status', 'issued')->whereRaw('(patient_share - paid_amount - credited_amount) > 0.004')->when($branch, fn ($q) => $q->where('branch_id', $branch))
+        $r = Invoice::query()->where('status', 'issued')->whereRaw('(patient_share - paid_amount - credited_amount) > 0.004')
+            ->when(Branches::pinned() !== null, fn ($q) => $q->inMyBranch(), fn ($q) => $q->when($branch, fn ($w) => $w->where('branch_id', $branch)))   // the same rows as the invoice list
             ->selectRaw('count(*) as c, coalesce(sum(patient_share - paid_amount - credited_amount), 0) as s')->first();
 
         return ['value' => (int) $r->c, 'amount' => round((float) $r->s, 2)];
@@ -388,6 +390,6 @@ class DashboardService
     private static function doctorsOf(?int $branch)
     {
         return User::query()->where('is_active', true)->where(fn ($q) => $q->where('role', 'doctor')->orWhere('sees_patients', true))
-            ->when($branch, fn ($q) => $q->where(fn ($w) => $w->whereNull('branch_id')->orWhere('branch_id', $branch)))->orderBy('name')->get();
+            ->when($branch, fn ($q) => $q->where(fn ($w) => $w->whereNull('branch_id')->orWhere('branch_id', $branch)))->with('doctorProfile.leaves')->orderBy('name')->get();
     }
 }

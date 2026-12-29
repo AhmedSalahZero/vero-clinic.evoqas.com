@@ -73,6 +73,13 @@ describe('the overview', () => {
 });
 
 describe('one doctor', () => {
+    it.each(['en', 'ar'])('the tiles in %s carry plain labels, not the text of a saved message', async (lang) => {
+        ctx.locale = lang;
+        const el = await mount(Show, showProps());
+        expect(el.querySelector('.tiles').textContent).toContain(ui[lang].dc_col_paid);
+        expect(el.querySelector('.tiles').textContent).not.toContain(':number');
+    });
+
     it('shows what is waiting, with its total', async () => {
         const el = await mount(Show, showProps());
         const rows = el.querySelectorAll('[data-pending-row]');

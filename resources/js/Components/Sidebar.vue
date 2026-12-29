@@ -2,6 +2,7 @@
 import { ref } from 'vue';
 import { Link, usePage } from '@inertiajs/vue3';
 import Icon from '@/Components/Icon.vue';
+import { menuItem } from '@/lib/menu';
 import { useT } from '@/composables/useT';
 import { useShell } from '@/composables/useShell';
 
@@ -11,7 +12,8 @@ const { collapsed, drawer, toggle } = useShell();
 
 const tip = ref(null); // { text, y, x } while hovering an icon in the collapsed rail
 
-const isOn = (href, id) => (id === 'auditor' ? page.url.startsWith('/auditor') : page.url === href || page.url.startsWith(href + '?'));
+const pathOf = (url) => url.split('?')[0];
+const isOn = (it) => menuItem(page.props.nav, page.url)?.id === it.id && (it.id === 'auditor' || pathOf(page.url) === pathOf(it.href));
 
 const showTip = (e, text) => {
     if (!collapsed.value || window.innerWidth <= 1000) return;
@@ -54,7 +56,7 @@ const orgSub = () => {
         <nav class="nav" :aria-label="t('main_menu')">
             <template v-for="g in page.props.nav" :key="g.en">
                 <div class="ng">{{ tt(g.en, g.ar) }}</div>
-                <Link v-for="it in g.items" :key="it.id" :href="it.href" class="ni" :class="{ on: isOn(it.href, it.id) }"
+                <Link v-for="it in g.items" :key="it.id" :href="it.href" class="ni" :class="{ on: isOn(it) }"
                       :aria-label="tt(it.en, it.ar)" @click="drawer = false"
                       @mouseenter="showTip($event, tt(it.en, it.ar))" @mouseleave="hideTip" @focus="showTip($event, tt(it.en, it.ar))" @blur="hideTip">
                     <Icon :name="it.icon" />

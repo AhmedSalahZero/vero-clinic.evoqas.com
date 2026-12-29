@@ -12,6 +12,13 @@ export function compact(n) {
     return String(Math.round(v * 10) / 10).replace(/\.0$/, '');
 }
 
+/** The text under a chart: a date is shortened ("2026-11" → "26-11", "2026-11-05" → "11-05"), a name stays whole. */
+export function axisLabel(label) {
+    const s = String(label);
+
+    return /^\d{4}-\d{2}$/.test(s) ? s.slice(2) : /^\d{4}-\d{2}-\d{2}$/.test(s) ? s.slice(5) : s;
+}
+
 /** The next "round" number above a value: 1, 2, 5 or 10 times a power of ten. 0 or less gives 1. */
 export function niceMax(v) {
     if (!(v > 0)) return 1;
@@ -21,16 +28,26 @@ export function niceMax(v) {
     return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * p;
 }
 
-/** Evenly spaced values from 0 to the top, for the grid lines. */
-export function ticks(max, count = 4) {
-    return Array.from({ length: count + 1 }, (_, i) => (max * i) / count);
+/** The bottom and the top of a chart. From 0 up as long as nothing is below zero; with a loss, whole steps on both sides so that 0 stays a grid line. */
+export function chartRange(values) {
+    const top = Math.max(...values, 0);
+    const low = Math.min(...values, 0);
+    if (low === 0) return { min: 0, max: niceMax(top), step: niceMax(top) / 4 };
+    const step = niceMax((top - low) / 4);
+
+    return { min: Math.floor(low / step) * step, max: Math.ceil(top / step) * step, step };
+}
+
+/** The values of the grid lines of a range, from the bottom up. */
+export function gridValues({ min, max, step }) {
+    return Array.from({ length: Math.round((max - min) / step) + 1 }, (_, i) => Number((min + i * step).toPrecision(12)));
 }
 
 /** Where each value of a line sits in a box (x spread evenly, y measured from the bottom). A single value sits in the middle. */
-export function linePoints(values, width, height, max) {
+export function linePoints(values, width, height, max, min = 0) {
     const n = values.length;
 
-    return values.map((v, i) => ({ x: n === 1 ? width / 2 : (i * width) / (n - 1), y: height - (Math.max(0, v) / (max || 1)) * height, v }));
+    return values.map((v, i) => ({ x: n === 1 ? width / 2 : (i * width) / (n - 1), y: height - ((Math.max(min, v) - min) / (max - min || 1)) * height, v }));
 }
 
 /** "M0,10 L5,4 …" for a line through the points. */
@@ -38,7 +55,7 @@ export function pathOf(points) {
     return points.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
 }
 
-/** The same line closed down to the bottom, for an area under it. */
+/** The same line closed at the given height (the zero line), for an area under it. */
 export function areaOf(points, height) {
     if (!points.length) return '';
 
@@ -47,12 +64,15 @@ export function areaOf(points, height) {
 
 /**
  * Bars for groups of series: each group has one bar per series side by side, or stacked.
- * Returns { max, bars: [{ group, series, x, y, w, h, v }] } in a box of width × height.
+ * A value below zero hangs from the zero line.
+ * Returns { min, max, step, bars: [{ group, series, x, y, w, h, v }] } in a box of width × height.
  */
 export function barLayout(series, groups, width, height, stacked = false) {
-    const totals = Array.from({ length: groups }, (_, g) => series.reduce((a, s) => a + Math.max(0, s.data[g] ?? 0), 0));
-    const top = stacked ? Math.max(...totals, 0) : Math.max(...series.flatMap((s) => s.data.map((v) => Math.max(0, v ?? 0))), 0);
-    const max = niceMax(top);
+    const sum = (g, side) => series.reduce((a, s) => a + side(0, s.data[g] ?? 0), 0);
+    const ends = stacked ? Array.from({ length: groups }, (_, g) => [sum(g, Math.max), sum(g, Math.min)]).flat() : series.flatMap((s) => s.data.map((v) => v ?? 0));
+    const range = chartRange(ends);
+    const size = (v) => (Math.abs(v) / (range.max - range.min)) * height;
+    const zero = size(range.max);
     const slot = width / Math.max(1, groups);
     const gap = slot * 0.22;
     const inner = slot - gap;
@@ -60,16 +80,17 @@ export function barLayout(series, groups, width, height, stacked = false) {
     const bars = [];
 
     for (let g = 0; g < groups; g++) {
-        let base = 0;
+        let up = 0;
+        let down = 0;
         series.forEach((s, k) => {
-            const v = Math.max(0, s.data[g] ?? 0);
-            const h = (v / max) * height;
-            bars.push({ group: g, series: k, v, w: each, h, x: g * slot + gap / 2 + (stacked ? 0 : k * each), y: stacked ? height - base - h : height - h });
-            base += h;
+            const v = s.data[g] ?? 0;
+            const h = size(v);
+            bars.push({ group: g, series: k, v, w: each, h, x: g * slot + gap / 2 + (stacked ? 0 : k * each), y: v < 0 ? zero + (stacked ? down : 0) : zero - (stacked ? up : 0) - h });
+            if (v < 0) down += h; else up += h;
         });
     }
 
-    return { max, bars };
+    return { ...range, bars };
 }
 
 /** Slices of a ring: [{ item, percent, d }] where d draws the slice between two circles around (0,0). Empty or all-zero gives nothing. */
@@ -78,11 +99,11 @@ export function donutSlices(items, outer, inner) {
     if (total <= 0) return [];
 
     let angle = -Math.PI / 2;
-    const pt = (r, a) => `${(r * Math.cos(a)).toFixed(2)},${(r * Math.sin(a)).toFixed(2)}`;
+    const pt = (r, a) => `${(r * Math.cos(a)).toFixed(3)},${(r * Math.sin(a)).toFixed(3)}`;
 
     return items.filter((i) => i.value > 0).map((item) => {
         const frac = item.value / total;
-        const sweep = frac >= 0.9999 ? Math.PI * 2 - 0.0001 : frac * Math.PI * 2;
+        const sweep = frac >= 0.9999 ? Math.PI * 2 - 0.001 : frac * Math.PI * 2;
         const a0 = angle;
         const a1 = angle + sweep;
         angle = a1;

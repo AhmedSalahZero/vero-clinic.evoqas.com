@@ -160,8 +160,8 @@ export const leave = (root) => { try { root.__app?.unmount(); } catch (e) { note
  *  The same data is opened again with that situation switched on, so those parts are used too. */
 const two = [{ id: 1, name: 'Maadi', name_ar: 'المعادي' }, { id: 2, name: 'Zayed', name_ar: 'زايد' }];
 const situations = {
-    'Expenses/Index': (p) => ({ ...p, branches: two }),
-    'Statements/Issue': (p) => ({ ...p, branches: two }),
+    'Expenses/Index': (p) => ({ ...p, branch_list: two }),
+    'Statements/Issue': (p) => ({ ...p, branch_list: two }),
     'Invoices/Show': (p) => ({ ...p, currencies: { ...p.currencies, extra: ['USD', 'EUR'], rates: { USD: 48, EUR: 52 } }, invoice: { ...p.invoice, currency: 'USD', exchange_rate: 48 } }),
     'Patients/Show': (p) => ({ ...p, credit: { ...p.credit, currencies: { ...p.credit?.currencies, main: p.credit?.currencies?.main ?? 'EGP', extra: ['USD'], rates: { USD: 48 } } } }),
     'Insurers/ContractForm': (p) => ({ ...p, services: (p.services ?? []).map((s) => ({ ...s, listed: true, covered: false, needs_approval: false })) }),

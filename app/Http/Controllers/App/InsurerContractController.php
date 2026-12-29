@@ -7,6 +7,7 @@ use App\Models\ContractService;
 use App\Models\Insurer;
 use App\Models\InsurerContract;
 use App\Models\Service;
+use App\Rules\Day;
 use App\Services\Audit;
 use App\Support\Coverage;
 use Illuminate\Http\RedirectResponse;
@@ -99,8 +100,8 @@ class InsurerContractController extends Controller
 
         $data = $request->validate([
             'name'             => ['required', 'string', 'max:150'],
-            'starts_on'        => ['required', 'date'],
-            'ends_on'          => ['nullable', 'date', 'after_or_equal:starts_on'],
+            'starts_on'        => ['required', 'date', new Day],
+            'ends_on'          => ['nullable', 'date', new Day, 'after_or_equal:starts_on'],
             'copay_percent'    => ['required', 'numeric', 'between:0,100'],
             'unlisted_covered' => ['nullable', 'boolean'],
             'notes'            => ['nullable', 'string', 'max:2000'],

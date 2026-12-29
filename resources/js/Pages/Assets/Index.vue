@@ -10,18 +10,18 @@ import { useT } from '@/composables/useT';
 import { money } from '@/lib/format';
 
 // Fixed assets: the register, and depreciation run for you each month.
-const props = defineProps({ assets: Object, filters: Object, tiles: Object, agreement: Object, month: String, preview: Object, runs: Array, latest_run: Number, financing: Object, tab: String, currency: String, this_month: String });
+const props = defineProps({ assets: Object, filters: Object, tiles: Object, agreement: Object, month: String, preview: Object, runs: Array, latest_run: Number, financing: Object, tab: String, currency: String, this_month: String, can_depreciate: { type: Boolean, default: true } });   // depreciation charges every branch at once
 const { t, nm } = useT();
 
 const cur = ref(props.tab);
 const f = reactive({ q: props.filters.q, status: props.filters.status });
 let timer;
-const refresh = () => router.get('/assets', { q: f.q || undefined, status: f.status === 'active' ? undefined : f.status }, { preserveState: true, replace: true });
+const refresh = () => router.get('/assets', { q: f.q || undefined, status: f.status === 'active' ? undefined : f.status }, { preserveScroll: true, preserveState: true, replace: true });
 const typing = () => { clearTimeout(timer); timer = setTimeout(refresh, 300); };
 const pickStatus = (s) => { f.status = s; refresh(); };
 
 const month = ref(props.month);
-const showMonth = () => router.get('/assets', { tab: 'depreciation', month: month.value }, { preserveState: true, replace: true });
+const showMonth = () => router.get('/assets', { tab: 'depreciation', month: month.value }, { preserveScroll: true, preserveState: true, replace: true });
 const run = () => router.post('/assets/depreciation', { month: month.value }, { preserveScroll: true });
 
 const cancelling = ref(false);
@@ -47,7 +47,7 @@ const years = (a) => t('fa_years', { n: a.life_years });
 
     <div class="tabs">
         <button type="button" :class="{ on: cur === 'register' }" data-tab="register" @click="cur = 'register'">{{ t('fa_tab_register') }}</button>
-        <button type="button" :class="{ on: cur === 'depreciation' }" data-tab="depreciation" @click="cur = 'depreciation'">{{ t('fa_tab_dep') }}<span v-if="preview.rows.length" class="cnt hot" style="margin-inline-start:6px">{{ preview.rows.length }}</span></button>
+        <button v-if="can_depreciate" type="button" :class="{ on: cur === 'depreciation' }" data-tab="depreciation" @click="cur = 'depreciation'">{{ t('fa_tab_dep') }}<span v-if="preview.rows.length" class="cnt hot" style="margin-inline-start:6px">{{ preview.rows.length }}</span></button>
         <button type="button" :class="{ on: cur === 'financing' }" data-tab="financing" @click="cur = 'financing'">{{ t('fa_tab_fin') }}</button>
     </div>
 
@@ -74,44 +74,44 @@ const years = (a) => t('fa_years', { n: a.life_years });
             <Pager :data="assets" />
         </div>
 
-        <Card :title="t('fa_agree_title')" acc="violet" style="margin-top:16px" data-card="agreement">
+        <Card v-if="agreement" :title="t('fa_agree_title')" acc="violet" style="margin-top:16px" data-card="agreement">
             <div class="note" :class="agrees() ? '' : 'bad'" data-agree style="margin-bottom:10px"><Icon :name="agrees() ? 'check' : 'alert'" size="sm" /><span>{{ agrees() ? t('fa_agree_ok') : t('fa_agree_diff') }}</span></div>
-            <table class="tbl dense">
+            <div class="tw"><table class="tbl dense">
                 <thead><tr><th></th><th class="num">{{ t('fa_ag_register') }}</th><th class="num">{{ t('fa_ag_books') }}</th><th class="num">{{ t('fa_ag_diff') }}</th></tr></thead>
                 <tbody><tr v-for="(r, k) in agreement" :key="k" :data-agree-row="k"><td>{{ t('fa_ag_' + k) }}</td><td class="num" dir="ltr">{{ money(r.register) }}</td><td class="num" dir="ltr">{{ money(r.books) }}</td>
                     <td class="num" dir="ltr"><b :class="{ neg: Math.abs(r.difference) >= 0.005 }">{{ money(r.difference) }}</b></td></tr></tbody>
-            </table>
+            </table></div>
         </Card>
     </template>
 
     <template v-else-if="cur === 'financing'">
         <Card :title="t('fa_fin_loans')" acc="amber" pad0 data-card="loans">
-            <table class="tbl dense">
+            <div class="tw"><table class="tbl dense">
                 <thead><tr><th>{{ t('fa_fin_lender') }}</th><th>{{ t('fa_fin_asset') }}</th><th class="num">{{ t('fa_fin_owed') }}</th><th>{{ t('fa_fin_next') }}</th></tr></thead>
                 <tbody>
                     <tr v-for="l in financing.loans" :key="l.id" data-loan-row>
                         <td><b>{{ l.lender }}</b><div class="xs mute" dir="ltr">{{ l.code }}</div></td>
-                        <td><Link v-if="l.asset" :href="`/assets/${l.asset.id}`">{{ nm(l.asset) }}</Link></td>
+                        <td><component :is="l.asset.can_open !== false ? Link : 'span'" v-if="l.asset" :href="l.asset.can_open !== false ? `/assets/${l.asset.id}` : undefined">{{ nm(l.asset) }}</component></td>
                         <td class="num" dir="ltr">{{ money(l.outstanding) }}</td>
                         <td dir="ltr"><span v-if="l.next">{{ l.next.date }} · {{ money(l.next.amount) }}</span><span v-else class="bd ok nodot">{{ t('fa_loan_status_closed') }}</span></td>
                     </tr>
                     <tr v-if="!financing.loans.length"><td colspan="4" class="mute" style="text-align:center;padding:20px">{{ t('fa_fin_none') }}</td></tr>
                 </tbody>
-            </table>
+            </table></div>
         </Card>
         <Card :title="t('fa_fin_credit')" acc="blue" pad0 style="margin-top:16px" data-card="credit">
-            <table class="tbl dense">
+            <div class="tw"><table class="tbl dense">
                 <thead><tr><th>{{ t('fa_fin_supplier') }}</th><th>{{ t('fa_fin_asset') }}</th><th class="num">{{ t('fa_fin_owed') }}</th><th>{{ t('fa_fin_next') }}</th></tr></thead>
                 <tbody>
                     <tr v-for="b in financing.credit" :key="b.id" data-credit-row>
                         <td><b>{{ nm(b.supplier || {}) }}</b><div class="xs mute"><Link :href="`/bills/${b.id}`" dir="ltr">{{ b.number }}</Link></div></td>
-                        <td><Link v-if="b.asset" :href="`/assets/${b.asset.id}`">{{ nm(b.asset) }}</Link></td>
+                        <td><component :is="b.asset.can_open !== false ? Link : 'span'" v-if="b.asset" :href="b.asset.can_open !== false ? `/assets/${b.asset.id}` : undefined">{{ nm(b.asset) }}</component></td>
                         <td class="num" dir="ltr">{{ money(b.balance) }}</td>
                         <td dir="ltr"><span v-if="b.next">{{ b.next.date }} · {{ money(b.next.amount) }}</span><span v-else class="bd ok nodot">{{ t('fa_plan_status_paid') }}</span></td>
                     </tr>
                     <tr v-if="!financing.credit.length"><td colspan="4" class="mute" style="text-align:center;padding:20px">{{ t('fa_fin_none') }}</td></tr>
                 </tbody>
-            </table>
+            </table></div>
         </Card>
     </template>
 
@@ -122,18 +122,18 @@ const years = (a) => t('fa_years', { n: a.life_years });
                 <button type="button" class="btn" data-act="run" :disabled="!preview.rows.length" @click="run"><Icon name="refresh" size="sm" />{{ t('fa_dep_run') }}</button>
             </div>
             <div class="hint" style="margin:8px 0">{{ t('fa_dep_hint') }}</div>
-            <table v-if="preview.rows.length" class="tbl dense">
+            <div v-if="preview.rows.length" class="tw"><table class="tbl dense">
                 <thead><tr><th>{{ t('fa_col_asset') }}</th><th>{{ t('fa_dep_due') }}</th><th class="num"></th></tr></thead>
                 <tbody>
                     <tr v-for="r in preview.rows" :key="r.id" data-due><td><span class="b">{{ nm(r) }}</span> <span class="xs mute" dir="ltr">{{ r.code }}</span></td><td class="mute" dir="ltr">{{ t('fa_dep_months', { from: r.from, to: r.to }) }}</td><td class="num" dir="ltr">{{ money(r.amount) }}</td></tr>
                     <tr class="tot"><td colspan="2">{{ t('fa_dep_total') }}</td><td class="num" dir="ltr" data-total>{{ money(preview.total) }}</td></tr>
                 </tbody>
-            </table>
+            </table></div>
             <div v-else class="mute small" data-none>{{ t('fa_dep_none') }}</div>
         </Card>
 
         <Card :title="t('fa_runs')" acc="blue" pad0 style="margin-top:16px">
-            <table class="tbl dense"><tbody>
+            <div class="tw"><table class="tbl dense"><tbody>
                 <template v-for="r in runs" :key="r.id">
                     <tr data-run :class="{ 'is-off': r.status === 'cancelled' }">
                         <td><b dir="ltr">{{ r.month }}</b><div class="xs mute" dir="ltr">{{ r.number }}</div></td>
@@ -145,7 +145,7 @@ const years = (a) => t('fa_years', { n: a.life_years });
                         <button type="button" class="btn sm" data-act="cancel-run" :disabled="!reason.trim()" @click="cancelRun(r)">{{ t('fa_run_cancel_confirm') }}</button></div></td></tr>
                 </template>
                 <tr v-if="!runs.length"><td class="mute" style="text-align:center;padding:20px">{{ t('fa_none') }}</td></tr>
-            </tbody></table>
+            </tbody></table></div>
         </Card>
     </template>
 </template>

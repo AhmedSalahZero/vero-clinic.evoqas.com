@@ -240,6 +240,22 @@ class PatientsTest extends TestCase
         $this->get('/patients?q='.urlencode('عمر'))->assertInertia(fn (Assert $p) => $p->has('patients.data', 1));
     }
 
+    public function test_a_phone_typed_in_arabic_digits_finds_the_patient_in_every_search(): void
+    {
+        $company = $this->makeCompany();
+        $this->patient($company, ['name' => 'Hala Samir', 'phone' => '0101 555 0000', 'phone_normal' => '1015550000', 'seq' => 1, 'code' => 'P-10001']);
+        $this->patient($company, ['name' => 'Omar Nabil', 'phone' => '0122 333 4444', 'phone_normal' => '1223334444', 'seq' => 2, 'code' => 'P-10002']);
+        $this->actingAs($this->makeUser(UserRole::Owner, $company));
+
+        foreach (['٠١٠١٥٥٥٠٠٠٠', '٠١٠١ ٥٥٥ ٠٠٠٠', '01015550000', '+20 101 5550000'] as $typed) {
+            $q = urlencode($typed);
+            $this->get("/patients?q={$q}")->assertInertia(fn (Assert $p) => $p->has('patients.data', 1)->where('patients.data.0.name', 'Hala Samir'));
+            foreach (['/appointments/patients', '/billing/patients', '/lab/patients'] as $url) {
+                $this->getJson("{$url}?q={$q}")->assertOk()->assertJsonCount(1, 'patients')->assertJsonPath('patients.0.name', 'Hala Samir');
+            }
+        }
+    }
+
     public function test_the_payer_filter_and_the_counts(): void
     {
         $company = $this->makeCompany(['features' => ['insurance' => true]]);

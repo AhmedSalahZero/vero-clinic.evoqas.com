@@ -17,11 +17,11 @@ const STATUSES = ['all', 'draft', 'submitted', 'pending', 'approved', 'rejected'
 
 const f = reactive({ q: props.filters.q, status: props.filters.status });
 let timer;
-const go = (extra = {}) => router.get('/claims', { q: f.q || undefined, status: f.status || undefined, tab: props.tab === 'aging' ? 'aging' : undefined, ...extra }, { preserveState: true, replace: true });
+const go = (extra = {}) => router.get('/claims', { q: f.q || undefined, status: f.status || undefined, tab: props.tab === 'aging' ? 'aging' : undefined, ...extra }, { preserveScroll: true, preserveState: true, replace: true });
 const typing = () => { clearTimeout(timer); timer = setTimeout(() => go(), 300); };
 const pick = (k) => { f.status = k === 'all' ? '' : k; go(); };
 const on = (k) => (k === 'all' ? !f.status : f.status === k);
-const tabTo = (k) => router.get('/claims', k === 'aging' ? { tab: 'aging' } : {}, { preserveState: false });
+const tabTo = (k) => router.get('/claims', k === 'aging' ? { tab: 'aging' } : {}, { preserveScroll: true, preserveState: false });
 
 // ── create a batch: the insurer, then the invoices waiting to be claimed ──
 const open = ref(false);
@@ -103,7 +103,7 @@ const create = () => router.post('/claims', { insurer_id: form.insurer_id, invoi
                 </tbody>
             </table>
         </div>
-        <div class="note mt" :class="Math.abs(aging.difference) < 0.01 ? 'ok' : 'warn'" role="status"><Icon :name="Math.abs(aging.difference) < 0.01 ? 'check' : 'alert'" size="sm" />
+        <div v-if="aging.difference !== null" class="note mt" :class="Math.abs(aging.difference) < 0.01 ? 'ok' : 'warn'" role="status"><Icon :name="Math.abs(aging.difference) < 0.01 ? 'check' : 'alert'" size="sm" />
             <span v-if="Math.abs(aging.difference) < 0.01">{{ t('cl_aging_ledger', { ledger: `${money(aging.ledger)} ${currency}` }) }}</span>
             <span v-else>{{ t('cl_aging_diff', { n: money(Math.abs(aging.difference)) }) }}</span></div>
         <div v-if="aging.unclaimed > 0" class="small mute" style="margin-top:8px">{{ t('cl_aging_unclaimed', { n: `${money(aging.unclaimed)} ${currency}` }) }}</div>
@@ -119,10 +119,10 @@ const create = () => router.post('/claims', { insurer_id: form.insurer_id, invoi
                     <div class="fld"><label>{{ t('cl_reference') }}</label><input v-model="form.reference" class="inp" dir="ltr"></div>
                 </div>
                 <div v-if="form.insurer_id && !loading && !waiting.length" class="note" style="margin-top:12px"><Icon name="info" size="sm" /><span>{{ t('cl_no_claimable') }}</span></div>
-                <table v-if="waiting.length" class="tbl dense mt">
+                <div v-if="waiting.length" class="tw mt"><table class="tbl dense">
                     <thead><tr><th style="width:36px"><input v-model="all" type="checkbox" :aria-label="t('cl_select_all')"></th><th>{{ t('cl_inv_col') }}</th><th>{{ t('inv_col_patient') }}</th><th class="num">{{ t('cl_due') }}</th></tr></thead>
                     <tbody><tr v-for="i in waiting" :key="i.id"><td><input v-model="chosen[i.id]" type="checkbox"></td><td><span dir="ltr">{{ i.number }}</span><div class="xs mute" dir="ltr">{{ i.date }}</div></td><td>{{ pn(i.patient) }}</td><td class="num" dir="ltr">{{ money(i.due) }}</td></tr></tbody>
-                </table>
+                </table></div>
                 <div v-if="waiting.length" class="row mt"><b>{{ t('cl_selected', { n: ids.length, amount: `${money(amount)} ${currency}` }) }}</b></div>
                 <div v-if="errors.invoices || errors.invoice_ids" class="err" style="margin-top:8px">{{ errors.invoices || errors.invoice_ids }}</div>
                 <div class="fld mt"><label>{{ t('cl_notes') }}</label><input v-model="form.notes" class="inp"></div>

@@ -14,13 +14,16 @@ use App\Models\InvoiceLine;
 use App\Models\JournalEntry;
 use App\Models\Service;
 use App\Models\User;
+use App\Rules\Day;
 use App\Services\Audit;
 use App\Services\InvoiceBuilder;
 use App\Services\InvoiceService;
 use App\Services\PatientCredit;
 use App\Services\PaymentService;
+use App\Support\Branches;
 use App\Support\InvoiceBalance;
 use App\Support\Navigation;
+use App\Support\OneAtATime;
 use App\Support\RefundLimits;
 use App\Support\DiscountLimits;
 use App\Support\InvoiceMath;
@@ -55,28 +58,32 @@ class InvoiceController extends Controller
             'unpaid'  => fn ($b) => $b->where('status', 'issued')->where('patient_share', '>', 0.004)->whereRaw("{$due} > 0.004")->where('paid_amount', '<=', 0.004),
         ];
 
-        $invoices = Invoice::query()->with(['patient:id,code,name,name_ar', 'doctor:id,name', 'insurer:id,name,name_ar'])
+        $invoices = Invoice::query()->inMyBranch()->with(['patient:id,code,name,name_ar', 'doctor:id,name', 'insurer:id,name,name_ar'])
             ->when(in_array($status, Invoice::STATUSES, true), fn ($b) => $b->where('status', $status))
             ->when(isset($payFilter[$status]), fn ($b) => $payFilter[$status]($b))
             ->when($q !== '', fn ($b) => $b->where(fn ($w) => $w->where('number', 'like', "%{$q}%")->orWhereHas('patient', fn ($p) => $p->where('name', 'like', "%{$q}%")->orWhere('name_ar', 'like', "%{$q}%")->orWhere('code', 'like', "%{$q}%"))))
             ->orderByDesc('invoice_date')->orderByDesc('id')->paginate(25)->withQueryString()
             ->through(fn (Invoice $i) => $this->row($i));
 
+        // money the clinic holds for the patient of an unpaid invoice: it may have been taken in another branch, and only waits to be used here
+        $credit = PatientCredit::balances($invoices->getCollection()->filter(fn ($r) => $r['due'] > 0.004)->pluck('patient.id')->filter()->all());
+        $invoices->through(fn (array $r) => $r + ['patient_credit' => $r['due'] > 0.004 ? max(0.0, $credit[$r['patient']['id']] ?? 0.0) : 0.0]);
+
         $month = today()->startOfMonth();
 
         return Inertia::render('Invoices/Index', [
             'invoices' => $invoices,
             'filters'  => ['q' => $q, 'status' => $status],
-            'counts'   => ['all' => Invoice::query()->count()]
-                + collect(Invoice::STATUSES)->mapWithKeys(fn ($s) => [$s => Invoice::query()->where('status', $s)->count()])->all()
-                + collect($payFilter)->map(fn ($f) => $f(Invoice::query())->count())->all(),
+            'counts'   => ['all' => Invoice::query()->inMyBranch()->count()]
+                + collect(Invoice::STATUSES)->mapWithKeys(fn ($s) => [$s => Invoice::query()->inMyBranch()->where('status', $s)->count()])->all()
+                + collect($payFilter)->map(fn ($f) => $f(Invoice::query()->inMyBranch())->count())->all(),
             'tiles'    => [
-                'invoiced'  => (float) Invoice::query()->where('status', 'issued')->where('invoice_date', '>=', $month)->sum('total'),
-                'drafts'    => Invoice::query()->where('status', 'draft')->count(),
+                'invoiced'  => (float) Invoice::query()->inMyBranch()->where('status', 'issued')->where('invoice_date', '>=', $month)->sum('total'),
+                'drafts'    => Invoice::query()->inMyBranch()->where('status', 'draft')->count(),
                 // what patients still owe on issued invoices (never less than nothing per invoice)
-                'patients'  => (float) Invoice::query()->where('status', 'issued')->selectRaw("coalesce(sum(case when {$due} > 0 then {$due} else 0 end), 0) as d")->value('d'),
+                'patients'  => (float) Invoice::query()->inMyBranch()->where('status', 'issued')->selectRaw("coalesce(sum(case when {$due} > 0 then {$due} else 0 end), 0) as d")->value('d'),
                 // what insurers still owe: their share less what was credited, paid and written off
-                'insurers'  => (float) Invoice::query()->where('status', 'issued')->selectRaw('coalesce(sum(case when (insurer_share - insurer_credited_amount - insurer_paid_amount - insurer_written_off_amount) > 0 then (insurer_share - insurer_credited_amount - insurer_paid_amount - insurer_written_off_amount) else 0 end), 0) as d')->value('d'),
+                'insurers'  => (float) Invoice::query()->inMyBranch()->where('status', 'issued')->selectRaw('coalesce(sum(case when (insurer_share - insurer_credited_amount - insurer_paid_amount - insurer_written_off_amount) > 0 then (insurer_share - insurer_credited_amount - insurer_paid_amount - insurer_written_off_amount) else 0 end), 0) as d')->value('d'),
             ],
             'currency' => auth()->user()->company->currency,
         ]);
@@ -89,8 +96,8 @@ class InvoiceController extends Controller
 
         $data = $request->validate([
             'patient_id'   => ['required', Rule::exists('patients', 'id')->where('company_id', $company->id)],
-            'doctor_id'    => ['nullable', Rule::exists('users', 'id')->where(fn ($q) => $q->where('company_id', $company->id)->where(fn ($w) => $w->where('role', UserRole::Doctor->value)->orWhere('sees_patients', true)))],
-            'invoice_date' => ['nullable', 'date', 'before_or_equal:today'],
+            'doctor_id'    => ['nullable', Rule::exists('users', 'id')->where(fn ($q) => $q->where('company_id', $company->id)->where(fn ($w) => $w->where('role', UserRole::Doctor->value)->orWhere('sees_patients', true))->where(fn ($w) => Branches::limitPeople($w)))],
+            'invoice_date' => ['nullable', 'date', new Day(Day::MONEY), 'before_or_equal:today'],
         ]);
 
         $patient = \App\Models\Patient::query()->findOrFail($data['patient_id']);
@@ -146,7 +153,7 @@ class InvoiceController extends Controller
             'wht_rate'                 => ['nullable', 'numeric', 'between:0,100'],
             'currency'                 => ['nullable', 'string', 'size:3'],
             'exchange_rate'            => ['nullable', 'numeric', 'gt:0', 'max:999999'],
-            'invoice_date'             => ['nullable', 'date', 'before_or_equal:today'],
+            'invoice_date'             => ['nullable', 'date', new Day(Day::MONEY), 'before_or_equal:today'],
         ]);
 
         // each line is a service or a package, never both and never neither
@@ -172,39 +179,43 @@ class InvoiceController extends Controller
             }
         }
 
-        // a number, once given, stays in its month
-        $date = $invoice->invoice_date;
-        if (! empty($data['invoice_date'])) {
-            $new = Carbon::parse($data['invoice_date'])->startOfDay();
-            if ($invoice->number !== null && ($new->year !== $date->year || $new->month !== $date->month)) {
-                throw ValidationException::withMessages(['invoice_date' => __('ui.bl_date_same_month')]);
+        $invoice = OneAtATime::run($company->id, function () use ($invoice, $data, $company, $currency, $rate) {
+            $invoice = $this->draft($invoice);
+
+            // a number, once given, stays in its month
+            $date = $invoice->invoice_date;
+            if (! empty($data['invoice_date'])) {
+                $new = Carbon::parse($data['invoice_date'])->startOfDay();
+                if ($invoice->number !== null && ($new->year !== $date->year || $new->month !== $date->month)) {
+                    throw ValidationException::withMessages(['invoice_date' => __('ui.bl_date_same_month')]);
+                }
+                $date = $new;
             }
-            $date = $new;
-        }
 
-        $oldDate = $invoice->invoice_date->toDateString();
-        $value = (float) ($data['discount_value'] ?? 0);
-        $discountChanged = $data['discount_type'] !== $invoice->discount_type || abs($value - (float) $invoice->discount_value) > 0.004;
+            $oldDate = $invoice->invoice_date->toDateString();
+            $value = (float) ($data['discount_value'] ?? 0);
+            $discountChanged = $data['discount_type'] !== $invoice->discount_type || abs($value - (float) $invoice->discount_value) > 0.004;
 
-        $invoice->update([
-            'discount_type' => $data['discount_type'], 'discount_value' => $value, 'discount_reason' => $data['discount_reason'] ?? null,
-            'discount_approved_by' => $discountChanged ? null : $invoice->discount_approved_by,   // a changed discount needs approving again
-            'notes' => $data['notes'] ?? null, 'currency' => $currency, 'exchange_rate' => $rate, 'invoice_date' => $date->toDateString(),
-            'vat_rate' => $company->hasFeature('vat') ? (float) $company->setting('vat_rate') : 0,
-            'wht_rate' => $invoice->insurer_id ? (float) ($data['wht_rate'] ?? $company->setting('wht_sales')) : 0,
-        ]);
+            $invoice->update([
+                'discount_type' => $data['discount_type'], 'discount_value' => $value, 'discount_reason' => $data['discount_reason'] ?? null,
+                'discount_approved_by' => $discountChanged ? null : $invoice->discount_approved_by,   // a changed discount needs approving again
+                'notes' => $data['notes'] ?? null, 'currency' => $currency, 'exchange_rate' => $rate, 'invoice_date' => $date->toDateString(),
+                'vat_rate' => $company->hasFeature('vat') ? (float) $company->setting('vat_rate') : 0,
+                'wht_rate' => $invoice->insurer_id ? (float) ($data['wht_rate'] ?? $company->setting('wht_sales')) : 0,
+            ]);
 
-        if ($date->toDateString() !== $oldDate) {
-            InvoiceBuilder::applyPayer($invoice->refresh());   // another day: perhaps another payer period or contract
-        }
+            if ($date->toDateString() !== $oldDate) {
+                InvoiceBuilder::applyPayer($invoice->refresh());   // another day: perhaps another payer period or contract
+            }
 
-        $services = Service::query()->whereIn('id', collect($data['lines'])->pluck('service_id')->filter())->get()->keyBy('id');
-        $packages = Package::query()->with('service')->whereIn('id', collect($data['lines'])->pluck('package_id')->filter())->get()->keyBy('id');
-        InvoiceBuilder::replaceLines($invoice->refresh(), collect($data['lines'])->map(fn ($l) => ! empty($l['package_id'])
-            ? ['package' => $packages[$l['package_id']], 'quantity' => $l['quantity']]
-            : ['service' => $services[$l['service_id']], 'quantity' => $l['quantity'], 'covered' => $l['covered'] ?? true, 'approval_number' => $l['approval_number'] ?? null])->all());
+            $services = Service::query()->whereIn('id', collect($data['lines'])->pluck('service_id')->filter())->get()->keyBy('id');
+            $packages = Package::query()->with('service')->whereIn('id', collect($data['lines'])->pluck('package_id')->filter())->get()->keyBy('id');
+            InvoiceBuilder::replaceLines($invoice->refresh(), collect($data['lines'])->map(fn ($l) => ! empty($l['package_id'])
+                ? ['package' => $packages[$l['package_id']], 'quantity' => $l['quantity']]
+                : ['service' => $services[$l['service_id']], 'quantity' => $l['quantity'], 'covered' => $l['covered'] ?? true, 'approval_number' => $l['approval_number'] ?? null])->all());
 
-        $invoice = InvoiceService::recalculate($invoice);
+            return InvoiceService::recalculate($invoice);
+        });
 
         return response()->json($this->payload($invoice));
     }
@@ -214,14 +225,14 @@ class InvoiceController extends Controller
     {
         abort_unless($invoice->isDraft() && $invoice->visit_id, 422, __('ui.bl_cannot_refresh'));
 
-        $visit = $invoice->visit()->firstOrFail();
-        InvoiceBuilder::applyPayer($invoice);
+        OneAtATime::run($invoice->company_id, function () use ($invoice) {
+            $invoice = $this->draft($invoice);
+            $visit = $invoice->visit()->firstOrFail();
+            InvoiceBuilder::applyPayer($invoice);
 
-        InvoiceBuilder::replaceLines($invoice->refresh(), $visit->services()->get()->map(fn ($s) => [
-            'service' => $s->service_id ? Service::query()->find($s->service_id) : null, 'quantity' => $s->quantity,
-            'fallback' => ['name' => $s->name, 'name_ar' => $s->name_ar, 'price' => (float) $s->unit_price],
-        ])->all());
-        InvoiceService::recalculate($invoice);
+            InvoiceBuilder::replaceLines($invoice->refresh(), InvoiceBuilder::itemsOf($visit, $invoice));
+            InvoiceService::recalculate($invoice);
+        });
 
         return back()->with('success', __('ui.bl_refreshed'));
     }
@@ -264,15 +275,18 @@ class InvoiceController extends Controller
     {
         abort_unless($invoice->isDraft(), 422, __('ui.bl_not_draft'));
 
-        $user    = auth()->user();
-        $company = $user->company;
-        $percent = InvoiceMath::discountPercent((float) $invoice->subtotal, (float) $invoice->discount_amount);
+        OneAtATime::run($invoice->company_id, function () use ($invoice) {
+            $invoice = $this->draft($invoice);
+            $user    = auth()->user();
+            $company = $user->company;
+            $percent = InvoiceMath::discountPercent((float) $invoice->subtotal, (float) $invoice->discount_amount);
 
-        abort_unless(DiscountLimits::permits($user->role, $percent, (float) $company->setting('discount_limit_staff'), (float) $company->setting('discount_limit_manager')), 403, __('ui.bl_cannot_approve'));
+            abort_unless(DiscountLimits::permits($user->role, $percent, (float) $company->setting('discount_limit_staff'), (float) $company->setting('discount_limit_manager')), 403, __('ui.bl_cannot_approve'));
 
-        $invoice->update(['discount_approved_by' => $user->id]);
+            $invoice->update(['discount_approved_by' => $user->id]);
 
-        Audit::record('invoice.discount_approved', "Approved a {$percent}% discount", $invoice, ['percent' => $percent]);
+            Audit::record('invoice.discount_approved', "Approved a {$percent}% discount", $invoice, ['percent' => $percent]);
+        });
 
         return back()->with('success', __('ui.bl_discount_approved'));
     }
@@ -280,17 +294,29 @@ class InvoiceController extends Controller
     /** Only a draft that never had a number can be erased. Anything else is cancelled. */
     public function destroy(Invoice $invoice): RedirectResponse
     {
-        abort_unless($invoice->isDraft() && $invoice->number === null, 422, __('ui.bl_cannot_delete'));
+        OneAtATime::run($invoice->company_id, function () use ($invoice) {
+            $invoice = Invoice::query()->whereKey($invoice->id)->lockForUpdate()->firstOrFail();
+            abort_unless($invoice->isDraft() && $invoice->number === null, 422, __('ui.bl_cannot_delete'));
 
-        Audit::record('invoice.deleted', 'Deleted a draft invoice', $invoice, ['patient_id' => $invoice->patient_id]);
+            Audit::record('invoice.deleted', 'Deleted a draft invoice', $invoice, ['patient_id' => $invoice->patient_id]);
 
-        $invoice->lines()->delete();
-        $invoice->delete();
+            $invoice->lines()->delete();
+            $invoice->delete();
+        });
 
         return redirect()->route('invoices.index')->with('success', __('ui.bl_deleted'));
     }
 
     // ── helpers ─────────────────────────────────────────────────────────
+
+    /** The draft as it is now, inside OneAtATime::run: somebody may have issued it while this screen was open. */
+    private function draft(Invoice $invoice): Invoice
+    {
+        $invoice = Invoice::query()->whereKey($invoice->id)->lockForUpdate()->firstOrFail();
+        abort_unless($invoice->isDraft(), 422, __('ui.bl_not_draft'));
+
+        return $invoice;
+    }
 
     /** What was paid and credited on an invoice, the receipts, the credit notes, and what the person looking may do about it. */
     private function billing(Invoice $invoice): array
@@ -299,12 +325,12 @@ class InvoiceController extends Controller
         $company = $user->company;
         $shift   = PaymentService::openShiftOf($user);
 
-        $payments = Payment::query()->with('receivedBy:id,name')->where('invoice_id', $invoice->id)->orderByDesc('id')->get()->map(fn (Payment $p) => [
+        $payments = Payment::query()->with(['receivedBy:id,name', 'shift', 'invoice:id,branch_id'])->where('invoice_id', $invoice->id)->orderByDesc('id')->get()->map(fn (Payment $p) => [
             'id' => $p->id, 'number' => $p->number, 'type' => $p->type, 'method' => $p->method, 'status' => $p->status, 'currency' => $p->currency, 'exchange_rate' => (float) $p->exchange_rate,
             'amount_foreign' => $p->amount_foreign === null ? null : (float) $p->amount_foreign, 'amount' => (float) $p->amount, 'cleared' => (float) $p->cleared, 'fx' => (float) $p->fx_difference,
             'paid_at' => $p->paid_at->format('Y-m-d H:i'), 'by' => $p->receivedBy?->name, 'void_reason' => $p->void_reason,
             'can_void' => $p->status === 'posted' && in_array($p->type, ['payment', 'advance'], true) && $p->shift?->isOpen()
-                && ($p->shift->cashier_id === $user->id || in_array($user->role, ['owner', 'branch_manager', 'accountant'], true)),
+                && ($p->shift->cashier_id === $user->id || in_array($user->role, ['owner', 'branch_manager', 'accountant'], true)) && $p->voidableByBranch(),
         ])->values();
 
         $credited = CreditNoteLine::query()->whereIn('invoice_line_id', $invoice->lines->pluck('id'))->selectRaw('invoice_line_id, sum(quantity) q')->groupBy('invoice_line_id')->pluck('q', 'invoice_line_id');
@@ -314,10 +340,11 @@ class InvoiceController extends Controller
             'pay_status' => $invoice->isIssued() ? $invoice->payStatus() : null,
             'payments' => $payments,
             'credit_notes' => CreditNote::query()->where('invoice_id', $invoice->id)->orderBy('id')->get()->map(fn (CreditNote $c) => [
-                'id' => $c->id, 'number' => $c->number, 'date' => $c->credit_date->toDateString(), 'total' => (float) $c->total, 'reason' => $c->reason, 'settlement' => $c->settlement, 'refund' => (float) $c->refund_amount,
+                'id' => $c->id, 'number' => $c->number, 'date' => $c->credit_date->toDateString(), 'total' => (float) $c->total, 'reason' => $c->reason, 'settlement' => $c->settlement, 'refund' => (float) $c->refund_amount, 'can_open' => Branches::allows($c->branch_id),
             ])->values(),
             'credited_quantity' => (object) $credited->map(fn ($q) => (int) $q)->all(),
-            'patient_credit' => PatientCredit::balance($invoice->patient_id),
+            'patient_credit' => $invoice->patient_id ? PatientCredit::balance($invoice->patient_id) : 0.0,
+            'credit_sources' => $invoice->patient_id ? PatientCredit::sources($invoice->patient_id) : ['rows' => [], 'older' => 0],
             'shift' => $shift ? ['id' => $shift->id, 'number' => $shift->number] : null,
             'can_collect' => $invoice->isIssued() && $invoice->due() > 0.004 && Navigation::allows($user, 'cashier'),
             'can_credit_note' => $invoice->isIssued() && ! $invoice->is_opening && ! $invoice->inClaim(),
@@ -336,7 +363,7 @@ class InvoiceController extends Controller
             'share' => (float) $invoice->insurer_share, 'credited' => (float) $invoice->insurer_credited_amount, 'paid' => (float) $invoice->insurer_paid_amount,
             'written_off' => (float) $invoice->insurer_written_off_amount, 'due' => $invoice->insurerDue(), 'wht_amount' => (float) $invoice->wht_amount,
             'claim' => $line ? ['id' => $line->claim->id, 'number' => $line->claim->number, 'status' => $line->claim->status] : null,
-            'can_open_claims' => Navigation::allows(auth()->user(), 'claims'),
+            'can_open_claims' => Navigation::allows(auth()->user(), 'claims') && ($line === null || Branches::canSee($line->claim)),
         ];
     }
 
@@ -377,7 +404,7 @@ class InvoiceController extends Controller
         return [
             'invoice' => [
                 'id' => $invoice->id, 'number' => $invoice->number, 'status' => $invoice->status, 'invoice_date' => $invoice->invoice_date->toDateString(), 'visit_id' => $invoice->visit_id,
-                'patient' => ['id' => $p->id, 'code' => $p->code, 'name' => $p->name, 'name_ar' => $p->name_ar, 'phone' => $p->phone],
+                'patient' => $p ? ['id' => $p->id, 'code' => $p->code, 'name' => $p->name, 'name_ar' => $p->name_ar, 'phone' => $p->phone] : null,   // the opening balance of an insurer has no patient
                 'doctor' => $invoice->doctor ? ['id' => $invoice->doctor->id, 'name' => $invoice->doctor->name] : null,
                 'insurer' => $invoice->insurer ? ['id' => $invoice->insurer->id, 'name' => $invoice->insurer->name, 'name_ar' => $invoice->insurer->name_ar, 'type' => $invoice->insurer->type] : null,
                 'contract' => $invoice->contract ? ['id' => $invoice->contract->id, 'name' => $invoice->contract->name] : null,

@@ -9,7 +9,9 @@ use App\Models\PackageSession;
 use App\Models\Patient;
 use App\Models\PatientPackage;
 use App\Models\User;
+use App\Support\Branches;
 use App\Support\Numbering;
+use App\Support\OneAtATime;
 use App\Support\PackageMath;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -41,7 +43,7 @@ class PackageService
             throw ValidationException::withMessages(['package_id' => __('ui.bl_package_not_for_sale')]);
         }
 
-        return DB::transaction(function () use ($by, $patient, $package, $quantity) {
+        return OneAtATime::run($patient->company_id, function () use ($by, $patient, $package, $quantity) {
             $invoice = InvoiceBuilder::blank($patient, today(), $by);
             InvoiceBuilder::replaceLines($invoice, [['package' => $package->load('service'), 'quantity' => max(1, min(20, $quantity))]]);
 
@@ -83,10 +85,16 @@ class PackageService
 
     // ── sessions ────────────────────────────────────────────────────────
 
+    /** The patient may have paid the rest of a package of another branch here, as an advance: that branch has to use it on its invoice first. */
+    public static function creditWaiting(PatientPackage $pp): bool
+    {
+        return ! Branches::allows($pp->branch_id) && PatientCredit::balance($pp->patient_id) > 0.004;
+    }
+
     /** @param array{performed_on?: ?string, doctor_id?: ?int, notes?: ?string} $d */
     public static function recordSession(PatientPackage $package, User $by, array $d = []): PackageSession
     {
-        return DB::transaction(function () use ($package, $by, $d) {
+        return OneAtATime::run($package->company_id, function () use ($package, $by, $d) {
             $pp = PatientPackage::query()->with('invoice')->whereKey($package->id)->lockForUpdate()->firstOrFail();
             $company = Company::query()->findOrFail($pp->company_id);
 
@@ -109,7 +117,7 @@ class PackageService
             $needPayment = (bool) $company->setting('packages_need_payment');
             $allowed     = $pp->sessionsAllowed($needPayment);
             if ($pp->sessions_used >= $allowed) {
-                throw ValidationException::withMessages(['package' => __('ui.bl_package_unpaid', ['allowed' => $allowed, 'total' => $pp->sessions_total])]);
+                throw ValidationException::withMessages(['package' => __(self::creditWaiting($pp) ? 'ui.bl_package_unpaid_elsewhere' : 'ui.bl_package_unpaid', ['allowed' => $allowed, 'total' => $pp->sessions_total])]);
             }
 
             $value = PackageMath::nextSessionValue($pp->sessions_total, (float) $pp->value, $pp->sessions_used, (float) $pp->recognized);
@@ -139,10 +147,10 @@ class PackageService
     public static function voidSession(PackageSession $session, User $by, string $reason): PackageSession
     {
         abort_unless(in_array($by->role, self::MANAGER_ROLES, true), 403, __('errors.forbidden'));
-        abort_unless($session->status === 'given', 422, __('ui.bl_session_voided'));
 
-        return DB::transaction(function () use ($session, $by, $reason) {
+        return OneAtATime::run($session->company_id, function () use ($session, $by, $reason) {
             $session = PackageSession::query()->whereKey($session->id)->lockForUpdate()->firstOrFail();
+            abort_unless($session->status === 'given', 422, __('ui.bl_session_voided'));
             $pp      = PatientPackage::query()->whereKey($session->patient_package_id)->lockForUpdate()->firstOrFail();
 
             if (! in_array($pp->status, ['active', 'completed'], true)) {
@@ -167,7 +175,7 @@ class PackageService
     {
         abort_unless(in_array($by->role, self::MANAGER_ROLES, true), 403, __('errors.forbidden'));
 
-        return DB::transaction(function () use ($package, $by, $reason) {
+        return OneAtATime::run($package->company_id, function () use ($package, $by, $reason) {
             $pp = PatientPackage::query()->whereKey($package->id)->lockForUpdate()->firstOrFail();
 
             if ($pp->status !== 'active') {
@@ -192,7 +200,7 @@ class PackageService
     {
         abort_unless(in_array($by->role, self::MANAGER_ROLES, true), 403, __('errors.forbidden'));
 
-        return DB::transaction(function () use ($package, $by) {
+        return OneAtATime::run($package->company_id, function () use ($package, $by) {
             $pp = PatientPackage::query()->whereKey($package->id)->lockForUpdate()->firstOrFail();
 
             if ($pp->status !== 'active') {

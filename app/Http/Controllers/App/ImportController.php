@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\ImportBatch;
 use App\Services\ImportService;
 use App\Support\Navigation;
+use App\Support\OneAtATime;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -62,7 +63,7 @@ class ImportController extends Controller
         $user = $this->authorizeFor($type);
         // by the file's own extension: a workbook saved by one program is read as a zip by another, so its content type is not a reliable guide
         $request->validate(['file' => ['required', 'file', 'max:5120', function ($attribute, $value, $fail) {
-            in_array(strtolower($value->getClientOriginalExtension()), ['xlsx', 'csv', 'txt'], true) || $fail(__('ui.im_bad_file'));
+            $value instanceof \Illuminate\Http\UploadedFile && in_array(strtolower($value->getClientOriginalExtension()), ['xlsx', 'csv', 'txt'], true) || $fail(__('ui.im_bad_file'));
         }]], ['file.*' => __('ui.im_bad_file')]);
 
         return redirect("/imports/{$type}?token=".ImportService::keep($request->file('file'), $user));
@@ -73,21 +74,24 @@ class ImportController extends Controller
         $user = $this->authorizeFor($type);
         abort_if($type === 'opening', 404);                                // those lines are only brought onto the opening-balances screen
 
-        $file = ImportService::find($user, $request->input('token'));
-        if (! $file) {
-            return redirect("/imports/{$type}")->withErrors(['file' => __('ui.im_expired')]);
-        }
+        // one at a time: a file sent twice is found the first time only
+        return OneAtATime::run($user->company_id, function () use ($request, $user, $type) {
+            $file = ImportService::find($user, is_string($request->input('token')) ? $request->input('token') : null);
+            if (! $file) {
+                return redirect("/imports/{$type}")->withErrors(['file' => __('ui.im_expired')]);
+            }
 
-        $a = ImportService::analyze($type, $user, $file['path'], $file['ext']);
-        if ($a['fatal'] || $a['counts']['new'] === 0) {
-            return redirect("/imports/{$type}?token=".$request->input('token'))->withErrors(['file' => $a['fatal'] ? __('ui.im_fatal_'.$a['fatal']) : __('ui.im_nothing_new')]);
-        }
+            $a = ImportService::analyze($type, $user, $file['path'], $file['ext']);
+            if ($a['fatal'] || $a['counts']['new'] === 0) {
+                return redirect("/imports/{$type}?token=".$request->input('token'))->withErrors(['file' => $a['fatal'] ? __('ui.im_fatal_'.$a['fatal']) : __('ui.im_nothing_new')]);
+            }
 
-        $batch = ImportService::commit($type, $user, $a, $file['name']);
-        ImportService::forget($file);
+            $batch = ImportService::commit($type, $user, $a, $file['name']);
+            ImportService::forget($file);
 
-        return redirect("/imports/{$type}")->with('import_result', ['added' => $batch->rows_added, 'duplicate' => $batch->rows_duplicate, 'error' => $batch->rows_error, 'file' => $batch->filename])
-            ->with('success', __('ui.im_done', ['n' => $batch->rows_added]));
+            return redirect("/imports/{$type}")->with('import_result', ['added' => $batch->rows_added, 'duplicate' => $batch->rows_duplicate, 'error' => $batch->rows_error, 'file' => $batch->filename])
+                ->with('success', __('ui.im_done', ['n' => $batch->rows_added]));
+        });
     }
 
     private function authorizeFor(string $type)

@@ -74,4 +74,26 @@ class LanguageAndPreferencesTest extends TestCase
             $this->assertArrayHasKey("feat_{$key}", $ui);
         }
     }
+
+    /** The names start with "ال" already, and Laravel puts the word "today" of a rule in the sentence as it is. */
+    public function test_an_arabic_refusal_has_no_double_article_and_no_english_word(): void
+    {
+        app()->setLocale('ar');
+        $days = [];
+        foreach (\Illuminate\Support\Facades\File::allFiles(app_path('Http')) as $file) {
+            preg_match_all("/'([a-z_]+)'\s*=>\s*\[[^\]]*'(?:after|before)_or_equal:today'/", $file->getContents(), $found);
+            array_push($days, ...$found[1]);
+        }
+        $days = array_unique($days);
+        $this->assertGreaterThan(7, count($days), 'control: the dates were found');
+
+        $refused = \Illuminate\Support\Facades\Validator::make(
+            ['branch_id' => 9, 'role' => 'x'] + array_fill_keys($days, '2090-01-01'),
+            ['branch_id' => 'in:1', 'role' => 'in:a'] + array_fill_keys($days, 'before_or_equal:today'),
+        )->errors()->all();
+        $this->assertCount(2 + count($days), $refused);
+        foreach ($refused as $sentence) {
+            $this->assertDoesNotMatchRegularExpression('/[a-z]|الـ?ال/u', $sentence);
+        }
+    }
 }

@@ -1,0 +1,1 @@
+{"component":"Auth/VerifyEmail","url":"/verify-email","props":{"errors":[],"auth":{"user":null},"branches":{"list":[],"current":0,"switchable":false},"flash":{"success":null,"error":null,"warning":null,"info":null},"locale":"en","dir":"ltr","queue_waiting":0,"impersonating":null,"support":{"email":"","phone":""},"status":null,"email":"person@example.test"}}

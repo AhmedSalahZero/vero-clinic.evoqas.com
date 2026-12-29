@@ -13,7 +13,7 @@ const { t, nm, label } = useT();
 // ── filters (the list is refreshed from the server) ──
 const f = reactive({ q: props.filters.q, role: props.filters.role, status: props.filters.status });
 let timer;
-const refresh = () => router.get('/users', { q: f.q || undefined, role: f.role || undefined, status: f.status || undefined }, { preserveState: true, replace: true });
+const refresh = () => router.get('/users', { q: f.q || undefined, role: f.role || undefined, status: f.status || undefined }, { preserveScroll: true, preserveState: true, replace: true });
 const typing = () => { clearTimeout(timer); timer = setTimeout(refresh, 300); };
 
 const roleName = (v) => { const r = props.roles.find((x) => x.value === v); return r ? label(r) : v; };
@@ -21,7 +21,7 @@ const branchName = (id) => { const b = props.branch_list.find((x) => x.id === id
 const full = () => props.limit.max !== null && props.limit.used >= props.limit.max;
 const pct = () => percentOf(props.limit.used, props.limit.max);
 
-const toggle = (u) => router.patch(`/users/${u.id}/toggle-active`, {}, { preserveScroll: true });
+const toggle = (u) => router.patch(`/users/${u.id}/toggle-active`, { on: !u.is_active }, { preserveScroll: true });
 const resend = (u) => router.post(`/users/${u.id}/resend-invitation`, {}, { preserveScroll: true });
 </script>
 

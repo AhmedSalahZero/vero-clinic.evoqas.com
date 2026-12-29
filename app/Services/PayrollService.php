@@ -13,6 +13,7 @@ use App\Models\PayrollRun;
 use App\Models\User;
 use App\Support\LeaveMath;
 use App\Support\Numbering;
+use App\Support\OneAtATime;
 use App\Support\PayrollMath;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -107,9 +108,9 @@ class PayrollService
     /** Work everything out again from the salary file and the attendance. What a person typed (bonus, deduction, tax, note, left out) is kept. Draft only. */
     public static function recalculate(PayrollRun $run): PayrollRun
     {
-        self::assertDraft($run);
-
-        return DB::transaction(function () use ($run) {
+        return OneAtATime::run($run->company_id, function () use ($run) {
+            $run     = PayrollRun::withoutGlobalScopes()->whereKey($run->id)->lockForUpdate()->firstOrFail();
+            self::assertDraft($run);
             $company = Company::query()->findOrFail($run->company_id);
             $rules   = self::rules($company);
             $run->update(['rules' => $rules]);
@@ -138,19 +139,23 @@ class PayrollService
      */
     public static function updateLine(PayrollRun $run, PayrollLine $line, array $d): PayrollLine
     {
-        self::assertDraft($run);
+        return OneAtATime::run($run->company_id, function () use ($run, $line, $d) {
+            $run  = PayrollRun::withoutGlobalScopes()->whereKey($run->id)->lockForUpdate()->firstOrFail();
+            $line = PayrollLine::withoutGlobalScopes()->whereKey($line->id)->firstOrFail();
+            self::assertDraft($run);
 
-        $company = Company::query()->findOrFail($run->company_id);
-        $adj = [
-            'bonus' => $d['bonus'] ?? $line->bonus, 'other_deduction' => $d['other_deduction'] ?? $line->other_deduction,
-            'income_tax' => array_key_exists('income_tax', $d) ? $d['income_tax'] : ($line->tax_edited ? $line->income_tax : null),
-            'note' => array_key_exists('note', $d) ? $d['note'] : $line->note, 'excluded' => $d['excluded'] ?? $line->excluded,
-        ];
+            $company = Company::query()->findOrFail($run->company_id);
+            $adj = [
+                'bonus' => $d['bonus'] ?? $line->bonus, 'other_deduction' => $d['other_deduction'] ?? $line->other_deduction,
+                'income_tax' => array_key_exists('income_tax', $d) ? $d['income_tax'] : ($line->tax_edited ? $line->income_tax : null),
+                'note' => array_key_exists('note', $d) ? $d['note'] : $line->note, 'excluded' => $d['excluded'] ?? $line->excluded,
+            ];
 
-        $line->update(self::lineFor(Employee::query()->with('payItems')->findOrFail($line->employee_id), $run->month, $run->rules, $company, $adj));
-        self::refreshTotals($run);
+            $line->update(self::lineFor(Employee::query()->with('payItems')->findOrFail($line->employee_id), $run->month, $run->rules, $company, $adj));
+            self::refreshTotals($run);
 
-        return $line->refresh();
+            return $line->refresh();
+        });
     }
 
     /** All the figures of one person for the month. */

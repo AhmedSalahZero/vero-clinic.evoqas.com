@@ -11,8 +11,11 @@ use App\Models\Patient;
 use App\Models\PatientPackage;
 use App\Models\Service;
 use App\Models\User;
+use App\Rules\Day;
 use App\Services\Audit;
 use App\Services\PackageService;
+use App\Support\Branches;
+use App\Support\Navigation;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -34,7 +37,7 @@ class PackageController extends Controller
         $need    = (bool) $company->setting('packages_need_payment');
         $due     = fn ($w) => $w->whereRaw('(patient_share - paid_amount - credited_amount) > 0.004');
 
-        $rows = PatientPackage::query()->with(['patient:id,code,name,name_ar', 'invoice'])
+        $rows = PatientPackage::query()->inMyBranch()->with(['patient:id,code,name,name_ar', 'invoice'])
             ->when($status === 'partial', fn ($b) => $b->where('status', 'active')->whereHas('invoice', $due))
             ->when($status === 'active', fn ($b) => $b->where('status', 'active')->whereDoesntHave('invoice', $due))
             ->when(in_array($status, ['completed', 'expired', 'cancelled'], true), fn ($b) => $b->where('status', $status))
@@ -42,17 +45,17 @@ class PackageController extends Controller
                 ->orWhereHas('patient', fn ($p) => $p->where('name', 'like', "%{$q}%")->orWhere('name_ar', 'like', "%{$q}%")->orWhere('code', 'like', "%{$q}%"))))
             ->orderByDesc('id')->paginate(25)->withQueryString()->through(fn (PatientPackage $p) => $this->row($p, $need));
 
-        $active = PatientPackage::query()->where('status', 'active');
+        $active = PatientPackage::query()->inMyBranch()->where('status', 'active');
 
         return Inertia::render('Packages/Index', [
             'packages' => $rows,
             'filters'  => ['q' => $q, 'status' => $status],
             'tab'      => $tab,
             'counts'   => [
-                'all' => PatientPackage::query()->count(), 'active' => PatientPackage::query()->where('status', 'active')->whereDoesntHave('invoice', $due)->count(),
-                'partial' => PatientPackage::query()->where('status', 'active')->whereHas('invoice', $due)->count(),
-                'completed' => PatientPackage::query()->where('status', 'completed')->count(), 'expired' => PatientPackage::query()->where('status', 'expired')->count(),
-                'cancelled' => PatientPackage::query()->where('status', 'cancelled')->count(),
+                'all' => PatientPackage::query()->inMyBranch()->count(), 'active' => PatientPackage::query()->inMyBranch()->where('status', 'active')->whereDoesntHave('invoice', $due)->count(),
+                'partial' => PatientPackage::query()->inMyBranch()->where('status', 'active')->whereHas('invoice', $due)->count(),
+                'completed' => PatientPackage::query()->inMyBranch()->where('status', 'completed')->count(), 'expired' => PatientPackage::query()->inMyBranch()->where('status', 'expired')->count(),
+                'cancelled' => PatientPackage::query()->inMyBranch()->where('status', 'cancelled')->count(),
             ],
             'tiles'    => [
                 'active'   => (clone $active)->count(),
@@ -76,6 +79,7 @@ class PackageController extends Controller
 
     public function show(PatientPackage $patientPackage): Response
     {
+        $this->reachable($patientPackage);
         $user = auth()->user();
         $need = (bool) $user->company->setting('packages_need_payment');
         $pp   = $patientPackage->load(['patient', 'invoice.patient', 'sessions.doctor', 'sessions.creator']);
@@ -97,12 +101,14 @@ class PackageController extends Controller
                 'id' => $s->id, 'number' => $s->number, 'performed_on' => $s->performed_on->toDateString(), 'doctor' => $s->doctor?->name, 'value' => (float) $s->value, 'notes' => $s->notes,
                 'status' => $s->status, 'by' => $s->creator?->name, 'void_reason' => $s->void_reason,
             ])->values(),
-            'invoice'  => ['id' => $pp->invoice->id, 'number' => $pp->invoice->number, 'status' => $pp->invoice->status, 'patient_share' => (float) $pp->invoice->patient_share, 'paid' => (float) $pp->invoice->paid_amount,
+            'invoice'  => ['id' => $pp->invoice->id, 'can_open' => Branches::canSee($pp->invoice), 'number' => $pp->invoice->number, 'status' => $pp->invoice->status, 'patient_share' => (float) $pp->invoice->patient_share, 'paid' => (float) $pp->invoice->paid_amount,
                 'credited' => (float) $pp->invoice->credited_amount, 'due' => $pp->invoice->due()],
+            'branch'   => Branches::allows($pp->branch_id) ? null : \App\Models\Branch::query()->whereKey($pp->branch_id)->first(['name', 'name_ar']),
+            'credit_waiting' => PackageService::creditWaiting($pp),
             'entries'  => $entries,
             'doctors'  => $this->doctors(),
             'can'      => [
-                'session' => $pp->status === 'active', 'manage' => in_array($user->role, PackageService::MANAGER_ROLES, true),
+                'session' => $pp->status === 'active', 'manage' => in_array($user->role, PackageService::MANAGER_ROLES, true) && Branches::allows($pp->branch_id),
             ],
             'currency' => $user->company->currency,
         ]);
@@ -131,8 +137,9 @@ class PackageController extends Controller
 
     public function session(Request $request, PatientPackage $patientPackage): RedirectResponse
     {
+        $this->reachable($patientPackage);
         $d = $request->validate([
-            'performed_on' => ['nullable', 'date', 'before_or_equal:today'],
+            'performed_on' => ['nullable', 'date', new Day(Day::MONEY), 'before_or_equal:today'],
             'doctor_id'    => ['nullable', $this->doctorRule()],
             'notes'        => ['nullable', 'string', 'max:255'],
         ]);
@@ -146,6 +153,7 @@ class PackageController extends Controller
 
     public function voidSession(Request $request, PackageSession $packageSession): RedirectResponse
     {
+        Branches::assertAllows($packageSession->patientPackage->branch_id);
         $d = $request->validate(['reason' => ['required', 'string', 'max:255']]);
 
         $session = PackageService::voidSession($packageSession, auth()->user(), $d['reason']);
@@ -157,6 +165,7 @@ class PackageController extends Controller
 
     public function cancel(Request $request, PatientPackage $patientPackage): RedirectResponse
     {
+        Branches::assertAllows($patientPackage->branch_id);
         $d = $request->validate(['reason' => ['required', 'string', 'max:255']]);
 
         $pp = PackageService::cancel($patientPackage, auth()->user(), $d['reason']);
@@ -168,6 +177,7 @@ class PackageController extends Controller
 
     public function expire(PatientPackage $patientPackage): RedirectResponse
     {
+        Branches::assertAllows($patientPackage->branch_id);
         $pp = PackageService::expire($patientPackage, auth()->user());
 
         Audit::record('package.expired', "Package {$pp->number} expired", $pp);
@@ -198,6 +208,12 @@ class PackageController extends Controller
     }
 
     // ── helpers ─────────────────────────────────────────────────────────
+
+    /** A patient takes a session in any branch, but the way to a package of another branch is the patient file: without that screen it does not exist. */
+    private function reachable(PatientPackage $package): void
+    {
+        abort_unless(Branches::canSee($package) || Navigation::allows(auth()->user(), 'patients'), 404);
+    }
 
     private function mayManage(): void
     {

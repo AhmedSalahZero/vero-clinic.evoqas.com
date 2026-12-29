@@ -56,7 +56,7 @@ const paid = computed(() => props.payments.filter((p) => p.status === 'posted').
 
     <div class="tiles">
         <Tile :label="t('dc_earned')" :value="money(earned)" icon="briefcase" color="violet" :note="currency" />
-        <Tile :label="t('dc_paid')" :value="money(paid)" icon="cash" color="green" :note="currency" />
+        <Tile :label="t('dc_col_paid')" :value="money(paid)" icon="cash" color="green" :note="currency" />
         <Tile :label="t('dc_owe_title')" :value="money(balance)" icon="wallet" color="amber" :note="currency" />
     </div>
 
@@ -64,7 +64,7 @@ const paid = computed(() => props.payments.filter((p) => p.status === 'posted').
         <div class="col" style="gap:16px;min-width:0">
             <Card :title="t('dc_pending')" acc="teal" data-card="pending">
                 <template #acts><button v-if="can_manage && pending.rows.length" type="button" class="btn sm" data-act="run-one" @click="runOne">{{ t('dc_run_one') }}</button></template>
-                <table v-if="pending.rows.length" class="tbl dense">
+                <div v-if="pending.rows.length" class="tw"><table class="tbl dense">
                     <thead><tr><th>{{ t('dc_col_invoice') }}</th><th class="num">{{ t('dc_col_collected') }}</th><th class="num">{{ t('dc_col_earn') }}</th></tr></thead>
                     <tbody>
                         <tr v-for="r in pending.rows" :key="r.invoice_id" data-pending-row>
@@ -74,13 +74,13 @@ const paid = computed(() => props.payments.filter((p) => p.status === 'posted').
                         </tr>
                         <tr class="tot"><td colspan="2">{{ t('dc_total') }}</td><td class="num" dir="ltr">{{ money(pending.total) }}</td></tr>
                     </tbody>
-                </table>
+                </table></div>
                 <div v-else class="mute small">{{ t('dc_pending_none') }}</div>
                 <div class="hint" style="margin-top:8px">{{ t('dc_pending_hint') }}</div>
             </Card>
 
             <Card :title="t('dc_statements')" acc="blue" pad0>
-                <table class="tbl dense">
+                <div class="tw"><table class="tbl dense">
                     <tbody>
                         <tr v-for="s in statements" :key="s.id" data-statement>
                             <td><Link :href="`/commissions/${s.id}`" class="b" dir="ltr">{{ s.number }}</Link></td>
@@ -90,11 +90,11 @@ const paid = computed(() => props.payments.filter((p) => p.status === 'posted').
                         </tr>
                         <tr v-if="!statements.length"><td class="mute" style="text-align:center;padding:20px">{{ t('dc_none') }}</td></tr>
                     </tbody>
-                </table>
+                </table></div>
             </Card>
 
             <Card v-if="payments.length" :title="t('dc_payments')" acc="green" pad0>
-                <table class="tbl dense">
+                <div class="tw"><table class="tbl dense">
                     <tbody>
                         <template v-for="p in payments" :key="p.id">
                             <tr data-payment :class="{ 'is-off': p.status === 'voided' }">
@@ -102,7 +102,7 @@ const paid = computed(() => props.payments.filter((p) => p.status === 'posted').
                                 <td class="num" dir="ltr">{{ money(p.amount) }}</td>
                                 <td class="num">
                                     <span v-if="p.status === 'voided'" class="bd mute nodot">{{ t('dc_status_cancelled') }}</span>
-                                    <button v-else-if="can_manage" type="button" class="btn ghost xs" data-act="void" @click="voiding = voiding === p.id ? null : p.id">{{ t('dc_void') }}</button>
+                                    <button v-else-if="can_manage && p.can_void !== false" type="button" class="btn ghost xs" data-act="void" @click="voiding = voiding === p.id ? null : p.id">{{ t('dc_void') }}</button>
                                 </td>
                             </tr>
                             <tr v-if="voiding === p.id" data-void-form><td colspan="3">
@@ -111,7 +111,7 @@ const paid = computed(() => props.payments.filter((p) => p.status === 'posted').
                             </td></tr>
                         </template>
                     </tbody>
-                </table>
+                </table></div>
             </Card>
         </div>
 

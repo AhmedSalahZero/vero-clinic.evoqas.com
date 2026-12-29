@@ -9,9 +9,9 @@ use App\Models\AdjustmentLine;
 use App\Models\User;
 use App\Support\JournalMath;
 use App\Support\Numbering;
+use App\Support\OneAtATime;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -60,9 +60,10 @@ class AdjustmentService
         if (count($files) > self::MAX_FILES) {
             throw ValidationException::withMessages(['files' => __('ui.ce_too_many_files', ['n' => self::MAX_FILES])]);
         }
-        AccountingPeriods::assertOpen($cid, $date, 'entry_date');
 
-        return DB::transaction(function () use ($cid, $date, $memo, $clean, $files, $branchId, $user) {
+        return OneAtATime::run($cid, function () use ($cid, $date, $memo, $clean, $files, $branchId, $user) {
+            AccountingPeriods::assertOpen($cid, $date, 'entry_date');
+
             $d   = Carbon::parse($date);
             $ym  = Numbering::ym($d->year, $d->month);
             $seq = ((int) AdjustmentEntry::withoutGlobalScopes()->where('company_id', $cid)->where('series_ym', $ym)->max('seq')) + 1;
@@ -103,13 +104,10 @@ class AdjustmentService
     /** The second person approves: the entry is posted on its date. A closed month refuses it. */
     public static function approve(User $user, AdjustmentEntry $adj): AdjustmentEntry
     {
-        self::assertCanDecide($user, $adj);
-
-        DB::transaction(function () use ($user, $adj) {
+        OneAtATime::run($adj->company_id, function () use ($user, $adj) {
             $fresh = AdjustmentEntry::withoutGlobalScopes()->whereKey($adj->id)->lockForUpdate()->firstOrFail();
-            if ($fresh->status !== 'pending') {
-                throw ValidationException::withMessages(['decision' => __('ui.ce_already_decided')]);
-            }
+            self::assertCanDecide($user, $fresh);
+
             $lines = $fresh->lines()->withoutGlobalScopes()->get()->map(fn ($l) => ['account' => $l->account_code, 'debit' => (float) $l->debit, 'credit' => (float) $l->credit])->all();
             $entry = JournalService::post($fresh->company_id, $fresh->entry_date, "Adjustment {$fresh->number} — {$fresh->memo}", $lines, $fresh, $fresh->branch_id, $user->id, 'decision');
             $fresh->update(['status' => 'approved', 'decided_by' => $user->id, 'decided_at' => now(), 'journal_entry_id' => $entry->id]);
@@ -122,8 +120,12 @@ class AdjustmentService
 
     public static function reject(User $user, AdjustmentEntry $adj, string $note): AdjustmentEntry
     {
-        self::assertCanDecide($user, $adj);
-        $adj->update(['status' => 'rejected', 'decided_by' => $user->id, 'decided_at' => now(), 'decision_note' => mb_substr($note, 0, 255)]);
+        OneAtATime::run($adj->company_id, function () use ($user, $adj, $note) {
+            $fresh = AdjustmentEntry::withoutGlobalScopes()->whereKey($adj->id)->lockForUpdate()->firstOrFail();
+            self::assertCanDecide($user, $fresh);
+
+            $fresh->update(['status' => 'rejected', 'decided_by' => $user->id, 'decided_at' => now(), 'decision_note' => mb_substr($note, 0, 255)]);
+        });
 
         Audit::record('adjustment.rejected', "Adjustment entry {$adj->number} rejected: {$note}", $adj, ['number' => $adj->number, 'note' => $note]);
 

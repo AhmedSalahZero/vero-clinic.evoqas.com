@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\App;
 
 use App\Http\Controllers\Controller;
-use App\Models\Branch;
 use App\Models\ExpenseCategory;
 use App\Models\Supplier;
 use App\Models\SupplierBill;
@@ -11,6 +10,7 @@ use App\Models\SupplierPayment;
 use App\Services\Audit;
 use App\Services\CashBalance;
 use App\Services\PayablesService;
+use App\Support\Branches;
 use App\Support\FinancialRules;
 use App\Support\LedgerMath;
 use Illuminate\Http\RedirectResponse;
@@ -31,9 +31,9 @@ class BillController extends Controller
         return in_array(auth()->user()->role, self::PAY_ROLES, true);
     }
 
-    private function supplierRow(Supplier $s): array
+    private function supplierRow(Supplier $s, ?float $owed = null): array
     {
-        return ['id' => $s->id, 'name' => $s->name, 'name_ar' => $s->name_ar, 'phone' => $s->phone, 'owed' => $s->owed()];
+        return ['id' => $s->id, 'name' => $s->name, 'name_ar' => $s->name_ar, 'phone' => $s->phone, 'owed' => $owed ?? $s->owed()];
     }
 
     public function index(Request $request)
@@ -45,7 +45,7 @@ class BillController extends Controller
         $status   = (string) $request->query('status', '');
         $supplier = (int) $request->query('supplier', 0);
 
-        $bills = SupplierBill::query()->with('supplier:id,name,name_ar')
+        $bills = SupplierBill::query()->inMyBranch()->with('supplier:id,name,name_ar')
             ->when($q !== '', fn ($b) => $b->where(fn ($w) => $w->where('number', 'like', "%{$q}%")->orWhere('supplier_ref', 'like', "%{$q}%")
                 ->orWhereHas('supplier', fn ($s) => $s->where('name', 'like', "%{$q}%")->orWhere('name_ar', 'like', "%{$q}%"))))
             ->when($supplier > 0, fn ($b) => $b->where('supplier_id', $supplier))
@@ -66,22 +66,24 @@ class BillController extends Controller
             return \App\Support\ListExport::send($request, 'bills', $t('px_bills_title'), [$t('px_col_bill'), $t('au_col_date'), $t('px_col_due'), $t('px_col_supplier'), $t('px_col_payable'), $t('px_col_paid'), $t('px_col_balance'), $t('px_col_status')], $rows, [], [20, 14, 14, 30, 14, 14, 14, 12]);
         }
 
-        $bills = $bills->paginate(25)->withQueryString()
+        $owed      = SupplierBill::query()->inMyBranch()->where('status', 'posted')->selectRaw('supplier_id, sum(payable - paid_amount) as o')->groupBy('supplier_id')->pluck('o', 'supplier_id');
+        $yesterday = today()->subDay()->toDateString();
+        $bills = $bills->with('installments')->paginate(25)->withQueryString()
             ->through(fn (SupplierBill $b) => [
                 'id' => $b->id, 'number' => $b->number, 'ref' => $b->supplier_ref, 'date' => $b->bill_date->toDateString(), 'due' => $b->due_date?->toDateString(), 'supplier' => $b->supplier?->only(['name', 'name_ar']),
                 'payable' => (float) $b->payable, 'paid' => (float) $b->paid_amount, 'balance' => $b->balance(), 'status' => $b->payStatus(),
-                'late' => $b->status === 'posted' && $b->due_date !== null && $b->due_date->lt(today()) && $b->balance() > 0.004,
+                'late' => $b->dueBy($yesterday) > 0.004,
             ]);
 
-        $open = SupplierBill::query()->where('status', 'posted');
+        $open = SupplierBill::query()->inMyBranch()->where('status', 'posted');
 
         return Inertia::render('Bills/Index', [
             'bills'     => $bills,
             'filters'   => ['q' => $q, 'status' => $status, 'supplier' => $supplier ?: ''],
-            'suppliers' => Supplier::query()->where('is_active', true)->orderBy('name')->get()->map(fn (Supplier $s) => $this->supplierRow($s))->values(),
+            'suppliers' => Supplier::query()->where('is_active', true)->orderBy('name')->get()->map(fn (Supplier $s) => $this->supplierRow($s, round((float) $owed->get($s->id, 0), 2)))->values(),
             'currency'  => $company->currency,
             'owed'      => round((float) (clone $open)->selectRaw('coalesce(sum(payable - paid_amount), 0) as o')->value('o'), 2),
-            'late'      => round((float) (clone $open)->whereNotNull('due_date')->where('due_date', '<', today())->selectRaw('coalesce(sum(payable - paid_amount), 0) as o')->value('o'), 2),
+            'late'      => round((clone $open)->whereRaw('payable - paid_amount > 0.004')->with('installments')->get()->sum(fn (SupplierBill $b) => $b->dueBy($yesterday)), 2),
             'can_pay'   => $this->mayPay(),
         ]);
     }
@@ -105,7 +107,7 @@ class BillController extends Controller
 
     public function supplier(Supplier $supplier): Response
     {
-        $bills    = $supplier->bills()->where('status', 'posted')->get();
+        $bills    = $supplier->bills()->inMyBranch()->where('status', 'posted')->get();
         $payments = SupplierPayment::query()->whereIn('supplier_bill_id', $bills->pluck('id'))->where('status', 'posted')->with('bill:id,number')->get();
 
         // the supplier's account: a bill raises what we owe (shown as debit here), a payment lowers it (credit) — so a positive balance is "we owe"
@@ -129,7 +131,7 @@ class BillController extends Controller
         return Inertia::render('Bills/Form', [
             'suppliers'  => Supplier::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'name_ar']),
             'categories' => ExpenseCategory::query()->where('is_active', true)->orderBy('id')->get(['id', 'name', 'name_ar']),
-            'branches'   => Branch::query()->where('is_active', true)->orderBy('id')->get(['id', 'name', 'name_ar']),
+            'branch_list'   => Branches::choices(),
             'branch'     => PayablesService::branchFor($user),
             'currency'   => $company->currency,
             'today'      => today()->toDateString(),
@@ -154,7 +156,7 @@ class BillController extends Controller
             'wht'                  => ['nullable', 'boolean'],
             'wht_rate'             => ['nullable', 'numeric', 'min:0', 'max:100'],
             'notes'                => ['nullable', 'string', 'max:1000'],
-            'branch_id'            => ['nullable', 'integer', Rule::exists('branches', 'id')->where('company_id', $user->company_id)],
+            'branch_id'            => ['nullable', 'integer', ...Branches::rule($user->company_id)],
             'receipt'              => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp,pdf', \App\Support\UploadRules::pdfImages(), 'max:4096'],
         ]);
 
@@ -181,12 +183,12 @@ class BillController extends Controller
                 'net' => (float) $bill->net, 'vat_rate' => (float) $bill->vat_rate, 'vat' => (float) $bill->vat, 'wht_rate' => (float) $bill->wht_rate, 'wht' => (float) $bill->wht,
                 'payable' => (float) $bill->payable, 'paid' => (float) $bill->paid_amount, 'balance' => $bill->balance(), 'status' => $bill->payStatus(), 'notes' => $bill->notes,
                 'cancel_reason' => $bill->cancel_reason, 'has_receipt' => $bill->receipt_path !== null, 'entry_id' => $bill->journal_entry_id,
-                'asset' => $bill->fixed_asset_id ? \App\Models\FixedAsset::query()->whereKey($bill->fixed_asset_id)->first(['id', 'code', 'name', 'name_ar']) : null,
+                'asset' => $bill->fixed_asset_id ? \App\Models\FixedAsset::query()->inMyBranch()->whereKey($bill->fixed_asset_id)->first(['id', 'code', 'name', 'name_ar']) : null,
                 'plan' => $bill->plan(),
                 'lines' => $bill->lines->map(fn ($l) => ['description' => $l->description, 'category' => $l->category?->only(['name', 'name_ar']), 'amount' => (float) $l->amount])->values(),
                 'payments' => $bill->payments->map(fn ($p) => [
                     'id' => $p->id, 'number' => $p->number, 'date' => $p->paid_on->toDateString(), 'amount' => (float) $p->amount, 'paid_from' => $p->paid_from, 'reference' => $p->reference,
-                    'status' => $p->status, 'void_reason' => $p->void_reason,
+                    'status' => $p->status, 'void_reason' => $p->void_reason, 'can_void' => Branches::allows($p->branch_id),
                 ])->values(),
             ],
             'currency' => $user->company->currency,
@@ -222,6 +224,7 @@ class BillController extends Controller
     public function voidPayment(Request $request, SupplierPayment $payment): RedirectResponse
     {
         abort_unless($this->mayPay(), 403, __('errors.forbidden'));
+        Branches::assertAllows($payment->branch_id, $payment->bill->branch_id);
         $d = $request->validate(['reason' => ['required', 'string', 'min:3', 'max:255']]);
 
         PayablesService::voidPayment($payment, auth()->user(), $d['reason']);

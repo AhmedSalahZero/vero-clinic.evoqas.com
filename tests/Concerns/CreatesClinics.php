@@ -34,7 +34,8 @@ trait CreatesClinics
             return User::factory()->superAdmin()->create($overrides);
         }
 
-        return User::factory()->role($role, $company ?? $this->makeCompany())->create($overrides);
+        // the made-up addresses of the factory can repeat, and what TogetherTest saves stays saved
+        return User::factory()->role($role, $company ?? $this->makeCompany())->create($overrides + ['email' => uniqid('person', true).'@clinic.test']);
     }
 
     /** One user for every role, all in the same clinic (platform owner aside). */

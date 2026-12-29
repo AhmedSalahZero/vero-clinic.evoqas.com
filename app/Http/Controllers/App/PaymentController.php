@@ -9,6 +9,7 @@ use App\Models\Payment;
 use App\Services\Audit;
 use App\Services\PatientCredit;
 use App\Services\PaymentService;
+use App\Support\Branches;
 use App\Support\Navigation;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -71,6 +72,7 @@ class PaymentController extends Controller
 
     public function void(Request $request, Payment $payment): RedirectResponse
     {
+        abort_unless($payment->voidableByBranch(), 403, __('ui.branch_other_forbidden'));
         $d = $request->validate(['reason' => ['required', 'string', 'max:255']]);
 
         $payment = PaymentService::void($payment, auth()->user(), $d['reason']);
@@ -103,7 +105,7 @@ class PaymentController extends Controller
             ],
             'patient' => ['id' => $payment->patient->id, 'code' => $payment->patient->code, 'name' => $payment->patient->name, 'name_ar' => $payment->patient->name_ar],
             'invoice' => $payment->invoice ? [
-                'id' => $payment->invoice->id, 'number' => $payment->invoice->number, 'total' => (float) $payment->invoice->total, 'patient_share' => (float) $payment->invoice->patient_share,
+                'id' => $payment->invoice->id, 'can_open' => Branches::canSee($payment->invoice), 'number' => $payment->invoice->number, 'total' => (float) $payment->invoice->total, 'patient_share' => (float) $payment->invoice->patient_share,
                 'paid' => (float) $payment->invoice->paid_amount, 'credited' => (float) $payment->invoice->credited_amount, 'due' => $payment->invoice->due(),
             ] : null,
             'credit' => PatientCredit::balance($payment->patient_id),

@@ -12,7 +12,12 @@ export function money(value) {
     return formatter.format(rounded === 0 ? 0 : rounded);
 }
 
-/** The size of an amount, without its sign (the dashboard shows a cash difference as a size). */
+/** The same number inside a sentence: kept apart from the words around it, so the minus stays before it in Arabic too. */
+export function moneyIn(value) {
+    return `\u2066${money(value)}\u2069`;
+}
+
+/** The size of an amount, without its sign: only where words beside it say which way it goes ("50 short"). */
 export function moneyAbs(value) {
     const n = Number(value);
     return money(Number.isFinite(n) ? Math.abs(n) : 0);

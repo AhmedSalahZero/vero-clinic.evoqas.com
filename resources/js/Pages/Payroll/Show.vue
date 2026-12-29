@@ -135,7 +135,7 @@ const paidTotal = computed(() => props.lines.reduce((a, l) => a + l.paid_amount,
             </Card>
 
             <Card v-if="payments.length" :title="t('pr_payments')" acc="blue" pad0>
-                <table class="tbl dense"><tbody>
+                <div class="tw"><table class="tbl dense"><tbody>
                     <template v-for="p in payments" :key="p.id">
                         <tr data-payment :class="{ 'is-off': p.status === 'voided' }">
                             <td><span class="b" dir="ltr">{{ p.number }}</span><div class="xs mute" dir="ltr">{{ p.paid_on }} · {{ t(p.paid_from === 'cash' ? 'pr_cash_label' : 'pr_bank_label') }}</div></td>
@@ -146,7 +146,7 @@ const paidTotal = computed(() => props.lines.reduce((a, l) => a + l.paid_amount,
                         <tr v-if="voiding === p.id" data-void-form><td colspan="3"><div class="row" style="gap:8px"><input v-model="voidReason" class="inp" name="reason" :placeholder="t('pr_void_reason')">
                             <button type="button" class="btn sm" data-act="void-confirm" :disabled="!voidReason.trim()" @click="submitVoid(p)">{{ t('pr_void_confirm') }}</button></div></td></tr>
                     </template>
-                </tbody></table>
+                </tbody></table></div>
             </Card>
         </div>
 

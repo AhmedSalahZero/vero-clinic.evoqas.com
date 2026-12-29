@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Branch;
 use App\Models\Company;
 use App\Models\Insurer;
+use App\Models\Investigation;
 use App\Models\Invoice;
 use App\Models\InvoiceLine;
 use App\Models\Package;
@@ -14,8 +15,8 @@ use App\Models\User;
 use App\Models\Visit;
 use App\Models\VisitService;
 use App\Support\Branches;
+use App\Support\OneAtATime;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\DB;
 
 /**
  * Makes and changes DRAFT invoices: from a finished visit, or by hand. It finds who pays on the day (the patient's
@@ -27,25 +28,36 @@ class InvoiceBuilder
     /** A draft for a finished visit, from its service lines; null when there is nothing to bill or one already exists. */
     public static function forVisit(Visit $visit, ?User $by = null): ?Invoice
     {
-        if (Invoice::query()->where('visit_id', $visit->id)->where('status', '!=', 'cancelled')->exists()) {
-            return null;
-        }
+        return OneAtATime::run($visit->company_id, function () use ($visit, $by) {
+            if (Invoice::query()->where('visit_id', $visit->id)->where('status', '!=', 'cancelled')->exists()) {
+                return null;
+            }
 
-        $services = $visit->services()->get();
-        if ($services->isEmpty()) {
-            return null;
-        }
+            $items = self::itemsOf($visit);
+            if ($items === []) {
+                return null;
+            }
 
-        return DB::transaction(function () use ($visit, $services, $by) {
             $invoice = self::blank($visit->patient, $visit->visit_date, $by, $visit->doctor_id, $visit->branch_id, $visit->id);
 
-            self::replaceLines($invoice, $services->map(fn (VisitService $s) => [
-                'service' => $s->service_id ? Service::query()->find($s->service_id) : null, 'quantity' => $s->quantity,
-                'fallback' => ['name' => $s->name, 'name_ar' => $s->name_ar, 'price' => (float) $s->unit_price],
-            ])->all());
+            self::replaceLines($invoice, $items);
 
             return InvoiceService::recalculate($invoice);
         });
+    }
+
+    /** The visit's list of services as the lines of its bill, without the tests that are on a bill of their own (done after this bill was issued). */
+    public static function itemsOf(Visit $visit, ?Invoice $bill = null): array
+    {
+        $elsewhere = Investigation::query()->where('visit_id', $visit->id)->whereNotNull('charged_at')->whereNotNull('invoice_id')
+            ->when($bill, fn ($q) => $q->where('invoice_id', '!=', $bill->id))->get(['id', 'service_id', 'invoice_id'])
+            ->filter(fn (Investigation $i) => Invoice::query()->whereKey($i->invoice_id)->where('status', '!=', 'cancelled')->whereHas('lines', fn ($q) => $q->where('service_id', $i->service_id))->exists())
+            ->countBy('service_id');
+
+        return $visit->services()->get()->map(fn (VisitService $s) => [
+            'service' => $s->service_id ? Service::query()->find($s->service_id) : null, 'quantity' => $s->quantity - ($elsewhere[$s->service_id] ?? 0),
+            'fallback' => ['name' => $s->name, 'name_ar' => $s->name_ar, 'price' => (float) $s->unit_price],
+        ])->filter(fn (array $i) => $i['quantity'] > 0)->values()->all();
     }
 
     /** An empty draft for a patient. */

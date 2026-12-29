@@ -56,12 +56,12 @@ const badge = (m) => ({ cash: 'ok', card: 'info', wallet: 'teal', transfer: 'vio
             </form>
         </Card>
         <Card :title="t('cs_previous')" acc="amber" pad0>
-            <table class="tbl dense"><thead><tr><th>{{ t('cs_shift') }}</th><th class="num">{{ t('cs_variance') }}</th></tr></thead>
+            <div class="tw"><table class="tbl dense"><thead><tr><th>{{ t('cs_shift') }}</th><th class="num">{{ t('cs_variance') }}</th></tr></thead>
                 <tbody>
                     <tr v-for="s in previous" :key="s.id"><td><span dir="ltr">{{ s.number }}</span><div class="xs mute">{{ s.cashier }}</div></td>
                         <td class="num" dir="ltr"><span :class="s.variance < 0 ? 'neg' : s.variance > 0 ? 'pos' : 'mute'">{{ s.variance > 0 ? '+' : '' }}{{ money(s.variance) }}</span></td></tr>
                     <tr v-if="!previous.length"><td colspan="2" class="mute" style="text-align:center;padding:20px">{{ t('cs_no_previous') }}</td></tr>
-                </tbody></table>
+                </tbody></table></div>
         </Card>
     </div>
 
@@ -75,7 +75,7 @@ const badge = (m) => ({ cash: 'ok', card: 'info', wallet: 'teal', transfer: 'vio
             </div>
 
             <Card :title="t('cs_payments')" acc="blue" pad0>
-                <table class="tbl">
+                <div class="tw"><table class="tbl">
                     <thead><tr><th>{{ t('cs_col_time') }}</th><th>{{ t('cs_col_receipt') }}</th><th>{{ t('cs_col_patient') }}</th><th>{{ t('cs_col_method') }}</th><th class="num">{{ t('cs_col_amount') }}</th></tr></thead>
                     <tbody>
                         <tr v-for="p in payments" :key="p.id" :class="{ 'is-off': p.status === 'voided' }">
@@ -87,7 +87,7 @@ const badge = (m) => ({ cash: 'ok', card: 'info', wallet: 'teal', transfer: 'vio
                         </tr>
                         <tr v-if="!payments.length"><td colspan="5" class="mute" style="text-align:center;padding:24px">{{ t('cs_none') }}</td></tr>
                     </tbody>
-                </table>
+                </table></div>
             </Card>
         </div>
 
@@ -103,12 +103,12 @@ const badge = (m) => ({ cash: 'ok', card: 'info', wallet: 'teal', transfer: 'vio
                 </dl>
             </Card>
             <Card :title="t('cs_previous')" acc="amber" pad0>
-                <table class="tbl dense"><thead><tr><th>{{ t('cs_shift') }}</th><th class="num">{{ t('cs_variance') }}</th></tr></thead>
+                <div class="tw"><table class="tbl dense"><thead><tr><th>{{ t('cs_shift') }}</th><th class="num">{{ t('cs_variance') }}</th></tr></thead>
                     <tbody>
                         <tr v-for="s in previous" :key="s.id"><td><span dir="ltr">{{ s.number }}</span></td>
                             <td class="num" dir="ltr"><span :class="s.variance < 0 ? 'neg' : s.variance > 0 ? 'pos' : 'mute'">{{ s.variance > 0 ? '+' : '' }}{{ money(s.variance) }}</span></td></tr>
                         <tr v-if="!previous.length"><td colspan="2" class="mute" style="text-align:center;padding:20px">{{ t('cs_no_previous') }}</td></tr>
-                    </tbody></table>
+                    </tbody></table></div>
             </Card>
         </div>
     </div>

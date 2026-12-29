@@ -12,7 +12,7 @@ const props = defineProps({
 });
 const { t, nm, isAr } = useT();
 
-const go = (over) => router.get('/month-end', { year: props.year, month: props.selected, ...over }, { preserveState: false, replace: true });
+const go = (over) => router.get('/month-end', { year: props.year, month: props.selected, ...over }, { preserveScroll: true, preserveState: false, replace: true });
 const current = computed(() => props.months.find((m) => m.key === props.selected));
 const openCount = computed(() => props.checklist.reduce((s, c) => s + c.count, 0));
 const stateOf = (m) => (m.state === 'open' && !m.ended ? 'current' : m.state);

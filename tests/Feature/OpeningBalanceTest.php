@@ -12,8 +12,10 @@ use App\Models\OpeningBalance;
 use App\Models\Payment;
 use App\Services\OpeningBalanceService;
 use App\Services\PatientCredit;
+use App\Services\JournalService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Tests\Concerns\BillsPatients;
 use Tests\TestCase;
 
@@ -207,7 +209,7 @@ class OpeningBalanceTest extends TestCase
     public function test_the_screen_shows_the_saved_figures_and_whether_they_can_still_be_redone(): void
     {
         $this->signIn(UserRole::Owner);
-        $this->get('/opening-balances')->assertInertia(fn ($p) => $p->component('OpeningBalance/Index')->where('opening', null)->has('branches', 1));
+        $this->get('/opening-balances')->assertInertia(fn ($p) => $p->component('OpeningBalance/Index')->where('opening', null)->has('branch_list', 1));
 
         $this->save()->assertSessionHasNoErrors();
         $this->get('/opening-balances')->assertInertia(fn ($p) => $p->where('opening.equity', 12000)->where('opening.blocked', null)->has('opening.entries', 2));
@@ -350,5 +352,22 @@ class OpeningBalanceTest extends TestCase
         $this->signIn(UserRole::Owner);
         $salma = $this->patient();
         $this->saveWithPatients([['patient_id' => $salma->id, 'amount' => 0]])->assertSessionHasErrors('owing.0.amount');
+    }
+
+    /** A clinic that cleared its opening before the fix has a reversal that is not marked: the update marks it, and nothing else. */
+    public function test_the_update_marks_old_reversals_of_opening_entries_only(): void
+    {
+        $this->signIn(UserRole::Owner);
+        $lines = [['account' => '1000', 'debit' => 50, 'credit' => 0], ['account' => '3000', 'debit' => 0, 'credit' => 50]];
+        $opening = JournalService::post($this->company->id, '2026-11-01', 'Opening', $lines, opening: true);
+        $sale = JournalService::post($this->company->id, '2026-11-01', 'Something else', $lines);
+        $backOpening = JournalService::reverse($opening, 'Typed wrong');
+        $backSale = JournalService::reverse($sale, 'Typed wrong');
+        $flag = fn ($e) => (bool) DB::table('journal_entries')->where('id', $e->id)->value('is_opening_balance');
+        $this->assertSame([true, false], [$flag($backOpening), $flag($backSale)], 'a new reversal is marked as it is made');
+
+        DB::table('journal_entries')->where('id', $backOpening->id)->update(['is_opening_balance' => false]);   // as it was before the fix
+        (require database_path('migrations/2027_01_11_000001_mark_reversals_of_opening_entries.php'))->up();
+        $this->assertSame([true, true, false, false], [$flag($opening), $flag($backOpening), $flag($sale), $flag($backSale)]);
     }
 }

@@ -63,7 +63,7 @@ const submitReason = () => {
                         <td><b dir="ltr">{{ p.number }}</b><div class="xs mute" dir="ltr" style="text-align:start">{{ p.date }} · {{ t('px_from_' + p.paid_from) }}<template v-if="p.reference"> · {{ p.reference }}</template></div></td>
                         <td class="num" dir="ltr">{{ money(p.amount) }}</td>
                         <td style="text-align:end"><span v-if="p.status === 'voided'" class="bd mute">{{ t('px_voided') }}</span>
-                            <button v-else-if="can_pay" type="button" class="btn line sm" data-test="px-void-payment" @click="voiding = p">{{ t('px_void') }}</button></td>
+                            <button v-else-if="can_pay && p.can_void !== false" type="button" class="btn line sm" data-test="px-void-payment" @click="voiding = p">{{ t('px_void') }}</button></td>
                     </tr>
                     <tr v-if="!bill.payments.length"><td class="mute" style="text-align:center;padding:24px">{{ t('px_none') }}</td></tr>
                 </tbody></table></div>

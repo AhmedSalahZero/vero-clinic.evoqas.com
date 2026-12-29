@@ -9,6 +9,7 @@ use App\Models\EmployeeDocument;
 use App\Models\EmployeePayItem;
 use App\Models\LeaveRequest;
 use App\Models\User;
+use App\Rules\Day;
 use App\Services\AttendanceService;
 use App\Services\Audit;
 use App\Services\LeaveService;
@@ -163,7 +164,7 @@ class EmployeeController extends Controller
         abort_unless($employee->isActive(), 422, __('ui.em_already_left'));
 
         $data = $request->validate([
-            'end_date' => ['required', 'date', 'after_or_equal:'.$employee->join_date->toDateString(), 'before_or_equal:'.today()->toDateString()],
+            'end_date' => ['required', 'date', new Day, 'after_or_equal:'.$employee->join_date->toDateString(), 'before_or_equal:'.today()->toDateString()],
             'end_reason' => ['nullable', 'string', 'max:255'],
         ]);
 
@@ -201,7 +202,7 @@ class EmployeeController extends Controller
             'file'       => ['required', 'file', 'max:10240', 'mimes:pdf,jpg,jpeg,png,webp,doc,docx', \App\Support\UploadRules::documents()],
             'type'       => ['required', Rule::in(EmployeeDocument::TYPES)],
             'name'       => ['nullable', 'string', 'max:150'],
-            'expires_on' => ['nullable', 'date'],
+            'expires_on' => ['nullable', 'date', new Day],
         ]);
 
         abort_if($employee->documents()->count() >= 40, 422, __('ui.em_too_many_docs'));
@@ -269,9 +270,9 @@ class EmployeeController extends Controller
             'department'    => ['required', Rule::in(Employee::DEPARTMENTS)],
             'phone'         => ['nullable', 'string', 'max:40'],
             'national_id'   => ['nullable', 'string', 'max:30'],
-            'branch_id'     => ['nullable', 'integer', Rule::exists('branches', 'id')->where('company_id', $companyId)],
-            'user_id'       => ['nullable', 'integer', Rule::exists('users', 'id')->where('company_id', $companyId), Rule::unique('employees', 'user_id')->ignore($employee?->id)],
-            'join_date'     => ['required', 'date'],
+            'branch_id'     => ['nullable', 'integer', ...Branches::rule($companyId)],
+            'user_id'       => ['nullable', 'integer', Rule::exists('users', 'id')->where('company_id', $companyId)->where(fn ($q) => $this->logins($q, $employee)), Rule::unique('employees', 'user_id')->ignore($employee?->id)],
+            'join_date'     => ['required', 'date', new Day],
             'basic_salary'  => ['required', 'numeric', 'min:0', 'max:99999999'],
             'annual_leave_days' => ['nullable', 'integer', 'between:0,60'],
             'notes'         => ['nullable', 'string', 'max:2000'],
@@ -311,6 +312,12 @@ class EmployeeController extends Controller
         }
     }
 
+    /** The logins an employee may be linked to: of the person's branch or of no branch, and the one already linked. */
+    private function logins($query, ?Employee $employee)
+    {
+        return $query->where(fn ($q) => Branches::limitPeople($q))->when($employee?->user_id && Branches::pinned(), fn ($q) => $q->orWhere('users.id', $employee->user_id));
+    }
+
     private function form(?Employee $employee): Response
     {
         $companyId = auth()->user()->company_id;
@@ -319,8 +326,8 @@ class EmployeeController extends Controller
         return Inertia::render('Employees/Form', [
             'e'       => $employee ? $this->detail($employee) + ['basic_salary' => $employee->basic_salary] : null,
             'departments' => Employee::DEPARTMENTS,
-            'branches' => Branch::query()->orderBy('id')->get(['id', 'name', 'name_ar'])->all(),
-            'logins'  => User::query()->where('company_id', $companyId)->where('role', '!=', 'super_admin')->whereNotIn('id', $taken)->orderBy('name')->get(['id', 'name', 'email', 'role'])->all(),
+            'branch_list' => Branch::query()->when(Branches::pinned(), fn ($q, $b) => $q->whereKey($b))->orderBy('id')->get(['id', 'name', 'name_ar'])->all(),
+            'logins'  => User::query()->where('company_id', $companyId)->where(fn ($q) => $this->logins($q, $employee))->where('role', '!=', 'super_admin')->whereNotIn('id', $taken)->orderBy('name')->get(['id', 'name', 'email', 'role'])->all(),
             'default_annual' => (int) auth()->user()->company->setting('annual_leave_days', 21),
             'currency' => auth()->user()->company->currency,
             'today'   => today()->toDateString(),

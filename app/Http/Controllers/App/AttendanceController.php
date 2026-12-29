@@ -5,6 +5,7 @@ namespace App\Http\Controllers\App;
 use App\Http\Controllers\Controller;
 use App\Models\Employee;
 use App\Models\LeaveRequest;
+use App\Rules\Day;
 use App\Services\AttendanceService;
 use App\Services\Audit;
 use App\Services\LeaveService;
@@ -49,6 +50,8 @@ class AttendanceController extends Controller
 
         $active = Employee::query()->active()->when($branch, fn ($q) => $q->where('branch_id', $branch))->orderBy('name')->get();
 
+        $approved = LeaveService::approvedOf((int) today()->year);
+
         return Inertia::render('Attendance/Index', [
             'month' => $month, 'prev' => $first->copy()->subMonth()->format('Y-m'), 'next' => $first->copy()->addMonth()->format('Y-m'),
             'days'  => $days,
@@ -58,12 +61,12 @@ class AttendanceController extends Controller
                 'marks' => $marks->get($r['employee']->id, collect())->mapWithKeys(fn ($m) => [$m->work_date->toDateString() => ['status' => $m->status, 'late' => $m->late_minutes, 'overtime' => $m->overtime_hours, 'note' => $m->note]])->all(),
                 'totals' => $r['totals'],
             ])->values(),
-            'leaves' => LeaveRequest::query()->with('employee:id,code,name,name_ar')
+            'leaves' => LeaveRequest::query()->inMyBranch()->with('employee:id,code,name,name_ar')
                 ->orderByRaw("case when status = 'pending' then 0 else 1 end")->orderByDesc('starts_on')->limit(40)->get()->map(fn (LeaveRequest $l) => [
                     'id' => $l->id, 'type' => $l->type, 'starts_on' => $l->starts_on->toDateString(), 'ends_on' => $l->ends_on->toDateString(), 'days' => $l->days, 'status' => $l->status,
                     'reason' => $l->reason, 'decision_note' => $l->decision_note, 'employee' => ['id' => $l->employee_id, 'code' => $l->employee?->code, 'name' => $l->employee?->name, 'name_ar' => $l->employee?->name_ar],
                 ])->values(),
-            'people' => $active->map(fn (Employee $e) => ['id' => $e->id, 'code' => $e->code, 'name' => $e->name, 'name_ar' => $e->name_ar, 'balances' => LeaveService::balances($e, (int) today()->year, $company)])->values(),
+            'people' => $active->map(fn (Employee $e) => ['id' => $e->id, 'code' => $e->code, 'name' => $e->name, 'name_ar' => $e->name_ar, 'balances' => LeaveService::balances($e, (int) today()->year, $company, $approved)])->values(),
             'leave_types' => LeaveRequest::TYPES,
             'rules'  => ['weekly_off' => $policy['weekly_off'], 'holidays' => $policy['holidays'], 'annual_days' => $policy['annual_days'], 'casual_days' => $policy['casual_days']],
             'today'  => today()->toDateString(),
@@ -80,14 +83,14 @@ class AttendanceController extends Controller
         $this->may(AttendanceService::MARKERS);
         $data = $request->validate([
             'employee_id'    => ['required', 'integer', Rule::exists('employees', 'id')->where('company_id', auth()->user()->company_id)],
-            'date'           => ['required', 'date'],
+            'date'           => ['required', 'date', new Day],
             'status'         => ['required', Rule::in(['present', 'absent'])],
             'late_minutes'   => ['nullable', 'integer', 'between:0,480'],
             'overtime_hours' => ['nullable', 'numeric', 'between:0,16'],
             'note'           => ['nullable', 'string', 'max:120'],
         ]);
 
-        $employee = Employee::query()->findOrFail($data['employee_id']);
+        $employee = Employee::query()->inMyBranch()->findOrFail($data['employee_id']);
         $mark     = AttendanceService::mark(auth()->user(), $employee, $data['date'], $data);
 
         Audit::record('attendance.marked', "Attendance of {$employee->code} on {$data['date']}", $employee, ['date' => $data['date'], 'status' => $mark?->status ?? 'present', 'late' => $mark?->late_minutes ?? 0, 'overtime' => $mark?->overtime_hours ?? 0]);
@@ -103,7 +106,7 @@ class AttendanceController extends Controller
             'weekly_off'      => ['present', 'array', 'max:6'],
             'weekly_off.*'    => ['integer', 'between:0,6', 'distinct'],
             'holidays'        => ['present', 'array', 'max:60'],
-            'holidays.*.date' => ['required', 'date', 'distinct'],
+            'holidays.*.date' => ['required', 'date', new Day, 'distinct'],
             'holidays.*.name' => ['required', 'string', 'max:80'],
             'annual_days'     => ['required', 'integer', 'between:0,60'],
             'casual_days'     => ['required', 'integer', 'between:0,30'],
@@ -123,13 +126,13 @@ class AttendanceController extends Controller
         $data = $request->validate([
             'employee_id' => ['required', 'integer', Rule::exists('employees', 'id')->where('company_id', auth()->user()->company_id)],
             'type'        => ['required', Rule::in(LeaveRequest::TYPES)],
-            'starts_on'   => ['required', 'date'],
-            'ends_on'     => ['required', 'date'],
+            'starts_on'   => ['required', 'date', new Day],
+            'ends_on'     => ['required', 'date', new Day],
             'reason'      => ['nullable', 'string', 'max:255'],
             'approve_now' => ['nullable', 'boolean'],
         ]);
 
-        $leave = LeaveService::request(auth()->user(), Employee::query()->findOrFail($data['employee_id']), $data, (bool) ($data['approve_now'] ?? false));
+        $leave = LeaveService::request(auth()->user(), Employee::query()->inMyBranch()->findOrFail($data['employee_id']), $data, (bool) ($data['approve_now'] ?? false));
         Audit::record('leave.requested', "Leave {$leave->starts_on->toDateString()} – {$leave->ends_on->toDateString()} ({$leave->days} days)", $leave, ['type' => $leave->type, 'status' => $leave->status]);
 
         return back()->with('success', __($leave->status === 'approved' ? 'ui.lv_approved' : 'ui.lv_asked'));

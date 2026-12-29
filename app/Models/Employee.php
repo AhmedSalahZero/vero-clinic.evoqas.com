@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use App\Support\Concerns\BelongsToBranch;
 use App\Support\Concerns\BelongsToCompany;
+use App\Support\Concerns\BindsToBranch;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -11,7 +13,7 @@ use Illuminate\Support\Facades\DB;
 /** A member of staff. The salary is private: only the roles in SALARY_ROLES ever receive it. */
 class Employee extends Model
 {
-    use BelongsToCompany;
+    use BelongsToCompany, BelongsToBranch, BindsToBranch;
 
     public const DEPARTMENTS = ['medical', 'front', 'pharmacy', 'lab', 'admin', 'other'];
 

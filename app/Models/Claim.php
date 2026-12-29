@@ -2,7 +2,10 @@
 
 namespace App\Models;
 
+use App\Support\Concerns\BelongsToBranch;
 use App\Support\Concerns\BelongsToCompany;
+use App\Support\Concerns\BindsToBranch;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -13,7 +16,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class Claim extends Model
 {
-    use BelongsToCompany;
+    use BelongsToCompany, BelongsToBranch, BindsToBranch;
 
     public const STATUSES = ['draft', 'submitted', 'pending', 'approved', 'rejected', 'settled', 'cancelled'];
 
@@ -56,5 +59,11 @@ class Claim extends Model
         return JournalEntry::query()->where(fn ($q) => $q
             ->where(fn ($w) => $w->where('source_type', ClaimPayment::class)->whereIn('source_id', $payments))
             ->orWhere(fn ($w) => $w->where('source_type', ClaimWriteoff::class)->whereIn('source_id', $writeoffs)))->orderBy('id');
+    }
+
+    /** A claim has no branch of its own: it is seen when every invoice in it is (an empty draft is seen by every branch, so whoever emptied it can delete it). */
+    protected function branchRule(Builder $query, int $branch): void
+    {
+        $query->whereDoesntHave('lines', fn (Builder $line) => $line->whereDoesntHave('invoice', fn (Builder $invoice) => $invoice->inMyBranch()));
     }
 }

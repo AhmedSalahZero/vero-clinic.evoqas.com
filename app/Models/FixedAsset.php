@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use App\Support\Concerns\BelongsToBranch;
 use App\Support\Concerns\BelongsToCompany;
+use App\Support\Concerns\BindsToBranch;
 use App\Support\DepreciationMath;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -12,7 +14,7 @@ use Illuminate\Support\Facades\DB;
 /** A piece of equipment or furniture in the register: what it cost, how long it lasts, and what has been written off. */
 class FixedAsset extends Model
 {
-    use BelongsToCompany;
+    use BelongsToCompany, BelongsToBranch, BindsToBranch;
 
     public const CATEGORIES = ['medical', 'furniture'];
     public const MANAGERS = ['owner', 'accountant'];

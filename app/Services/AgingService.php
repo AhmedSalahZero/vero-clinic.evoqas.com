@@ -32,8 +32,8 @@ class AgingService
 
         $items = [];
 
-        foreach (SupplierBill::withoutGlobalScopes()->where('company_id', $companyId)->where('status', 'posted')->get() as $b) {
-            $plan = $b->installments()->withoutGlobalScopes()->get();
+        foreach (SupplierBill::withoutGlobalScopes()->where('company_id', $companyId)->where('status', 'posted')->with(['installments' => fn ($q) => $q->withoutGlobalScopes()])->get() as $b) {
+            $plan = $b->installments;
 
             if ($plan->isEmpty()) {
                 $items[] = ['party' => $b->supplier_id, 'due' => ($b->due_date ?? $b->bill_date)->toDateString(), 'amount' => $b->balance()];

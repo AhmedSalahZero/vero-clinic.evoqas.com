@@ -9,8 +9,10 @@ use App\Models\DoctorContract;
 use App\Models\DoctorPayment;
 use App\Models\Service;
 use App\Models\User;
+use App\Rules\Day;
 use App\Services\Audit;
 use App\Services\CommissionService;
+use App\Support\Branches;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -30,20 +32,27 @@ class DoctorCommissionController extends Controller
     {
         $tab = $request->query('tab') === 'ct' ? 'ct' : 'st';
 
-        $doctors = CommissionService::doctors()->with('doctorProfile:id,user_id,specialty,specialty_ar')->get()->map(function (User $d) {
-            $contract = CommissionService::contractOn($d->id, today());
+        $people    = CommissionService::doctorsOfMyBranch()->with('doctorProfile:id,user_id,specialty,specialty_ar')->get();
+        $ids       = $people->pluck('id');
+        $contracts = DoctorContract::query()->whereIn('user_id', $ids)->with('fees')->orderByDesc('starts_on')->get()->groupBy('user_id');
+        $earned    = CommissionStatement::query()->whereIn('user_id', $ids)->where('status', 'accrued')->selectRaw('user_id, sum(total) as t')->groupBy('user_id')->pluck('t', 'user_id');
+        $paid      = DoctorPayment::query()->whereIn('user_id', $ids)->where('status', 'posted')->selectRaw('user_id, sum(amount) as t')->groupBy('user_id')->pluck('t', 'user_id');
+
+        $doctors = $people->map(function (User $d) use ($contracts, $earned, $paid) {
+            $mine     = $contracts->get($d->id, collect());
+            $contract = $mine->first(fn (DoctorContract $c) => $c->starts_on->toDateString() <= today()->toDateString());
+            $got      = round((float) $earned->get($d->id, 0), 2);
+            $given    = round((float) $paid->get($d->id, 0), 2);
 
             return [
                 'id' => $d->id, 'name' => $d->name, 'specialty' => $d->doctorProfile?->specialty, 'specialty_ar' => $d->doctorProfile?->specialty_ar, 'is_active' => (bool) $d->is_active,
                 'contract' => $contract ? $this->contractRow($contract) : null,
-                'earned' => round((float) CommissionStatement::query()->where('user_id', $d->id)->where('status', 'accrued')->sum('total'), 2),
-                'paid' => round((float) DoctorPayment::query()->where('user_id', $d->id)->where('status', 'posted')->sum('amount'), 2),
-                'balance' => CommissionService::balance($d->id),
-                'waiting' => $contract || DoctorContract::query()->where('user_id', $d->id)->exists() ? CommissionService::pending($d)['total'] : 0.0,
+                'earned' => $got, 'paid' => $given, 'balance' => round($got - $given, 2),
+                'waiting' => $mine->isNotEmpty() ? CommissionService::pending($d)['total'] : 0.0,
             ];
         })->values();
 
-        $month = CommissionStatement::query()->where('status', 'accrued')->whereBetween('period_end', [today()->startOfMonth()->toDateString(), today()->endOfMonth()->toDateString()]);
+        $month = CommissionStatement::query()->inMyBranch()->where('status', 'accrued')->whereBetween('period_end', [today()->startOfMonth()->toDateString(), today()->endOfMonth()->toDateString()]);
         $top   = (clone $month)->selectRaw('user_id, sum(total) as t')->groupBy('user_id')->orderByDesc('t')->first();
 
         return Inertia::render('Doctors/Index', [
@@ -55,7 +64,7 @@ class DoctorCommissionController extends Controller
                 'waiting'      => round((float) $doctors->sum('waiting'), 2),
                 'top'          => $top ? ['name' => $doctors->firstWhere('id', $top->user_id)['name'] ?? '', 'amount' => round((float) $top->t, 2)] : null,
             ],
-            'recent'  => CommissionStatement::query()->with('doctor:id,name')->orderByDesc('id')->limit(15)->get()->map(fn (CommissionStatement $s) => $this->statementRow($s))->values(),
+            'recent'  => CommissionStatement::query()->inMyBranch()->with('doctor:id,name')->orderByDesc('id')->limit(15)->get()->map(fn (CommissionStatement $s) => $this->statementRow($s))->values(),
             'currency' => auth()->user()->company->currency,
             'can_manage' => $this->manager(),
         ]);
@@ -76,7 +85,7 @@ class DoctorCommissionController extends Controller
             'statements' => CommissionStatement::query()->where('user_id', $doctor->id)->orderByDesc('id')->limit(40)->get()->map(fn (CommissionStatement $s) => $this->statementRow($s))->values(),
             'payments' => DoctorPayment::query()->where('user_id', $doctor->id)->orderByDesc('id')->limit(40)->get()->map(fn (DoctorPayment $p) => [
                 'id' => $p->id, 'number' => $p->number, 'amount' => $p->amount, 'paid_from' => $p->paid_from, 'paid_on' => $p->paid_on->toDateString(), 'reference' => $p->reference,
-                'status' => $p->status, 'void_reason' => $p->void_reason,
+                'status' => $p->status, 'void_reason' => $p->void_reason, 'can_void' => Branches::allows($p->branch_id),
             ])->values(),
             'balance'  => CommissionService::balance($doctor->id),
             'services' => Service::query()->where('is_active', true)->orderBy('seq')->get(['id', 'code', 'name', 'name_ar', 'category', 'price'])->all(),
@@ -97,7 +106,7 @@ class DoctorCommissionController extends Controller
         $companyId = auth()->user()->company_id;
 
         $data = $request->validate([
-            'starts_on'        => ['required', 'date'],
+            'starts_on'        => ['required', 'date', new Day],
             'percent'          => ['nullable', 'numeric', 'between:0,100'],
             'categories'       => ['present', 'array'],
             'categories.*'     => ['string', Rule::in(Service::CATEGORIES)],
@@ -144,7 +153,7 @@ class DoctorCommissionController extends Controller
 
     public function statement(CommissionStatement $statement): Response
     {
-        $statement->load(['doctor:id,name', 'lines.invoice:id,number', 'lines.patient:id,code,name,name_ar']);
+        $statement->load(['doctor:id,name', 'lines.invoice:id,number,branch_id,patient_id', 'lines.patient:id,code,name,name_ar']);
         $company = auth()->user()->company;
 
         return Inertia::render('Doctors/Statement', [
@@ -153,7 +162,7 @@ class DoctorCommissionController extends Controller
                 'base_total' => $statement->base_total, 'total' => $statement->total, 'cancel_reason' => $statement->cancel_reason,
                 'doctor' => ['id' => $statement->user_id, 'name' => $statement->doctor?->name],
                 'lines' => $statement->lines->map(fn (CommissionLine $l) => [
-                    'id' => $l->id, 'invoice_id' => $l->invoice_id, 'number' => $l->invoice?->number, 'date' => $l->invoice_date->toDateString(),
+                    'id' => $l->id, 'invoice_id' => $l->invoice_id, 'can_open' => Branches::allows($l->invoice?->branch_id), 'number' => $l->invoice?->number, 'date' => $l->invoice_date->toDateString(),
                     'patient' => ['id' => $l->patient_id, 'code' => $l->patient?->code, 'name' => $l->patient?->name, 'name_ar' => $l->patient?->name_ar],
                     'base' => $l->base, 'commission' => $l->commission,
                 ])->values(),
@@ -162,6 +171,7 @@ class DoctorCommissionController extends Controller
             'clinic'  => ['name' => $company->name, 'name_ar' => $company->name_ar, 'phone' => $company->phone],
             'currency' => $company->currency,
             'can_manage' => $this->manager(),
+            'can_cancel' => Branches::allows($statement->branch_id),
             'can_invoices' => \App\Support\Navigation::allows(auth()->user(), 'invoices'),
         ]);
     }
@@ -169,6 +179,7 @@ class DoctorCommissionController extends Controller
     public function cancel(Request $request, CommissionStatement $statement): RedirectResponse
     {
         $this->mustManage();
+        Branches::assertAllows($statement->branch_id);
         $data = $request->validate(['reason' => ['required', 'string', 'max:255']]);
 
         CommissionService::cancel($statement, auth()->user(), $data['reason']);
@@ -185,7 +196,7 @@ class DoctorCommissionController extends Controller
         $data = $request->validate([
             'amount'    => ['required', 'numeric', 'gt:0', 'max:99999999'],
             'paid_from' => ['required', Rule::in(['cash', 'bank'])],
-            'paid_on'   => ['required', 'date'],
+            'paid_on'   => ['required', 'date', new Day(Day::MONEY)],
             'reference' => ['nullable', 'string', 'max:255'],
         ]);
 
@@ -198,6 +209,7 @@ class DoctorCommissionController extends Controller
     public function voidPayment(Request $request, DoctorPayment $payment): RedirectResponse
     {
         $this->mustManage();
+        Branches::assertAllows($payment->branch_id);
         $data = $request->validate(['reason' => ['required', 'string', 'max:255']]);
 
         CommissionService::voidPayment($payment, auth()->user(), $data['reason']);
@@ -221,11 +233,12 @@ class DoctorCommissionController extends Controller
     private function mustBeDoctor(User $doctor): void
     {
         abort_unless($doctor->company_id === auth()->user()->company_id && $doctor->isPracticing(), 404);
+        abort_unless(Branches::pinned() === null || $doctor->branch_id === Branches::pinned(), 404);
     }
 
     private function contractRow(DoctorContract $c, bool $withFees = false): array
     {
-        $fees = $c->fees()->get();
+        $fees = $c->fees;
 
         return [
             'id' => $c->id, 'starts_on' => $c->starts_on->toDateString(), 'percent' => $c->percent, 'categories' => (array) $c->categories, 'fixed_monthly' => $c->fixed_monthly,

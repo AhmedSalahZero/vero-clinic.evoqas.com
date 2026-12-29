@@ -63,6 +63,12 @@ class Company extends Model
         'default_language'  => 'en',
     ];
 
+    /** The name for a page, a file or an email in this language. */
+    public function nameIn(string $locale): string
+    {
+        return $locale === 'ar' && $this->name_ar ? $this->name_ar : $this->name;
+    }
+
     /** One setting, falling back to the starting value. */
     public function setting(string $key, mixed $default = null): mixed
     {

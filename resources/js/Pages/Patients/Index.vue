@@ -9,11 +9,11 @@ import Person from '@/Components/Person.vue';
 import { useT } from '@/composables/useT';
 
 const props = defineProps({ patients: Object, filters: Object, counts: Object, tiles: Object, insurance_on: Boolean });
-const { t, pn } = useT();
+const { t, pn, nm } = useT();
 
 const f = reactive({ q: props.filters.q, payer: props.filters.payer });
 let timer;
-const refresh = () => router.get('/patients', { q: f.q || undefined, payer: f.payer || undefined }, { preserveState: true, replace: true });
+const refresh = () => router.get('/patients', { q: f.q || undefined, payer: f.payer || undefined }, { preserveScroll: true, preserveState: true, replace: true });
 const typing = () => { clearTimeout(timer); timer = setTimeout(refresh, 300); };
 const pick = (k) => { f.payer = k === 'all' ? '' : k; refresh(); };
 
@@ -51,7 +51,7 @@ const open = (p) => router.visit(`/patients/${p.id}`);
             </tr></thead>
             <tbody>
                 <tr v-for="p in patients.data" :key="p.id" class="rowlink" tabindex="0" @click="open(p)" @keydown.enter="open(p)">
-                    <td><Person :name="pn(p)" :idx="p.id"><template #sub><span dir="ltr">{{ p.code }}</span></template></Person></td>
+                    <td><Person :name="pn(p)" :idx="p.id"><template #sub><span dir="ltr">{{ p.code }}</span><span v-if="p.elsewhere" class="bd mute nodot" style="margin-inline-start:6px" data-elsewhere>{{ nm(p.elsewhere) || t('pt_no_branch') }}</span></template></Person></td>
                     <td>{{ p.age ?? '—' }} · {{ p.gender === 'M' ? t('pt_m') : t('pt_f') }}</td>
                     <td dir="ltr" style="text-align:start">{{ p.phone }}</td>
                     <td v-if="insurance_on">

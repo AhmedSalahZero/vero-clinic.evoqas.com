@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watchEffect } from 'vue';
 import { router, usePage } from '@inertiajs/vue3';
 import Icon from '@/Components/Icon.vue';
 import { useT } from '@/composables/useT';
@@ -9,6 +9,12 @@ const page = usePage();
 const { t } = useT();
 const isAr = computed(() => page.props.locale === 'ar');
 const theme = ref('light');
+
+// Switching the language does not reload the page, so <html> follows it here, as ShellLayout does for the signed-in pages.
+watchEffect(() => {
+    document.documentElement.setAttribute('lang', page.props.locale);
+    document.documentElement.setAttribute('dir', page.props.dir);
+});
 
 onMounted(() => {
     try { theme.value = localStorage.getItem('vero_theme') === 'dark' ? 'dark' : 'light'; } catch (e) { /* ignore */ }

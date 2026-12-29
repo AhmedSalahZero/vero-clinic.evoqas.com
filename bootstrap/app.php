@@ -13,6 +13,7 @@ use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\Request;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -132,6 +133,23 @@ return Application::configure(basePath: dirname(__DIR__))
             return back()->withErrors([
                 'email' => __('auth.throttle_requests', ['seconds' => $seconds]),
             ]);
+        });
+
+        // ── "Not any more" is a sentence, not an error page ────
+        //
+        // A button on a page that is a minute old (the patient was
+        // already moved, the bill is already issued) is refused with
+        // 422 and a reason. That answer is an error page of the
+        // framework, in English, over the page. Sent back as the
+        // reason of a refused form: the page shows it and keeps
+        // what was typed.
+        $exceptions->render(function (HttpException $e, Request $request) {
+            if ($e->getStatusCode() !== 422 || ! $request->header('X-Inertia') || $request->isMethod('GET') || $e->getMessage() === '') {
+                return null;
+            }
+
+            // as an error, not a flash message: a page that asks for one part only gets no flash, and the form would close as if it was saved
+            return back()->withErrors(['refused' => $e->getMessage()]);
         });
     })
     ->create();

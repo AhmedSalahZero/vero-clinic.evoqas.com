@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use App\Support\Concerns\BelongsToBranch;
 use App\Support\Concerns\BelongsToCompany;
+use App\Support\Concerns\BindsToBranch;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -11,7 +13,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /** One arrival on one day, from waiting to done. */
 class QueueEntry extends Model
 {
-    use HasFactory, BelongsToCompany;
+    use HasFactory, BelongsToCompany, BelongsToBranch, BindsToBranch;
 
     /** Someone who is still in the clinic. */
     public const ACTIVE = ['waiting', 'vitals', 'inconsult', 'billing'];
@@ -54,5 +56,12 @@ class QueueEntry extends Model
     public function appointment(): BelongsTo
     {
         return $this->belongsTo(Appointment::class);
+    }
+
+    /** A doctor keeps their own patients of the day, also in another branch. */
+    protected function branchRule(Builder $query, int $branch): void
+    {
+        $query->where($this->qualifyColumn('branch_id'), $branch)->orWhereNull($this->qualifyColumn('branch_id'))
+            ->orWhere($this->qualifyColumn('doctor_id'), auth()->id());
     }
 }

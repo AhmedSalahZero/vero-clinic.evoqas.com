@@ -24,8 +24,7 @@ class BillingPatientController extends Controller
             return response()->json(['patients' => []]);
         }
 
-        $all    = preg_replace('/\D+/', '', $q);
-        $digits = strlen($all) >= 6 ? ltrim(substr($all, -10), '0') : null;
+        $digits = Patient::phoneInSearch($q);
 
         $found = Patient::query()->where(function ($w) use ($q, $digits) {
             $w->where('name', 'like', "%{$q}%")->orWhere('name_ar', 'like', "%{$q}%")->orWhere('code', 'like', "%{$q}%")->orWhere('phone', 'like', "%{$q}%");

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\App;
 use App\Http\Controllers\Controller;
 use App\Models\Branch;
 use App\Models\StatementIssue;
+use App\Rules\Day;
 use App\Services\Audit;
 use App\Services\StatementService;
 use App\Support\FinancialRules;
@@ -59,7 +60,7 @@ class StatementController extends Controller
         return Inertia::render('Statements/Index', [
             'pack'      => StatementService::pack($user->company, $from, $to, $branch, $compare),
             'filters'   => ['from' => $from, 'to' => $to, 'branch' => $branch ?: '', 'compare' => $compare, 'tab' => $tab],
-            'branches'  => $this->branches(),
+            'branch_list'  => $this->branches(),
             'can_trace' => Navigation::allows($user, 'ledger'),
             'today'     => today()->toDateString(),
         ]);
@@ -74,7 +75,7 @@ class StatementController extends Controller
                 'id' => $i->id, 'number' => $i->number, 'from' => $i->period_from->toDateString(), 'to' => $i->period_to->toDateString(), 'is_draft' => $i->is_draft,
                 'prepared_by' => $i->prepared_by, 'issued_on' => $i->created_at->toDateString(), 'branch' => $i->data['branch'] ?? null,
             ])->values(),
-            'branches' => $this->branches(),
+            'branch_list' => $this->branches(),
             'defaults' => ['from' => today()->startOfYear()->toDateString(), 'to' => today()->toDateString()],
             'today'    => today()->toDateString(),
         ]);
@@ -84,8 +85,8 @@ class StatementController extends Controller
     {
         $user = auth()->user();
         $d = $request->validate([
-            'from'      => ['required', 'date', 'after_or_equal:'.FinancialRules::MIN_DATE, 'before_or_equal:to'],
-            'to'        => ['required', 'date', 'before_or_equal:today'],
+            'from'      => ['required', 'date', new Day, 'after_or_equal:'.FinancialRules::MIN_DATE, 'before_or_equal:to'],
+            'to'        => ['required', 'date', new Day, 'before_or_equal:today'],
             'branch_id' => ['nullable', 'integer', Rule::exists('branches', 'id')->where('company_id', $user->company_id)],
             'compare'   => ['nullable', 'boolean'],
         ]);

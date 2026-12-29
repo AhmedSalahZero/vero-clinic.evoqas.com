@@ -35,7 +35,7 @@ const print = () => window.print();
             <div>{{ nm(inv) }}</div>
         </div>
 
-        <table v-if="isLab" style="margin-top:22px">
+        <div v-if="isLab" class="tw-paper"><table style="margin-top:22px">
             <thead><tr><th>{{ t('lx_col_value') }}</th><th>{{ t('lx_col_result') }}</th><th>{{ t('lx_col_unit') }}</th><th>{{ t('lx_col_normal') }}</th><th></th></tr></thead>
             <tbody>
                 <tr v-for="r in rows" :key="r.id">
@@ -46,7 +46,7 @@ const print = () => window.print();
                     <td dir="ltr"><b v-if="MARK[r.flag]">{{ MARK[r.flag] }}</b></td>
                 </tr>
             </tbody>
-        </table>
+        </table></div>
 
         <template v-else>
             <h4 style="margin:22px 0 6px">{{ t('lx_findings') }}</h4>

@@ -15,7 +15,7 @@ const { t, nm, pn } = useT();
 
 const f = reactive({ q: props.filters.q, department: props.filters.department, status: props.filters.status });
 let timer;
-const refresh = () => router.get('/employees', { q: f.q || undefined, department: f.department || undefined, status: f.status === 'active' ? undefined : f.status }, { preserveState: true, replace: true });
+const refresh = () => router.get('/employees', { q: f.q || undefined, department: f.department || undefined, status: f.status === 'active' ? undefined : f.status }, { preserveScroll: true, preserveState: true, replace: true });
 const typing = () => { clearTimeout(timer); timer = setTimeout(refresh, 300); };
 const pickDept = (k) => { f.department = k === 'all' ? '' : k; refresh(); };
 const pickStatus = (k) => { f.status = k; refresh(); };

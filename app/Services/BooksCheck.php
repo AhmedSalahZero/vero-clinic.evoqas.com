@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Invoice;
 use App\Models\SupplierBill;
 use App\Support\LedgerMath;
+use App\Support\PackageMath;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -113,13 +114,15 @@ class BooksCheck
     }
 
     /** What the clinic owes suppliers in the books (account 2000, a credit) against what the supplier bills still say is unpaid. */
-    /** VAT we charged and still owe: the books against the invoices, less credit notes and what was paid to the tax office. */
+    /** VAT we charged and still owe: the books against the invoices, less credit notes, the sessions a cancelled package never gave, and what was paid to the tax office. */
     private static function vatOutput(int $companyId): array
     {
         $inv = (float) \App\Models\Invoice::withoutGlobalScopes()->where('company_id', $companyId)->where('status', 'issued')->sum('vat_amount');
         $cn  = (float) \App\Models\CreditNote::withoutGlobalScopes()->where('company_id', $companyId)->sum('vat_amount');
         $paid = TaxService::paid($companyId, 'vat', null, null);
-        $other = $inv - $cn - $paid;
+        $packs = \App\Models\PatientPackage::withoutGlobalScopes()->where('company_id', $companyId)->where('status', 'cancelled')->where('vat', '>', 0)->get()
+            ->sum(fn ($p) => PackageMath::cancel((float) $p->value, (float) $p->discount, (float) $p->vat, (float) $p->recognized)['vat']);
+        $other = $inv - $cn - $packs - $paid;
         $ledger = -self::ledger($companyId, '2100');
 
         return self::result('vat_output', abs($ledger - $other) <= 0.004, $ledger, $other);

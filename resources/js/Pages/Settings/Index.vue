@@ -36,7 +36,7 @@ const saveBranch = () => {
     const done = { preserveScroll: true, onSuccess: () => (open.value = false) };
     editing.value ? bf.patch(`/settings/branches/${editing.value.id}`, done) : bf.post('/settings/branches', done);
 };
-const toggleBranch = (b) => router.patch(`/settings/branches/${b.id}/toggle-active`, {}, { preserveScroll: true });
+const toggleBranch = (b) => router.patch(`/settings/branches/${b.id}/toggle-active`, { on: !b.is_active }, { preserveScroll: true });
 
 const months = Array.from({ length: 12 }, (_, i) => i + 1);
 </script>

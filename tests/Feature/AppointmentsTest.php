@@ -173,7 +173,7 @@ class AppointmentsTest extends TestCase
         $this->makeUser(UserRole::Doctor, Company::factory()->create());
 
         $this->actingAs($this->frontDesk())->get('/appointments?date=2026-11-01')->assertOk()->assertInertia(fn (Assert $p) => $p
-            ->has('doctors', 1)->has('noshows', 1)->where('noshows.0.doctor.name', $doctor->name)->has('waiting', 1)->where('waiting.0.doctor.name', $doctor->name));
+            ->has('doctors', 1)->has('noshows', 1)->where('noshows.0.doctor.name', $doctor->name)->has('waiting', 1)->where('waiting.0.doctor.name', $doctor->name)->where('waiting.0.doctor.id', $doctor->id)->where('waiting.0.doctor.branch_id', $doctor->branch_id));
     }
 
     public function test_a_switched_off_doctor_is_not_a_column_unless_they_still_have_that_day_booked(): void

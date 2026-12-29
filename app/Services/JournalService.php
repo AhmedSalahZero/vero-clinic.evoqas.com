@@ -3,14 +3,13 @@
 namespace App\Services;
 
 use App\Models\Account;
-use App\Models\Company;
 use App\Models\JournalEntry;
 use App\Models\JournalLine;
 use App\Support\JournalMath;
 use App\Support\Numbering;
+use App\Support\OneAtATime;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\DB;
 
 /**
  * The posting engine. It is the only way an entry gets into the books:
@@ -36,12 +35,10 @@ class JournalService
             throw new \InvalidArgumentException("The journal entry cannot be posted: {$problem}");
         }
 
-        AccountingPeriods::assertOpen($companyId, $date, $field);
-        TaxService::assertVatOpen($companyId, $date, array_column($lines, 'account'), $field);
-
-        return DB::transaction(function () use ($companyId, $date, $memo, $lines, $source, $branchId, $userId, $reverses, $reason, $opening) {
-            // One posting at a time per organization, so numbers never repeat.
-            Company::query()->whereKey($companyId)->lockForUpdate()->first();
+        // One posting at a time per organization, so numbers never repeat and a month cannot be closed in between.
+        return OneAtATime::run($companyId, function () use ($companyId, $date, $memo, $lines, $source, $branchId, $userId, $reverses, $reason, $opening, $field) {
+            AccountingPeriods::assertOpen($companyId, $date, $field);
+            TaxService::assertVatOpen($companyId, $date, array_column($lines, 'account'), $field);
 
             $ids = Account::withoutGlobalScopes()->where('company_id', $companyId)->whereIn('code', array_unique(array_column($lines, 'account')))->pluck('id', 'code');
             foreach ($lines as $l) {
@@ -71,6 +68,7 @@ class JournalService
 
     /**
      * Undo an entry with an opposite one. Refused when it was already reversed, or when it is itself a reversal.
+     * The opposite of an opening entry is an opening entry too: clearing the starting position is not a movement of the year.
      * The opposite entry is dated TODAY unless a date is given (decision D-1). The original's month must still be open.
      *
      * @throws \LogicException
@@ -82,8 +80,7 @@ class JournalService
             throw new \LogicException('A reversal cannot be reversed again.');
         }
 
-        // Lock the original first, so two people cannot reverse it at the same moment.
-        return DB::transaction(function () use ($entry, $reason, $userId, $on, $field) {
+        return OneAtATime::run($entry->company_id, function () use ($entry, $reason, $userId, $on, $field) {
             $fresh = JournalEntry::withoutGlobalScopes()->whereKey($entry->id)->lockForUpdate()->firstOrFail();
 
             if (JournalEntry::withoutGlobalScopes()->where('reverses_id', $fresh->id)->exists()) {
@@ -104,7 +101,7 @@ class JournalService
                 $source->exists = true;
             }
 
-            return self::post($fresh->company_id, $date, "Reversal of {$fresh->number} — {$reason}", $lines, $source, $fresh->branch_id, $userId, $field, $fresh->id, $reason);
+            return self::post($fresh->company_id, $date, "Reversal of {$fresh->number} — {$reason}", $lines, $source, $fresh->branch_id, $userId, $field, $fresh->id, $reason, (bool) $fresh->is_opening_balance);
         });
     }
 }

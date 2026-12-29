@@ -38,6 +38,32 @@ class TranslationsTest extends TestCase
         $this->assertSame($en, $ar);
     }
 
+    /** A refusal in Arabic names the box in Arabic and is an Arabic sentence: not "The lines.0.quantity field must be between 1 and 99". */
+    public function test_a_refused_form_is_answered_in_arabic(): void
+    {
+        $ar     = require "{$this->lang}/ar/validation.php";
+        $rules  = 'accepted|after|after_or_equal|array|before|before_or_equal|between|boolean|confirmed|current_password|date|date_format|distinct|email|exists|extensions|file|gt|image|in|integer|list|max|mimes|mimetypes|min|numeric|present|prohibited|regex|required|required_if|required_unless|required_with|required_without|size|string|unique|url';
+        $first  = 'bail|required|nullable|sometimes|present|array|integer|string|boolean|file|email|numeric';
+        $fields = $used = [];
+
+        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(dirname(__DIR__, 2).'/app/Http')) as $file) {
+            if (! $file->isFile() || $file->getExtension() !== 'php') {
+                continue;
+            }
+            preg_match_all("/'([a-zA-Z_][\\w.*]*)'\\s*=>\\s*(?:\\[\\s*'(?:{$first})[\\w:',]|'(?:required|nullable)[|'])[^\\n]*/", (string) file_get_contents($file->getPathname()), $found, PREG_SET_ORDER);
+            foreach ($found as $f) {
+                $fields[$f[1]] = true;
+                preg_match_all("/'({$rules})(?=[':|])/", substr($f[0], strpos($f[0], '=>')), $r);
+                $used += array_flip($r[1]);
+            }
+        }
+
+        $this->assertGreaterThan(250, count($fields), 'the forms were read');
+        $this->assertGreaterThan(20, count($used));
+        $this->assertSame([], array_values(array_diff(array_keys($fields), array_keys($ar['attributes']))), 'boxes without an Arabic name');
+        $this->assertSame([], array_values(array_diff(array_keys($used), array_keys($ar))), 'rules without an Arabic sentence');
+    }
+
     public function test_every_file_has_the_same_keys_and_no_empty_text(): void
     {
         foreach (glob("{$this->lang}/en/*.php") as $file) {
@@ -73,9 +99,12 @@ class TranslationsTest extends TestCase
             foreach ($en as $key => $text) {
                 preg_match_all('/:([a-z_]+)/i', (string) $text, $e);
                 preg_match_all('/:([a-z_]+)/i', (string) ($ar[$key] ?? ''), $a);
-                sort($e[1]);
-                sort($a[1]);
-                $this->assertSame($e[1], $a[1], "{$name}: '{$key}' placeholders differ");
+                // a counted sentence says :days once per form, and Arabic has more forms than English
+                $names = fn (array $found, string $in) => str_contains($in, '|[') ? array_values(array_unique($found)) : $found;
+                [$e, $a] = [$names($e[1], (string) $text), $names($a[1], (string) $ar[$key])];
+                sort($e);
+                sort($a);
+                $this->assertSame($e, $a, "{$name}: '{$key}' placeholders differ");
             }
         }
     }

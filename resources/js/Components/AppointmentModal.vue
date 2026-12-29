@@ -8,8 +8,8 @@ import { useT } from '@/composables/useT';
 // Book an appointment, or change one. Every change of doctor, day, time, length or patient is checked
 // with the server at once: free, on leave, outside the working hours, or already taken.
 const props = defineProps({
-    initial: { type: Object, required: true },   // id? patient? doctor_id date time duration service_id branch_id notes reminder waiting_id
-    doctors: Array, services: Array, branch_list: Array, insuranceOn: Boolean, currentBranch: { type: Number, default: null },
+    initial: { type: Object, required: true },   // id? patient? doctor_id doctor? date time duration service_id branch_id notes reminder waiting_id
+    doctors: Array, services: Array, branch_list: Array, insuranceOn: Boolean, currentBranch: { type: Number, default: null }, branchLocked: { type: Boolean, default: false },   // locked: the person books in their own branch
 });
 const emit = defineEmits(['close']);
 const { t, tt, nm, pn } = useT();
@@ -17,15 +17,23 @@ const { t, tt, nm, pn } = useT();
 const editing = !!props.initial.id;
 const i = props.initial;
 
+// the doctor a waiting patient asked for is offered too when the branch picked at the top is not his
+const known = computed(() => (props.branchLocked || !i.doctor || props.doctors.some((d) => d.id === i.doctor.id) ? props.doctors : [...props.doctors, i.doctor]));
+// the doctors who may be booked here, and the one an appointment being moved already has
+const choices = computed(() => known.value.filter((d) => d.bookable !== false || (editing && d.id === i.doctor_id)));
+// Another doctor never takes the place of the one who was asked for: the field is empty, and somebody of one branch has to choose.
+const offered = choices.value.some((d) => d.id === i.doctor_id);
+const first = i.doctor_id ? (offered || !props.branchLocked ? i.doctor_id : null) : choices.value[0]?.id ?? null;
+
 const patient = ref(i.patient ?? null);
 const form = useForm({
-    patient_id: i.patient?.id ?? null, doctor_id: i.doctor_id ?? props.doctors[0]?.id ?? null, service_id: i.service_id ?? '',
-    branch_id: i.branch_id ?? props.currentBranch ?? props.doctors.find((d) => d.id === (i.doctor_id ?? props.doctors[0]?.id))?.branch_id ?? props.branch_list[0]?.id ?? '', date: i.date, time: i.time ?? '', duration_minutes: i.duration ?? 20,
+    patient_id: i.patient?.id ?? null, doctor_id: first, service_id: i.service_id ?? '',
+    branch_id: i.branch_id ?? i.doctor?.branch_id ?? props.currentBranch ?? props.doctors.find((d) => d.id === first)?.branch_id ?? props.branch_list[0]?.id ?? '', date: i.date, time: i.time ?? '', duration_minutes: i.duration ?? 20,
     notes: i.notes ?? '', reminder: i.reminder ?? true, waiting_id: i.waiting_id ?? null,
 });
 watch(patient, (p) => { form.patient_id = p?.id ?? null; });
 
-const doctor = computed(() => props.doctors.find((d) => d.id === form.doctor_id));
+const doctor = computed(() => known.value.find((d) => d.id === form.doctor_id));
 const durations = computed(() => [...new Set([10, 15, 20, 30, 45, 60, 90, 120, Number(form.duration_minutes)])].filter(Boolean).sort((a, b) => a - b));
 
 // A service brings its usual length.
@@ -81,7 +89,7 @@ const title = computed(() => (editing ? t('ap_form_edit') : t('ap_form_title')))
                         <div v-if="form.errors.patient_id" class="err">{{ form.errors.patient_id }}</div></div>
 
                     <div class="fld"><label>{{ t('ap_doctor') }}</label>
-                        <select v-model="form.doctor_id" class="inp"><option v-for="d in doctors" :key="d.id" :value="d.id">{{ nm(d) }}<template v-if="d.specialty"> · {{ tt(d.specialty, d.specialty_ar) }}</template></option></select>
+                        <select v-model="form.doctor_id" class="inp"><option v-for="d in choices" :key="d.id" :value="d.id">{{ nm(d) }}<template v-if="d.specialty"> · {{ tt(d.specialty, d.specialty_ar) }}</template></option></select>
                         <div v-if="form.errors.doctor_id" class="err">{{ form.errors.doctor_id }}</div></div>
                     <div class="fld"><label>{{ t('ap_service') }}</label>
                         <select v-model="form.service_id" class="inp"><option value="">{{ t('ap_service_none') }}</option><option v-for="s in services" :key="s.id" :value="s.id">{{ nm(s) }}</option></select></div>
@@ -91,7 +99,7 @@ const title = computed(() => (editing ? t('ap_form_edit') : t('ap_form_title')))
 
                     <div class="fld"><label>{{ t('ap_duration') }}</label>
                         <select v-model.number="form.duration_minutes" class="inp"><option v-for="m in durations" :key="m" :value="m">{{ m }}</option></select></div>
-                    <div class="fld"><label>{{ t('ap_branch') }}</label>
+                    <div v-if="!branchLocked" class="fld"><label>{{ t('ap_branch') }}</label>
                         <select v-model="form.branch_id" class="inp"><option v-for="b in branch_list" :key="b.id" :value="b.id">{{ nm(b) }}</option></select></div>
 
                     <div class="fld full"><label>{{ t('ap_notes') }}</label><textarea v-model="form.notes" class="inp" :placeholder="t('ap_notes_ph')"></textarea></div>

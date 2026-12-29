@@ -6,7 +6,7 @@ import Icon from '@/Components/Icon.vue';
 import Attention from '@/Components/Dash/Attention.vue';
 import HBars from '@/Components/Charts/HBars.vue';
 import { useT } from '@/composables/useT';
-import { moneyAbs as money } from '@/lib/format';
+import { money } from '@/lib/format';
 
 // The branch manager: today in the branch.
 const props = defineProps({ d: Object });
@@ -28,13 +28,13 @@ const util = () => props.d.utilization.map((x) => ({ name: x.name, value: x.perc
 
     <div class="grid g-32">
         <Card :title="t('db_c_schedule')" acc="blue" pad0 data-card="schedule">
-            <table class="tbl dense"><tbody>
+            <div class="tw"><table class="tbl dense"><tbody>
                 <tr v-for="a in d.schedule" :key="a.id" data-appt>
                     <td class="num" dir="ltr">{{ a.time }}</td><td><b>{{ nm(a.patient) }}</b><div class="xs mute">{{ a.doctor }}<span v-if="a.service"> · {{ nm(a.service) }}</span></div></td>
                     <td><span class="bd nodot" :class="a.status === 'inconsult' ? 'info' : a.status === 'arrived' ? 'ok' : 'mute'">{{ t('db_st_' + a.status) }}</span></td>
                 </tr>
                 <tr v-if="!d.schedule.length"><td class="mute" style="text-align:center;padding:20px" data-none>{{ t('db_no_appts') }}</td></tr>
-            </tbody></table>
+            </tbody></table></div>
         </Card>
         <Card :title="t('db_c_util')" acc="violet" data-card="utilization"><HBars :items="util()" :format="(v) => v + '%'" :empty="t('db_none_yet')" /><div class="hint" style="margin-top:8px">{{ t('db_util_note') }}</div></Card>
     </div>

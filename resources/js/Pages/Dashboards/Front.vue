@@ -5,7 +5,7 @@ import Tile from '@/Components/Tile.vue';
 import Icon from '@/Components/Icon.vue';
 import Attention from '@/Components/Dash/Attention.vue';
 import { useT } from '@/composables/useT';
-import { moneyAbs as money } from '@/lib/format';
+import { money } from '@/lib/format';
 
 // The front desk: who is here, who is waiting, who has to pay.
 const props = defineProps({ d: Object });
@@ -23,7 +23,7 @@ const quick = [['users', 'db_q_patient', '/patients'], ['calendar', 'db_q_book',
 
     <div class="grid g-21">
         <Card :title="t('db_c_queue')" acc="blue" pad0 data-card="queue">
-            <table class="tbl dense">
+            <div class="tw"><table class="tbl dense">
                 <thead><tr><th>{{ t('db_col_arrived') }}</th><th>{{ t('db_col_patient') }}</th><th>{{ t('db_col_doctor') }}</th><th>{{ t('db_col_status') }}</th></tr></thead>
                 <tbody>
                     <tr v-for="q in d.queue" :key="q.id" data-queue-row>
@@ -32,7 +32,7 @@ const quick = [['users', 'db_q_patient', '/patients'], ['calendar', 'db_q_book',
                     </tr>
                     <tr v-if="!d.queue.length"><td colspan="4" class="mute" style="text-align:center;padding:20px" data-none>{{ t('db_queue_empty') }}</td></tr>
                 </tbody>
-            </table>
+            </table></div>
         </Card>
         <Card :title="t('db_c_quick')" acc="teal" data-card="quick">
             <div class="col"><Link v-for="[icon, key, href] in quick" :key="key" :href="href" class="btn line" style="justify-content:flex-start"><Icon :name="icon" size="sm" />{{ t(key) }}</Link></div>

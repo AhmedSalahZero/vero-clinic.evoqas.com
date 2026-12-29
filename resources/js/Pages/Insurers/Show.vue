@@ -10,7 +10,7 @@ const props = defineProps({ insurer: Object, contracts: Array, currency: String 
 const { t, nm } = useT();
 
 const badge = (s) => ({ active: 'ok', upcoming: 'info', expired: 'mute', switched_off: 'mute' }[s] ?? 'mute');
-const toggle = () => router.patch(`/insurers/${props.insurer.id}/toggle-active`, {}, { preserveScroll: true });
+const toggle = () => router.patch(`/insurers/${props.insurer.id}/toggle-active`, { on: !props.insurer.is_active }, { preserveScroll: true });
 const hasActive = () => props.contracts.some((c) => c.state === 'active');
 </script>
 

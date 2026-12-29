@@ -9,9 +9,11 @@ use App\Models\ClaimPayment;
 use App\Models\Insurer;
 use App\Models\Invoice;
 use App\Models\JournalEntry;
+use App\Rules\Day;
 use App\Services\Audit;
 use App\Services\ClaimService;
 use App\Support\Aging;
+use App\Support\Branches;
 use App\Support\ClaimMath;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -30,24 +32,26 @@ class ClaimController extends Controller
         $status = (string) $request->query('status', '');
         $tab    = $request->query('tab') === 'aging' ? 'aging' : 'claims';
 
-        $claims = Claim::query()->with(['insurer:id,name,name_ar', 'lines' => fn ($l) => $l->where('state', 'open')])
+        $claims = Claim::query()->inMyBranch()->with(['insurer:id,name,name_ar', 'lines' => fn ($l) => $l->where('state', 'open')])
             ->when(in_array($status, Claim::STATUSES, true), fn ($b) => $b->where('status', $status))
             ->when($q !== '', fn ($b) => $b->where(fn ($w) => $w->where('number', 'like', "%{$q}%")->orWhere('reference', 'like', "%{$q}%")->orWhereHas('insurer', fn ($i) => $i->where('name', 'like', "%{$q}%")->orWhere('name_ar', 'like', "%{$q}%"))))
             ->orderByDesc('id')->paginate(25)->withQueryString()->through(fn (Claim $c) => $this->row($c));
 
-        $approved = Claim::query()->with(['lines' => fn ($l) => $l->where('state', 'open')])->where('status', 'approved')->get();
-        $rejected = Claim::query()->with(['lines' => fn ($l) => $l->where('state', 'open')])->where('status', 'rejected')->get();
+        $approved = Claim::query()->inMyBranch()->with(['lines' => fn ($l) => $l->where('state', 'open')])->where('status', 'approved')->get();
+        $rejected = Claim::query()->inMyBranch()->with(['lines' => fn ($l) => $l->where('state', 'open')])->where('status', 'rejected')->get();
         $since    = today()->subDays(90);
-        $paid     = ClaimPayment::query()->with('claim:id,submitted_on')->where('status', 'posted')->where('received_on', '>=', $since)->get();
+        $paid     = ClaimPayment::query()->inMyBranch()->with('claim:id,submitted_on')->where('status', 'posted')->where('received_on', '>=', $since)->get();
         $days     = $paid->filter(fn ($p) => $p->claim?->submitted_on)->map(fn ($p) => $p->claim->submitted_on->diffInDays($p->received_on, false));
+
+        $claimable = ClaimService::claimable()->reorder()->selectRaw('insurer_id, count(*) as n')->groupBy('insurer_id')->pluck('n', 'insurer_id');
 
         return Inertia::render('Claims/Index', [
             'claims'   => $claims,
             'filters'  => ['q' => $q, 'status' => $status],
             'tab'      => $tab,
-            'counts'   => ['all' => Claim::query()->count()] + collect(Claim::STATUSES)->mapWithKeys(fn ($s) => [$s => Claim::query()->where('status', $s)->count()])->all(),
+            'counts'   => ['all' => Claim::query()->inMyBranch()->count()] + collect(Claim::STATUSES)->mapWithKeys(fn ($s) => [$s => Claim::query()->inMyBranch()->where('status', $s)->count()])->all(),
             'tiles'    => [
-                'sent'      => (float) Claim::query()->whereIn('status', ['submitted', 'pending'])->sum('claimed_amount'),
+                'sent'      => (float) Claim::query()->inMyBranch()->whereIn('status', ['submitted', 'pending'])->sum('claimed_amount'),
                 'approved'  => round($approved->sum(fn (Claim $c) => $c->lines->sum(fn (ClaimInvoice $l) => $l->balance()['payable'])), 2),
                 'rejected'  => round($rejected->sum(fn (Claim $c) => $c->lines->sum(fn (ClaimInvoice $l) => $l->balance()['rejected_left'])), 2),
                 'rejected_count' => $rejected->count(),
@@ -56,7 +60,7 @@ class ClaimController extends Controller
             ],
             'insurers' => Insurer::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'name_ar'])->map(fn ($i) => [
                 'id' => $i->id, 'name' => $i->name, 'name_ar' => $i->name_ar,
-                'claimable' => ClaimService::claimable($i->id)->count(),
+                'claimable' => (int) $claimable->get($i->id, 0),
             ])->values(),
             'aging'    => $tab === 'aging' ? $this->aging() : null,
             'currency' => auth()->user()->company->currency,
@@ -180,7 +184,7 @@ class ClaimController extends Controller
 
     public function submit(Request $request, Claim $claim): RedirectResponse
     {
-        $d = $request->validate(['submitted_on' => ['nullable', 'date', 'before_or_equal:today'], 'reference' => ['nullable', 'string', 'max:100']]);
+        $d = $request->validate(['submitted_on' => ['nullable', 'date', new Day(Day::MONEY), 'before_or_equal:today'], 'reference' => ['nullable', 'string', 'max:100']]);
 
         $claim = ClaimService::submit($claim, auth()->user(), $d['submitted_on'] ?? null, $d['reference'] ?? null);
 
@@ -242,7 +246,7 @@ class ClaimController extends Controller
             'gross'       => ['nullable', 'numeric', 'gt:0', 'max:999999999'],
             'withheld'    => ['nullable', 'numeric', 'min:0', 'max:999999999'],
             'reference'   => ['nullable', 'string', 'max:100'],
-            'received_on' => ['nullable', 'date', 'before_or_equal:today'],
+            'received_on' => ['nullable', 'date', new Day(Day::MONEY), 'before_or_equal:today'],
         ]);
 
         $payment = ClaimService::pay($claim, auth()->user(), $d);
@@ -280,7 +284,7 @@ class ClaimController extends Controller
     private function aging(): array
     {
         $asOf     = today()->toDateString();
-        $invoices = Invoice::query()->with('insurer:id,name,name_ar,credit_terms_days')->where('status', 'issued')->whereNotNull('insurer_id')->where('insurer_share', '>', 0.004)
+        $invoices = Invoice::query()->inMyBranch()->with('insurer:id,name,name_ar,credit_terms_days')->where('status', 'issued')->whereNotNull('insurer_id')->where('insurer_share', '>', 0.004)
             ->whereRaw('(insurer_share - insurer_credited_amount - insurer_paid_amount - insurer_written_off_amount) > 0.004')->get();
 
         $inClaim = ClaimInvoice::query()->whereIn('invoice_id', $invoices->pluck('id'))->where('state', 'open')->pluck('invoice_id')->flip();
@@ -301,12 +305,13 @@ class ClaimController extends Controller
         }
 
         $total  = round(array_sum($totals), 2);
-        $ledger = (float) DB::table('journal_lines as l')->join('accounts as a', 'a.id', '=', 'l.account_id')->where('l.company_id', auth()->user()->company_id)->where('a.code', '1110')
+        // the entries of what insurers pay carry no branch, so the books can only be compared for the whole group
+        $ledger = Branches::pinned() !== null ? null : (float) DB::table('journal_lines as l')->join('accounts as a', 'a.id', '=', 'l.account_id')->where('l.company_id', auth()->user()->company_id)->where('a.code', '1110')
             ->selectRaw('coalesce(sum(l.debit) - sum(l.credit), 0) as b')->value('b');
 
         return [
             'as_of' => $asOf, 'buckets' => Aging::BUCKETS, 'rows' => collect($rows)->sortByDesc('total')->values(), 'totals' => $totals, 'total' => $total,
-            'unclaimed' => round($unclaimed, 2), 'ledger' => round($ledger, 2), 'difference' => round($ledger - $total, 2),
+            'unclaimed' => round($unclaimed, 2), 'ledger' => $ledger === null ? null : round($ledger, 2), 'difference' => $ledger === null ? null : round($ledger - $total, 2),
         ];
     }
 

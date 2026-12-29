@@ -21,9 +21,9 @@ class Supplier extends Model
         return $this->hasMany(SupplierBill::class);
     }
 
-    /** What the clinic still owes this supplier over all its bills. */
+    /** What the clinic still owes this supplier over all its bills (for a pinned person: the bills of their branch). */
     public function owed(): float
     {
-        return round((float) $this->bills()->where('status', 'posted')->selectRaw('coalesce(sum(payable - paid_amount), 0) as o')->value('o'), 2);
+        return round((float) $this->bills()->inMyBranch()->where('status', 'posted')->selectRaw('coalesce(sum(payable - paid_amount), 0) as o')->value('o'), 2);
     }
 }

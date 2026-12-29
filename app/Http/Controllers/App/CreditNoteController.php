@@ -7,6 +7,7 @@ use App\Models\CreditNote;
 use App\Models\Invoice;
 use App\Services\Audit;
 use App\Services\CreditNoteService;
+use App\Support\Branches;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -48,7 +49,7 @@ class CreditNoteController extends Controller
             'lines' => $creditNote->lines->map(fn ($l) => [
                 'name' => $l->invoiceLine->name, 'name_ar' => $l->invoiceLine->name_ar, 'quantity' => $l->quantity, 'amount' => (float) $l->amount, 'discount' => (float) $l->discount, 'vat' => (float) $l->vat,
             ])->values(),
-            'invoice' => ['id' => $creditNote->invoice->id, 'number' => $creditNote->invoice->number],
+            'invoice' => ['id' => $creditNote->invoice->id, 'can_open' => Branches::canSee($creditNote->invoice), 'number' => $creditNote->invoice->number],
             'patient' => ['id' => $creditNote->patient->id, 'code' => $creditNote->patient->code, 'name' => $creditNote->patient->name, 'name_ar' => $creditNote->patient->name_ar],
             'main_currency' => $company->currency,
             'clinic' => ['name' => $company->name, 'name_ar' => $company->name_ar, 'tax_number' => $company->tax_number, 'phone' => $company->phone],

@@ -7,13 +7,13 @@ use App\Models\ClaimInvoice;
 use App\Models\ClaimPayment;
 use App\Models\ClaimPaymentLine;
 use App\Models\ClaimWriteoff;
-use App\Models\Company;
 use App\Models\Insurer;
 use App\Models\Invoice;
 use App\Models\JournalEntry;
 use App\Models\User;
 use App\Support\ClaimMath;
 use App\Support\Numbering;
+use App\Support\OneAtATime;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -40,9 +40,9 @@ class ClaimService
     public const MAX_INVOICES = 200;
 
     /** The insured invoices of an insurer that can go in a claim now: issued, still owed, and in no claim. */
-    public static function claimable(int $insurerId): Builder
+    public static function claimable(?int $insurerId = null): Builder
     {
-        return Invoice::query()->where('status', 'issued')->where('insurer_id', $insurerId)->where('insurer_share', '>', 0.004)
+        return Invoice::query()->inMyBranch()->where('status', 'issued')->when($insurerId !== null, fn ($q) => $q->where('insurer_id', $insurerId), fn ($q) => $q->whereNotNull('insurer_id'))->where('insurer_share', '>', 0.004)
             ->whereRaw('(invoices.insurer_share - invoices.insurer_credited_amount - invoices.insurer_paid_amount - invoices.insurer_written_off_amount) > 0.004')
             ->whereNotExists(fn ($q) => $q->select(DB::raw(1))->from('claim_invoices')->whereColumn('claim_invoices.invoice_id', 'invoices.id')->where('claim_invoices.state', 'open'))
             ->orderBy('invoice_date')->orderBy('id');
@@ -52,9 +52,7 @@ class ClaimService
 
     public static function create(User $by, Insurer $insurer, array $invoiceIds, ?string $reference = null, ?string $notes = null): Claim
     {
-        return DB::transaction(function () use ($by, $insurer, $invoiceIds, $reference, $notes) {
-            Company::query()->whereKey($insurer->company_id)->lockForUpdate()->first();
-
+        return OneAtATime::run($insurer->company_id, function () use ($by, $insurer, $invoiceIds, $reference, $notes) {
             $ids      = array_values(array_unique(array_map('intval', $invoiceIds)));
             $invoices = self::pick($insurer->id, $ids);
 
@@ -75,10 +73,9 @@ class ClaimService
 
     public static function add(Claim $claim, array $invoiceIds): Claim
     {
-        self::assertDraft($claim);
+        return self::change($claim, function (Claim $claim) use ($invoiceIds) {
+            self::assertDraft($claim);
 
-        return DB::transaction(function () use ($claim, $invoiceIds) {
-            $claim    = Claim::query()->whereKey($claim->id)->lockForUpdate()->firstOrFail();
             $have     = $claim->lines()->count();
             $invoices = self::pick($claim->insurer_id, array_values(array_unique(array_map('intval', $invoiceIds))), $have);
 
@@ -90,42 +87,50 @@ class ClaimService
 
     public static function remove(Claim $claim, int $invoiceId): Claim
     {
-        self::assertDraft($claim);
+        return self::change($claim, function (Claim $claim) use ($invoiceId) {
+            self::assertDraft($claim);
 
-        $claim->lines()->where('invoice_id', $invoiceId)->delete();
+            $claim->lines()->where('invoice_id', $invoiceId)->delete();
 
-        return self::refresh($claim);
+            return self::refresh($claim);
+        });
     }
 
     public static function delete(Claim $claim): void
     {
-        self::assertDraft($claim);
+        self::change($claim, function (Claim $claim) {
+            self::assertDraft($claim);
 
-        $claim->delete();           // its lines go with it
+            $claim->delete();           // its lines go with it
+        });
     }
 
     // ── sending it and the insurer's answer ─────────────────────────────
 
     public static function submit(Claim $claim, User $by, Carbon|string|null $on = null, ?string $reference = null): Claim
     {
-        self::assertDraft($claim);
+        return self::change($claim, function (Claim $claim) use ($by, $on, $reference) {
+            self::assertDraft($claim);
 
-        if (! $claim->lines()->where('state', 'open')->exists()) {
-            throw ValidationException::withMessages(['invoices' => __('ui.bl_claim_no_invoices')]);
-        }
+            if (! $claim->lines()->where('state', 'open')->exists()) {
+                throw ValidationException::withMessages(['invoices' => __('ui.bl_claim_no_invoices')]);
+            }
 
-        $claim->update(['status' => 'submitted', 'submitted_on' => Carbon::parse($on ?? today())->toDateString(), 'submitted_by' => $by->id, 'reference' => $reference ?: $claim->reference]);
+            $claim->update(['status' => 'submitted', 'submitted_on' => Carbon::parse($on ?? today())->toDateString(), 'submitted_by' => $by->id, 'reference' => $reference ?: $claim->reference]);
 
-        return self::refresh($claim);
+            return self::refresh($claim);
+        });
     }
 
     public static function markPending(Claim $claim): Claim
     {
-        self::assertState($claim, ['submitted']);
+        return self::change($claim, function (Claim $claim) {
+            self::assertState($claim, ['submitted']);
 
-        $claim->update(['status' => 'pending']);
+            $claim->update(['status' => 'pending']);
 
-        return self::refresh($claim);
+            return self::refresh($claim);
+        });
     }
 
     /**
@@ -133,10 +138,9 @@ class ClaimService
      */
     public static function respond(Claim $claim, array $answers): Claim
     {
-        self::assertState($claim, ['submitted', 'pending']);
+        return self::change($claim, function (Claim $claim) use ($answers) {
+            self::assertState($claim, ['submitted', 'pending']);
 
-        return DB::transaction(function () use ($claim, $answers) {
-            $claim = Claim::query()->whereKey($claim->id)->lockForUpdate()->firstOrFail();
             $lines = $claim->lines()->where('state', 'open')->get();
             $given = collect($answers)->keyBy(fn ($a) => (int) $a['claim_invoice_id']);
 
@@ -176,9 +180,7 @@ class ClaimService
     {
         self::assertMoneyRole($by);
 
-        return DB::transaction(function () use ($claim, $by, $d) {
-            $claim = Claim::query()->whereKey($claim->id)->lockForUpdate()->firstOrFail();
-
+        return self::change($claim, function (Claim $claim) use ($by, $d) {
             if ($claim->status !== 'approved') {
                 throw ValidationException::withMessages(['gross' => __('ui.bl_claim_not_payable')]);
             }
@@ -219,7 +221,6 @@ class ClaimService
             $net      = round($gross - $withheld, 2);
             $on       = Carbon::parse($d['received_on'] ?? today())->startOfDay();
 
-            Company::query()->whereKey($claim->company_id)->lockForUpdate()->first();
             $ym  = Numbering::ym($on->year, $on->month);
             $seq = ((int) ClaimPayment::withoutGlobalScopes()->where('company_id', $claim->company_id)->where('series_ym', $ym)->max('seq')) + 1;
 
@@ -253,10 +254,11 @@ class ClaimService
     public static function voidPayment(ClaimPayment $payment, User $by, string $reason): ClaimPayment
     {
         self::assertMoneyRole($by);
-        abort_unless($payment->status === 'posted', 422, __('ui.bl_claim_payment_voided'));
 
-        return DB::transaction(function () use ($payment, $by, $reason) {
+        return OneAtATime::run($payment->company_id, function () use ($payment, $by, $reason) {
             $payment = ClaimPayment::query()->whereKey($payment->id)->lockForUpdate()->firstOrFail();
+            abort_unless($payment->status === 'posted', 422, __('ui.bl_claim_payment_voided'));
+            CashBalance::assertBankEnough((float) $payment->net, CashBalance::ledger($payment->company_id, null, '1010'), 'payment');
 
             JournalService::reverse(JournalEntry::withoutGlobalScopes()->findOrFail($payment->journal_entry_id), "Claim payment {$payment->number} voided: {$reason}", $by->id, null, 'payment');
 
@@ -282,9 +284,10 @@ class ClaimService
     public static function writeOff(Claim $claim, User $by, int $claimInvoiceId, float $amount, string $reason): ClaimWriteoff
     {
         self::assertMoneyRole($by);
-        self::assertState($claim, ['submitted', 'pending', 'approved', 'rejected']);
 
-        return DB::transaction(function () use ($claim, $by, $claimInvoiceId, $amount, $reason) {
+        return self::change($claim, function (Claim $claim) use ($by, $claimInvoiceId, $amount, $reason) {
+            self::assertState($claim, ['submitted', 'pending', 'approved', 'rejected']);
+
             $line = ClaimInvoice::query()->where('claim_id', $claim->id)->where('state', 'open')->whereKey($claimInvoiceId)->lockForUpdate()->first()
                 ?? throw ValidationException::withMessages(['claim_invoice_id' => __('ui.bl_claim_line')]);
 
@@ -318,40 +321,58 @@ class ClaimService
     /** An invoice the insurer rejected completely is taken out of the claim, so it can be corrected and claimed again. */
     public static function release(Claim $claim, int $claimInvoiceId): Claim
     {
-        self::assertState($claim, ['approved', 'rejected']);
+        return self::change($claim, function (Claim $claim) use ($claimInvoiceId) {
+            self::assertState($claim, ['approved', 'rejected']);
 
-        $line = $claim->lines()->where('state', 'open')->whereKey($claimInvoiceId)->first();
+            $line = $claim->lines()->where('state', 'open')->whereKey($claimInvoiceId)->first();
 
-        if (! $line || $line->approved === null || (float) $line->approved > 0.004 || (float) $line->paid > 0 || (float) $line->written_off > 0) {
-            throw ValidationException::withMessages(['claim_invoice_id' => __('ui.bl_claim_nothing_to_release')]);
-        }
+            if (! $line || $line->approved === null || (float) $line->approved > 0.004 || (float) $line->paid > 0 || (float) $line->written_off > 0) {
+                throw ValidationException::withMessages(['claim_invoice_id' => __('ui.bl_claim_nothing_to_release')]);
+            }
 
-        $line->update(['state' => 'returned']);
+            $line->update(['state' => 'returned']);
 
-        return self::refresh($claim);
+            return self::refresh($claim);
+        });
     }
 
     /** The invoices the insurer rejected completely go back to "sent": the same claim, a new submission. */
     public static function resubmit(Claim $claim, User $by): Claim
     {
-        self::assertState($claim, ['rejected']);
+        return self::change($claim, function (Claim $claim) use ($by) {
+            self::assertState($claim, ['rejected']);
 
-        $lines = $claim->lines()->where('state', 'open')->get()->filter(fn (ClaimInvoice $l) => $l->approved !== null && (float) $l->approved <= 0.004 && (float) $l->paid == 0 && (float) $l->written_off == 0);
+            $lines = $claim->lines()->where('state', 'open')->get()->filter(fn (ClaimInvoice $l) => $l->approved !== null && (float) $l->approved <= 0.004 && (float) $l->paid == 0 && (float) $l->written_off == 0);
 
-        if ($lines->isEmpty()) {
-            throw ValidationException::withMessages(['claim' => __('ui.bl_claim_nothing_to_resubmit')]);
-        }
+            if ($lines->isEmpty()) {
+                throw ValidationException::withMessages(['claim' => __('ui.bl_claim_nothing_to_resubmit')]);
+            }
 
-        foreach ($lines as $l) {
-            $l->update(['approved' => null, 'reason' => null]);
-        }
+            foreach ($lines as $l) {
+                $l->update(['approved' => null, 'reason' => null]);
+            }
 
-        $claim->update(['status' => 'submitted', 'submitted_on' => today()->toDateString(), 'submitted_by' => $by->id, 'responded_on' => null]);
+            $claim->update(['status' => 'submitted', 'submitted_on' => today()->toDateString(), 'submitted_by' => $by->id, 'responded_on' => null]);
 
-        return self::refresh($claim);
+            return self::refresh($claim);
+        });
     }
 
     // ── helpers ─────────────────────────────────────────────────────────
+
+    /**
+     * Every change of a claim goes through here: one at a time, on the claim as it is now. Check its state inside.
+     *
+     * @template T
+     *
+     * @param callable(Claim): T $work
+     *
+     * @return T
+     */
+    private static function change(Claim $claim, callable $work): mixed
+    {
+        return OneAtATime::run($claim->company_id, fn () => $work(Claim::query()->whereKey($claim->id)->lockForUpdate()->firstOrFail()));
+    }
 
     /** Work the totals and the status of a claim out from its lines. */
     public static function refresh(Claim $claim): Claim

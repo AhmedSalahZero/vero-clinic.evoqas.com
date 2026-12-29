@@ -32,6 +32,6 @@ class DoctorContract extends Model
     /** The shape the calculation wants: ['percent' => ?float, 'categories' => [...], 'fees' => [service_id => fee]]. */
     public function terms(): array
     {
-        return ['percent' => $this->percent, 'categories' => (array) $this->categories, 'fees' => $this->fees()->pluck('fee', 'service_id')->map(fn ($f) => (float) $f)->all()];
+        return ['percent' => $this->percent, 'categories' => (array) $this->categories, 'fees' => $this->fees->pluck('fee', 'service_id')->map(fn ($f) => (float) $f)->all()];
     }
 }

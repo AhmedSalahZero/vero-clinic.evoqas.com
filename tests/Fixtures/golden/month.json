@@ -1,0 +1,11113 @@
+{
+ "_about": "Written by make.py from the rules in docs/. Do not edit by hand. Money the finance expert confirms: the rules, not these numbers.",
+ "events": [
+  {
+   "n": 0,
+   "at": "2035-11-01 09:00",
+   "who": "owner",
+   "do": "service",
+   "key": "consult",
+   "category": "cons",
+   "price": 500.0,
+   "taxable": false
+  },
+  {
+   "n": 1,
+   "at": "2035-11-01 09:00",
+   "who": "owner",
+   "do": "service",
+   "key": "dressing",
+   "category": "proc",
+   "price": 99.99,
+   "taxable": false
+  },
+  {
+   "n": 2,
+   "at": "2035-11-01 09:00",
+   "who": "owner",
+   "do": "service",
+   "key": "laser",
+   "category": "derm",
+   "price": 1000.0,
+   "taxable": true
+  },
+  {
+   "n": 3,
+   "at": "2035-11-01 09:00",
+   "who": "owner",
+   "do": "service",
+   "key": "filling",
+   "category": "dent",
+   "price": 750.0,
+   "taxable": false
+  },
+  {
+   "n": 4,
+   "at": "2035-11-01 09:00",
+   "who": "owner",
+   "do": "service",
+   "key": "implant",
+   "category": "dent",
+   "price": 5000.0,
+   "taxable": false
+  },
+  {
+   "n": 5,
+   "at": "2035-11-01 09:00",
+   "who": "owner",
+   "do": "service",
+   "key": "cleaning",
+   "category": "dent",
+   "price": 350.0,
+   "taxable": false
+  },
+  {
+   "n": 6,
+   "at": "2035-11-01 09:00",
+   "who": "owner",
+   "do": "service",
+   "key": "cbc",
+   "category": "lab",
+   "price": 180.0,
+   "taxable": false
+  },
+  {
+   "n": 7,
+   "at": "2035-11-01 09:00",
+   "who": "owner",
+   "do": "service",
+   "key": "xray",
+   "category": "rad",
+   "price": 350.0,
+   "taxable": false
+  },
+  {
+   "n": 8,
+   "at": "2035-11-01 09:00",
+   "who": "owner",
+   "do": "insurer",
+   "key": "mednet",
+   "type": "insurance",
+   "terms": 30,
+   "copay": 20,
+   "prices": {
+    "consult": 450
+   },
+   "not_covered": [
+    "xray"
+   ]
+  },
+  {
+   "n": 9,
+   "at": "2035-11-01 09:00",
+   "who": "owner",
+   "do": "insurer",
+   "key": "nile",
+   "type": "corporate",
+   "terms": 15,
+   "copay": 10,
+   "prices": {
+    "consult": 505
+   },
+   "not_covered": []
+  },
+  {
+   "n": 10,
+   "at": "2035-11-01 09:00",
+   "who": "owner",
+   "do": "supplier",
+   "key": "pharma"
+  },
+  {
+   "n": 11,
+   "at": "2035-11-01 09:00",
+   "who": "owner",
+   "do": "supplier",
+   "key": "alphascan"
+  },
+  {
+   "n": 12,
+   "at": "2035-11-01 09:00",
+   "who": "owner",
+   "do": "supplier",
+   "key": "furnco"
+  },
+  {
+   "n": 13,
+   "at": "2035-11-01 09:00",
+   "who": "owner",
+   "do": "package",
+   "key": "laser3",
+   "service": "laser",
+   "sessions": 3,
+   "price": 1000,
+   "days": null
+  },
+  {
+   "n": 14,
+   "at": "2035-11-01 09:00",
+   "who": "owner",
+   "do": "package",
+   "key": "clean4",
+   "service": "cleaning",
+   "sessions": 4,
+   "price": 1200,
+   "days": 10
+  },
+  {
+   "n": 15,
+   "at": "2035-11-01 09:00",
+   "who": "owner",
+   "do": "settings",
+   "currencies": [
+    "USD"
+   ]
+  },
+  {
+   "n": 16,
+   "at": "2035-11-01 09:00",
+   "who": "owner",
+   "do": "doctor_terms",
+   "doctor": "layla",
+   "percent": 40,
+   "kinds": [
+    "cons",
+    "proc",
+    "dent",
+    "derm"
+   ],
+   "fees": {}
+  },
+  {
+   "n": 17,
+   "at": "2035-11-01 09:00",
+   "who": "owner",
+   "do": "doctor_terms",
+   "doctor": "sami",
+   "percent": 30,
+   "kinds": [
+    "cons",
+    "proc",
+    "dent",
+    "derm"
+   ],
+   "fees": {
+    "filling": 100
+   }
+  },
+  {
+   "n": 18,
+   "at": "2035-11-01 09:00",
+   "who": "owner",
+   "do": "patient",
+   "key": "omar",
+   "insurer": null
+  },
+  {
+   "n": 19,
+   "at": "2035-11-01 09:00",
+   "who": "owner",
+   "do": "patient",
+   "key": "mona",
+   "insurer": null
+  },
+  {
+   "n": 20,
+   "at": "2035-11-01 09:00",
+   "who": "owner",
+   "do": "patient",
+   "key": "adam",
+   "insurer": null
+  },
+  {
+   "n": 21,
+   "at": "2035-11-01 09:00",
+   "who": "owner",
+   "do": "patient",
+   "key": "basma",
+   "insurer": "mednet"
+  },
+  {
+   "n": 22,
+   "at": "2035-11-01 09:00",
+   "who": "owner",
+   "do": "patient",
+   "key": "karim",
+   "insurer": "nile"
+  },
+  {
+   "n": 23,
+   "at": "2035-11-01 09:00",
+   "who": "owner",
+   "do": "patient",
+   "key": "john",
+   "insurer": null
+  },
+  {
+   "n": 24,
+   "at": "2035-11-01 09:00",
+   "who": "owner",
+   "do": "patient",
+   "key": "dina",
+   "insurer": null
+  },
+  {
+   "n": 25,
+   "at": "2035-11-01 09:00",
+   "who": "owner",
+   "do": "patient",
+   "key": "farah",
+   "insurer": null
+  },
+  {
+   "n": 26,
+   "at": "2035-11-01 09:00",
+   "who": "owner",
+   "do": "patient",
+   "key": "gamal",
+   "insurer": null
+  },
+  {
+   "n": 27,
+   "at": "2035-11-01 09:00",
+   "who": "owner",
+   "do": "patient",
+   "key": "salma",
+   "insurer": null
+  },
+  {
+   "n": 28,
+   "at": "2035-11-01 09:00",
+   "who": "owner",
+   "do": "patient",
+   "key": "hana",
+   "insurer": null
+  },
+  {
+   "n": 29,
+   "at": "2035-11-01 09:00",
+   "who": "owner",
+   "do": "patient",
+   "key": "idris",
+   "insurer": null
+  },
+  {
+   "n": 30,
+   "at": "2035-11-01 09:00",
+   "who": "owner",
+   "do": "patient",
+   "key": "layth",
+   "insurer": null
+  },
+  {
+   "n": 31,
+   "at": "2035-11-01 09:00",
+   "who": "owner",
+   "do": "patient",
+   "key": "rana",
+   "insurer": null
+  },
+  {
+   "n": 32,
+   "at": "2035-11-01 10:00",
+   "who": "accountant",
+   "do": "opening",
+   "key": "wrong",
+   "cash": {
+    "maadi": 25000,
+    "heliopolis": 8000
+   },
+   "bank": 140000,
+   "stock": 5000,
+   "equipment": [
+    [
+     "Ultrasound",
+     "medical",
+     24000,
+     6000
+    ],
+    [
+     "Autoclave",
+     "medical",
+     10000,
+     2999
+    ]
+   ],
+   "owing": {
+    "omar": 500
+   },
+   "advances": {
+    "mona": 200
+   },
+   "insurers": {
+    "mednet": 1000
+   },
+   "suppliers": {
+    "pharma": 2500
+   }
+  },
+  {
+   "n": 33,
+   "at": "2035-11-01 10:30",
+   "who": "accountant",
+   "do": "clear_opening",
+   "key": "wrong"
+  },
+  {
+   "n": 34,
+   "at": "2035-11-01 11:00",
+   "who": "accountant",
+   "do": "opening",
+   "key": "opening",
+   "cash": {
+    "maadi": 20000,
+    "heliopolis": 8000
+   },
+   "bank": 150000,
+   "stock": 5000,
+   "equipment": [
+    [
+     "Ultrasound",
+     "medical",
+     24000,
+     6000
+    ],
+    [
+     "Autoclave",
+     "medical",
+     10000,
+     2999
+    ],
+    [
+     "Desks",
+     "furniture",
+     6000,
+     1500
+    ],
+    [
+     "Printer",
+     "furniture",
+     2000,
+     1400
+    ]
+   ],
+   "owing": {
+    "omar": 700
+   },
+   "advances": {
+    "mona": 300
+   },
+   "insurers": {
+    "mednet": 1500
+   },
+   "suppliers": {
+    "pharma": 2000
+   }
+  },
+  {
+   "n": 35,
+   "at": "2035-11-10 09:00",
+   "who": "cashier_a",
+   "do": "open_shift",
+   "key": "SA0",
+   "float": 1000
+  },
+  {
+   "n": 36,
+   "at": "2035-11-10 10:00",
+   "who": "cashier_a",
+   "do": "draft",
+   "key": "N1",
+   "patient": "adam",
+   "doctor": "layla",
+   "lines": [
+    [
+     "consult",
+     1
+    ]
+   ],
+   "discount": 0,
+   "currency": null,
+   "rate": null
+  },
+  {
+   "n": 37,
+   "at": "2035-11-10 10:00",
+   "who": "cashier_a",
+   "do": "issue",
+   "key": "N1"
+  },
+  {
+   "n": 38,
+   "at": "2035-11-10 10:10",
+   "who": "cashier_a",
+   "do": "collect",
+   "key": "R0",
+   "invoice": "N1",
+   "method": "cash",
+   "amount": 500,
+   "credit": 0,
+   "currency": null,
+   "rate": null
+  },
+  {
+   "n": 39,
+   "at": "2035-11-10 18:00",
+   "who": "cashier_a",
+   "do": "close_shift",
+   "key": "SA0",
+   "counted": 1500.0
+  },
+  {
+   "n": 40,
+   "at": "2035-11-15 12:00",
+   "who": "accountant",
+   "do": "expense",
+   "key": "E0",
+   "category": "Rent",
+   "net": 1000,
+   "branch": "maadi",
+   "paid_from": "bank",
+   "vat": false
+  },
+  {
+   "n": 41,
+   "at": "2035-12-01 08:01",
+   "who": "auditor",
+   "do": "close_month",
+   "month": "2035-01",
+   "open_items": false
+  },
+  {
+   "n": 42,
+   "at": "2035-12-01 08:02",
+   "who": "auditor",
+   "do": "close_month",
+   "month": "2035-02",
+   "open_items": false
+  },
+  {
+   "n": 43,
+   "at": "2035-12-01 08:03",
+   "who": "auditor",
+   "do": "close_month",
+   "month": "2035-03",
+   "open_items": false
+  },
+  {
+   "n": 44,
+   "at": "2035-12-01 08:04",
+   "who": "auditor",
+   "do": "close_month",
+   "month": "2035-04",
+   "open_items": false
+  },
+  {
+   "n": 45,
+   "at": "2035-12-01 08:05",
+   "who": "auditor",
+   "do": "close_month",
+   "month": "2035-05",
+   "open_items": false
+  },
+  {
+   "n": 46,
+   "at": "2035-12-01 08:06",
+   "who": "auditor",
+   "do": "close_month",
+   "month": "2035-06",
+   "open_items": false
+  },
+  {
+   "n": 47,
+   "at": "2035-12-01 08:07",
+   "who": "auditor",
+   "do": "close_month",
+   "month": "2035-07",
+   "open_items": false
+  },
+  {
+   "n": 48,
+   "at": "2035-12-01 08:08",
+   "who": "auditor",
+   "do": "close_month",
+   "month": "2035-08",
+   "open_items": false
+  },
+  {
+   "n": 49,
+   "at": "2035-12-01 08:09",
+   "who": "auditor",
+   "do": "close_month",
+   "month": "2035-09",
+   "open_items": false
+  },
+  {
+   "n": 50,
+   "at": "2035-12-01 08:10",
+   "who": "auditor",
+   "do": "close_month",
+   "month": "2035-10",
+   "open_items": false
+  },
+  {
+   "n": 51,
+   "at": "2035-12-01 08:11",
+   "who": "auditor",
+   "do": "close_month",
+   "month": "2035-11",
+   "open_items": false
+  },
+  {
+   "n": 52,
+   "at": "2035-12-01 10:00",
+   "who": "accountant",
+   "do": "asset",
+   "key": "ultrasound",
+   "branch": "maadi",
+   "category": "medical",
+   "cost": 24000,
+   "years": 3,
+   "source": "opening",
+   "salvage": 0,
+   "accumulated": 6000,
+   "start": "2035-12",
+   "funding": "paid",
+   "paid_from": null,
+   "down": 0,
+   "supplier": null,
+   "plan": null,
+   "lender": null,
+   "rows": null
+  },
+  {
+   "n": 53,
+   "at": "2035-12-01 10:05",
+   "who": "accountant",
+   "do": "asset",
+   "key": "autoclave",
+   "branch": "heliopolis",
+   "category": "medical",
+   "cost": 10000,
+   "years": 1,
+   "source": "opening",
+   "salvage": 1000,
+   "accumulated": 2999,
+   "start": "2035-12",
+   "funding": "paid",
+   "paid_from": null,
+   "down": 0,
+   "supplier": null,
+   "plan": null,
+   "lender": null,
+   "rows": null
+  },
+  {
+   "n": 54,
+   "at": "2035-12-01 10:10",
+   "who": "accountant",
+   "do": "asset",
+   "key": "desks",
+   "branch": "heliopolis",
+   "category": "furniture",
+   "cost": 6000,
+   "years": 4,
+   "source": "opening",
+   "salvage": 0,
+   "accumulated": 1500,
+   "start": "2035-12",
+   "funding": "paid",
+   "paid_from": null,
+   "down": 0,
+   "supplier": null,
+   "plan": null,
+   "lender": null,
+   "rows": null
+  },
+  {
+   "n": 55,
+   "at": "2035-12-01 10:15",
+   "who": "accountant",
+   "do": "asset",
+   "key": "printer",
+   "branch": "maadi",
+   "category": "furniture",
+   "cost": 2000,
+   "years": 2,
+   "source": "opening",
+   "salvage": 0,
+   "accumulated": 1400,
+   "start": "2035-12",
+   "funding": "paid",
+   "paid_from": null,
+   "down": 0,
+   "supplier": null,
+   "plan": null,
+   "lender": null,
+   "rows": null
+  },
+  {
+   "n": 56,
+   "at": "2035-12-01 11:00",
+   "who": "hr",
+   "do": "employee",
+   "key": "nora",
+   "branch": "maadi",
+   "basic": 9000,
+   "joined": "2034-01-01",
+   "allowance": 1000,
+   "deduction": 250,
+   "insured": 8000,
+   "tax": 300
+  },
+  {
+   "n": 57,
+   "at": "2035-12-01 11:30",
+   "who": "accountant",
+   "do": "pay_rules",
+   "employee_percent": 11,
+   "employer_percent": "18.75",
+   "divisor": 30,
+   "hours_per_day": 8,
+   "overtime_multiplier": "1.5"
+  },
+  {
+   "n": 58,
+   "at": "2035-12-02 08:30",
+   "who": "cashier_a",
+   "do": "open_shift",
+   "key": "SA1",
+   "float": 1000
+  },
+  {
+   "n": 59,
+   "at": "2035-12-02 08:30",
+   "who": "cashier_b",
+   "do": "open_shift",
+   "key": "SB1",
+   "float": 500
+  },
+  {
+   "n": 60,
+   "at": "2035-12-02 09:00",
+   "who": "cashier_a",
+   "do": "draft",
+   "key": "I1",
+   "patient": "adam",
+   "doctor": "layla",
+   "lines": [
+    [
+     "consult",
+     1
+    ],
+    [
+     "dressing",
+     2
+    ]
+   ],
+   "discount": 0,
+   "currency": null,
+   "rate": null
+  },
+  {
+   "n": 61,
+   "at": "2035-12-02 09:00",
+   "who": "cashier_a",
+   "do": "issue",
+   "key": "I1"
+  },
+  {
+   "n": 62,
+   "at": "2035-12-02 09:10",
+   "who": "cashier_a",
+   "do": "collect",
+   "key": "R1x",
+   "invoice": "I1",
+   "method": "cash",
+   "amount": 350,
+   "credit": 0,
+   "currency": null,
+   "rate": null
+  },
+  {
+   "n": 63,
+   "at": "2035-12-02 09:15",
+   "who": "cashier_a",
+   "do": "void_receipt",
+   "key": "R1x"
+  },
+  {
+   "n": 64,
+   "at": "2035-12-02 09:20",
+   "who": "cashier_a",
+   "do": "collect",
+   "key": "R1",
+   "invoice": "I1",
+   "method": "cash",
+   "amount": 300,
+   "credit": 0,
+   "currency": null,
+   "rate": null
+  },
+  {
+   "n": 65,
+   "at": "2035-12-02 09:25",
+   "who": "cashier_a",
+   "do": "collect",
+   "key": "R2",
+   "invoice": "I1",
+   "method": "card",
+   "amount": 399.98,
+   "credit": 0,
+   "currency": null,
+   "rate": null
+  },
+  {
+   "n": 66,
+   "at": "2035-12-02 10:00",
+   "who": "cashier_a",
+   "do": "draft",
+   "key": "I2",
+   "patient": "basma",
+   "doctor": "layla",
+   "lines": [
+    [
+     "laser",
+     1
+    ],
+    [
+     "consult",
+     1
+    ],
+    [
+     "xray",
+     1
+    ]
+   ],
+   "discount": 0,
+   "currency": null,
+   "rate": null
+  },
+  {
+   "n": 67,
+   "at": "2035-12-02 10:00",
+   "who": "cashier_a",
+   "do": "issue",
+   "key": "I2"
+  },
+  {
+   "n": 68,
+   "at": "2035-12-02 10:10",
+   "who": "cashier_a",
+   "do": "collect",
+   "key": "R3",
+   "invoice": "I2",
+   "method": "cash",
+   "amount": 668,
+   "credit": 0,
+   "currency": null,
+   "rate": null
+  },
+  {
+   "n": 69,
+   "at": "2035-12-02 11:00",
+   "who": "cashier_b",
+   "do": "draft",
+   "key": "I3",
+   "patient": "karim",
+   "doctor": "sami",
+   "lines": [
+    [
+     "filling",
+     1
+    ],
+    [
+     "consult",
+     1
+    ]
+   ],
+   "discount": 0,
+   "currency": null,
+   "rate": null
+  },
+  {
+   "n": 70,
+   "at": "2035-12-02 11:00",
+   "who": "cashier_b",
+   "do": "issue",
+   "key": "I3"
+  },
+  {
+   "n": 71,
+   "at": "2035-12-02 11:10",
+   "who": "cashier_b",
+   "do": "collect",
+   "key": "R4",
+   "invoice": "I3",
+   "method": "card",
+   "amount": 126,
+   "credit": 0,
+   "currency": null,
+   "rate": null
+  },
+  {
+   "n": 72,
+   "at": "2035-12-02 12:00",
+   "who": "cashier_b",
+   "do": "draft",
+   "key": "I4",
+   "patient": "john",
+   "doctor": "sami",
+   "lines": [
+    [
+     "implant",
+     1
+    ]
+   ],
+   "discount": 0,
+   "currency": "USD",
+   "rate": 50
+  },
+  {
+   "n": 73,
+   "at": "2035-12-02 12:00",
+   "who": "cashier_b",
+   "do": "issue",
+   "key": "I4"
+  },
+  {
+   "n": 74,
+   "at": "2035-12-02 12:10",
+   "who": "cashier_b",
+   "do": "collect",
+   "key": "R5",
+   "invoice": "I4",
+   "method": "cash",
+   "amount": 40,
+   "credit": 0,
+   "currency": "USD",
+   "rate": 52
+  },
+  {
+   "n": 75,
+   "at": "2035-12-02 12:15",
+   "who": "cashier_b",
+   "do": "collect",
+   "key": "R6",
+   "invoice": "I4",
+   "method": "transfer",
+   "amount": 60,
+   "credit": 0,
+   "currency": "USD",
+   "rate": 49
+  },
+  {
+   "n": 76,
+   "at": "2035-12-02 13:00",
+   "who": "cashier_a",
+   "do": "collect",
+   "key": "R7",
+   "invoice": "ob_omar",
+   "method": "cash",
+   "amount": 450,
+   "credit": 0,
+   "currency": null,
+   "rate": null
+  },
+  {
+   "n": 77,
+   "at": "2035-12-02 13:10",
+   "who": "cashier_a",
+   "do": "advance",
+   "key": "V1",
+   "patient": "gamal",
+   "method": "cash",
+   "amount": 120
+  },
+  {
+   "n": 78,
+   "at": "2035-12-02 13:15",
+   "who": "cashier_a",
+   "do": "void_receipt",
+   "key": "V1"
+  },
+  {
+   "n": 79,
+   "at": "2035-12-02 19:00",
+   "who": "cashier_a",
+   "do": "close_shift",
+   "key": "SA1",
+   "counted": 2368.0
+  },
+  {
+   "n": 80,
+   "at": "2035-12-02 19:05",
+   "who": "cashier_b",
+   "do": "close_shift",
+   "key": "SB1",
+   "counted": 2585.5
+  },
+  {
+   "n": 81,
+   "at": "2035-12-03 08:30",
+   "who": "cashier_a",
+   "do": "open_shift",
+   "key": "SA2",
+   "float": 1000
+  },
+  {
+   "n": 82,
+   "at": "2035-12-03 08:30",
+   "who": "cashier_b",
+   "do": "open_shift",
+   "key": "SB2",
+   "float": 500
+  },
+  {
+   "n": 83,
+   "at": "2035-12-03 09:00",
+   "who": "owner",
+   "do": "asset",
+   "key": "laser_machine",
+   "branch": "maadi",
+   "category": "medical",
+   "cost": 60000,
+   "years": 5,
+   "source": "purchase",
+   "salvage": 0,
+   "accumulated": 0,
+   "start": null,
+   "funding": "loan",
+   "paid_from": "bank",
+   "down": 10000,
+   "supplier": null,
+   "plan": null,
+   "lender": "Nile Bank",
+   "rows": [
+    [
+     "2035-12-20",
+     10000,
+     400
+    ],
+    [
+     "2036-01-20",
+     20000,
+     300
+    ],
+    [
+     "2036-02-20",
+     20000,
+     150.5
+    ]
+   ]
+  },
+  {
+   "n": 84,
+   "at": "2035-12-03 09:10",
+   "who": "accountant",
+   "do": "asset",
+   "key": "chairs",
+   "branch": "heliopolis",
+   "category": "furniture",
+   "cost": 3600,
+   "years": 3,
+   "source": "purchase",
+   "salvage": 0,
+   "accumulated": 0,
+   "start": null,
+   "funding": "credit",
+   "paid_from": "cash",
+   "down": 600,
+   "supplier": "furnco",
+   "plan": [
+    [
+     "percent",
+     40,
+     "2035-12-20"
+    ],
+    [
+     "percent",
+     60,
+     "2036-01-20"
+    ]
+   ],
+   "lender": null,
+   "rows": null
+  },
+  {
+   "n": 85,
+   "at": "2035-12-03 09:20",
+   "who": "accountant",
+   "do": "asset",
+   "key": "tv",
+   "branch": "maadi",
+   "category": "furniture",
+   "cost": 900,
+   "years": 3,
+   "source": "purchase",
+   "salvage": 0,
+   "accumulated": 0,
+   "start": null,
+   "funding": "paid",
+   "paid_from": "owner",
+   "down": 0,
+   "supplier": null,
+   "plan": null,
+   "lender": null,
+   "rows": null
+  },
+  {
+   "n": 86,
+   "at": "2035-12-03 09:30",
+   "who": "accountant",
+   "do": "asset",
+   "key": "mistake",
+   "branch": "maadi",
+   "category": "furniture",
+   "cost": 1000,
+   "years": 2,
+   "source": "purchase",
+   "salvage": 0,
+   "accumulated": 0,
+   "start": null,
+   "funding": "paid",
+   "paid_from": "cash",
+   "down": 0,
+   "supplier": null,
+   "plan": null,
+   "lender": null,
+   "rows": null
+  },
+  {
+   "n": 87,
+   "at": "2035-12-03 10:00",
+   "who": "cashier_a",
+   "do": "draft",
+   "key": "I7",
+   "patient": "basma",
+   "doctor": "layla",
+   "lines": [
+    [
+     "laser",
+     1
+    ],
+    [
+     "consult",
+     1
+    ]
+   ],
+   "discount": 0,
+   "currency": null,
+   "rate": null
+  },
+  {
+   "n": 88,
+   "at": "2035-12-03 10:00",
+   "who": "cashier_a",
+   "do": "issue",
+   "key": "I7"
+  },
+  {
+   "n": 89,
+   "at": "2035-12-03 10:05",
+   "who": "cashier_a",
+   "do": "collect",
+   "key": "R8",
+   "invoice": "I7",
+   "method": "cash",
+   "amount": 318,
+   "credit": 0,
+   "currency": null,
+   "rate": null
+  },
+  {
+   "n": 90,
+   "at": "2035-12-03 11:00",
+   "who": "cashier_b",
+   "do": "draft",
+   "key": "I8",
+   "patient": "salma",
+   "doctor": "sami",
+   "lines": [
+    [
+     "filling",
+     1
+    ]
+   ],
+   "discount": 0,
+   "currency": null,
+   "rate": null
+  },
+  {
+   "n": 91,
+   "at": "2035-12-03 11:00",
+   "who": "cashier_b",
+   "do": "issue",
+   "key": "I8"
+  },
+  {
+   "n": 92,
+   "at": "2035-12-03 12:00",
+   "who": "cashier_a",
+   "do": "sell_package",
+   "key": "K1",
+   "patient": "hana",
+   "package": "laser3"
+  },
+  {
+   "n": 93,
+   "at": "2035-12-03 12:00",
+   "who": "cashier_a",
+   "do": "set_discount",
+   "key": "K1",
+   "package": "laser3",
+   "discount": 10
+  },
+  {
+   "n": 94,
+   "at": "2035-12-03 12:00",
+   "who": "cashier_a",
+   "do": "issue",
+   "key": "K1"
+  },
+  {
+   "n": 95,
+   "at": "2035-12-03 12:05",
+   "who": "cashier_a",
+   "do": "collect",
+   "key": "R9",
+   "invoice": "K1",
+   "method": "cash",
+   "amount": 1026,
+   "credit": 0,
+   "currency": null,
+   "rate": null
+  },
+  {
+   "n": 96,
+   "at": "2035-12-03 12:30",
+   "who": "cashier_b",
+   "do": "sell_package",
+   "key": "K2",
+   "patient": "idris",
+   "package": "clean4"
+  },
+  {
+   "n": 97,
+   "at": "2035-12-03 12:30",
+   "who": "cashier_b",
+   "do": "issue",
+   "key": "K2"
+  },
+  {
+   "n": 98,
+   "at": "2035-12-03 12:35",
+   "who": "cashier_b",
+   "do": "collect",
+   "key": "R10",
+   "invoice": "K2",
+   "method": "cash",
+   "amount": 600,
+   "credit": 0,
+   "currency": null,
+   "rate": null
+  },
+  {
+   "n": 99,
+   "at": "2035-12-03 13:00",
+   "who": "cashier_a",
+   "do": "sell_package",
+   "key": "K3",
+   "patient": "layth",
+   "package": "laser3"
+  },
+  {
+   "n": 100,
+   "at": "2035-12-03 13:00",
+   "who": "cashier_a",
+   "do": "issue",
+   "key": "K3"
+  },
+  {
+   "n": 101,
+   "at": "2035-12-03 13:05",
+   "who": "cashier_a",
+   "do": "collect",
+   "key": "R11",
+   "invoice": "K3",
+   "method": "card",
+   "amount": 1140,
+   "credit": 0,
+   "currency": null,
+   "rate": null
+  },
+  {
+   "n": 102,
+   "at": "2035-12-03 14:00",
+   "who": "cashier_a",
+   "do": "draft",
+   "key": "I6",
+   "patient": "farah",
+   "doctor": null,
+   "lines": [
+    [
+     "laser",
+     2
+    ]
+   ],
+   "discount": 0,
+   "currency": null,
+   "rate": null
+  },
+  {
+   "n": 103,
+   "at": "2035-12-03 14:00",
+   "who": "cashier_a",
+   "do": "issue",
+   "key": "I6"
+  },
+  {
+   "n": 104,
+   "at": "2035-12-03 14:05",
+   "who": "cashier_a",
+   "do": "collect",
+   "key": "R12",
+   "invoice": "I6",
+   "method": "cash",
+   "amount": 2280,
+   "credit": 0,
+   "currency": null,
+   "rate": null
+  },
+  {
+   "n": 105,
+   "at": "2035-12-04 09:00",
+   "who": "accountant",
+   "do": "remove_asset",
+   "key": "mistake"
+  },
+  {
+   "n": 106,
+   "at": "2035-12-04 10:00",
+   "who": "cashier_a",
+   "do": "advance",
+   "key": "V2",
+   "patient": "dina",
+   "method": "transfer",
+   "amount": 1500
+  },
+  {
+   "n": 107,
+   "at": "2035-12-04 10:30",
+   "who": "cashier_a",
+   "do": "draft",
+   "key": "I5",
+   "patient": "dina",
+   "doctor": "layla",
+   "lines": [
+    [
+     "laser",
+     1
+    ],
+    [
+     "dressing",
+     1
+    ]
+   ],
+   "discount": 15,
+   "currency": null,
+   "rate": null
+  },
+  {
+   "n": 108,
+   "at": "2035-12-04 10:30",
+   "who": "manager",
+   "do": "approve_discount",
+   "key": "I5"
+  },
+  {
+   "n": 109,
+   "at": "2035-12-04 10:30",
+   "who": "cashier_a",
+   "do": "issue",
+   "key": "I5"
+  },
+  {
+   "n": 110,
+   "at": "2035-12-04 10:40",
+   "who": "cashier_a",
+   "do": "collect",
+   "key": "R13",
+   "invoice": "I5",
+   "method": null,
+   "amount": 0,
+   "credit": 1053.99,
+   "currency": null,
+   "rate": null
+  },
+  {
+   "n": 111,
+   "at": "2035-12-04 10:50",
+   "who": "cashier_a",
+   "do": "refund_credit",
+   "key": "F1",
+   "patient": "dina",
+   "method": "cash",
+   "amount": 200
+  },
+  {
+   "n": 112,
+   "at": "2035-12-04 11:00",
+   "who": "cashier_a",
+   "do": "draft",
+   "key": "I9",
+   "patient": "rana",
+   "doctor": null,
+   "lines": [
+    [
+     "laser",
+     1
+    ]
+   ],
+   "discount": 0,
+   "currency": null,
+   "rate": null
+  },
+  {
+   "n": 113,
+   "at": "2035-12-04 11:00",
+   "who": "cashier_a",
+   "do": "issue",
+   "key": "I9"
+  },
+  {
+   "n": 114,
+   "at": "2035-12-04 12:00",
+   "who": "cashier_a",
+   "do": "credit_note",
+   "key": "C1",
+   "invoice": "I7",
+   "lines": [
+    [
+     1,
+     1
+    ]
+   ],
+   "settlement": "bank"
+  },
+  {
+   "n": 115,
+   "at": "2035-12-04 13:00",
+   "who": "cashier_a",
+   "do": "draft",
+   "key": "I14",
+   "patient": "mona",
+   "doctor": null,
+   "lines": [
+    [
+     "consult",
+     1
+    ]
+   ],
+   "discount": 0,
+   "currency": null,
+   "rate": null
+  },
+  {
+   "n": 116,
+   "at": "2035-12-04 13:00",
+   "who": "cashier_a",
+   "do": "issue",
+   "key": "I14"
+  },
+  {
+   "n": 117,
+   "at": "2035-12-04 13:05",
+   "who": "cashier_a",
+   "do": "collect",
+   "key": "R14",
+   "invoice": "I14",
+   "method": "cash",
+   "amount": 200,
+   "credit": 300,
+   "currency": null,
+   "rate": null
+  },
+  {
+   "n": 118,
+   "at": "2035-12-05 09:00",
+   "who": "accountant",
+   "do": "back_to_draft",
+   "key": "I8"
+  },
+  {
+   "n": 119,
+   "at": "2035-12-05 09:05",
+   "who": "accountant",
+   "do": "edit",
+   "key": "I8",
+   "lines": [
+    [
+     "filling",
+     2
+    ]
+   ]
+  },
+  {
+   "n": 120,
+   "at": "2035-12-05 09:10",
+   "who": "accountant",
+   "do": "issue",
+   "key": "I8"
+  },
+  {
+   "n": 121,
+   "at": "2035-12-05 09:30",
+   "who": "cashier_b",
+   "do": "collect",
+   "key": "R15",
+   "invoice": "I8",
+   "method": "card",
+   "amount": 750,
+   "credit": 0,
+   "currency": null,
+   "rate": null
+  },
+  {
+   "n": 122,
+   "at": "2035-12-05 10:00",
+   "who": "cashier_a",
+   "do": "session",
+   "package": "P1"
+  },
+  {
+   "n": 123,
+   "at": "2035-12-05 10:30",
+   "who": "cashier_b",
+   "do": "session",
+   "package": "P2"
+  },
+  {
+   "n": 124,
+   "at": "2035-12-05 11:00",
+   "who": "cashier_a",
+   "do": "session",
+   "package": "P3"
+  },
+  {
+   "n": 125,
+   "at": "2035-12-05 12:00",
+   "who": "accountant",
+   "do": "bill",
+   "key": "B1",
+   "supplier": "pharma",
+   "branch": "maadi",
+   "lines": [
+    [
+     "Professional fees",
+     700
+    ],
+    [
+     "Repairs & maintenance",
+     300
+    ]
+   ],
+   "due": "2035-12-25",
+   "vat": true,
+   "wht": true
+  },
+  {
+   "n": 126,
+   "at": "2035-12-05 12:10",
+   "who": "accountant",
+   "do": "bill",
+   "key": "B2",
+   "supplier": "pharma",
+   "branch": "heliopolis",
+   "lines": [
+    [
+     "Miscellaneous",
+     300
+    ]
+   ],
+   "due": "2035-12-31",
+   "vat": true,
+   "wht": false
+  },
+  {
+   "n": 127,
+   "at": "2035-12-06 09:00",
+   "who": "manager",
+   "do": "cancel_invoice",
+   "key": "I9"
+  },
+  {
+   "n": 128,
+   "at": "2035-12-06 09:30",
+   "who": "accountant",
+   "do": "cancel_bill",
+   "key": "B2"
+  },
+  {
+   "n": 129,
+   "at": "2035-12-06 10:00",
+   "who": "manager",
+   "do": "expense",
+   "key": "E1",
+   "category": "Utilities",
+   "net": 1000,
+   "branch": "maadi",
+   "paid_from": "cash",
+   "vat": true
+  },
+  {
+   "n": 130,
+   "at": "2035-12-06 11:00",
+   "who": "manager",
+   "do": "credit_note",
+   "key": "C2",
+   "invoice": "I6",
+   "lines": [
+    [
+     0,
+     1
+    ]
+   ],
+   "settlement": "credit"
+  },
+  {
+   "n": 131,
+   "at": "2035-12-07 10:00",
+   "who": "cashier_a",
+   "do": "session",
+   "package": "P1"
+  },
+  {
+   "n": 132,
+   "at": "2035-12-07 10:30",
+   "who": "cashier_b",
+   "do": "session",
+   "package": "P2"
+  },
+  {
+   "n": 133,
+   "at": "2035-12-07 11:00",
+   "who": "accountant",
+   "do": "expense",
+   "key": "E2",
+   "category": "Cleaning & supplies",
+   "net": 200,
+   "branch": "heliopolis",
+   "paid_from": "bank",
+   "vat": true
+  },
+  {
+   "n": 134,
+   "at": "2035-12-08 09:00",
+   "who": "manager",
+   "do": "void_session",
+   "package": "P1"
+  },
+  {
+   "n": 135,
+   "at": "2035-12-08 09:30",
+   "who": "accountant",
+   "do": "void_expense",
+   "key": "E2"
+  },
+  {
+   "n": 136,
+   "at": "2035-12-08 10:00",
+   "who": "lab",
+   "do": "lab_request",
+   "key": "L1",
+   "kind": "lab",
+   "patient": "adam",
+   "service": "cbc"
+  },
+  {
+   "n": 137,
+   "at": "2035-12-08 10:05",
+   "who": "lab",
+   "do": "lab_start",
+   "key": "L1"
+  },
+  {
+   "n": 138,
+   "at": "2035-12-08 10:10",
+   "who": "lab",
+   "do": "lab_request",
+   "key": "L2",
+   "kind": "radiology",
+   "patient": "adam",
+   "service": "xray"
+  },
+  {
+   "n": 139,
+   "at": "2035-12-08 10:15",
+   "who": "lab",
+   "do": "lab_start",
+   "key": "L2"
+  },
+  {
+   "n": 140,
+   "at": "2035-12-08 11:00",
+   "who": "lab",
+   "do": "lab_release",
+   "key": "L1"
+  },
+  {
+   "n": 141,
+   "at": "2035-12-08 11:30",
+   "who": "lab",
+   "do": "lab_release",
+   "key": "L2",
+   "supplier": "alphascan",
+   "cost": 120
+  },
+  {
+   "n": 142,
+   "at": "2035-12-08 11:40",
+   "who": "cashier_a",
+   "do": "find_draft",
+   "key": "I12",
+   "patient": "adam"
+  },
+  {
+   "n": 143,
+   "at": "2035-12-08 11:45",
+   "who": "cashier_a",
+   "do": "issue",
+   "key": "I12"
+  },
+  {
+   "n": 144,
+   "at": "2035-12-08 11:50",
+   "who": "cashier_a",
+   "do": "collect",
+   "key": "R16",
+   "invoice": "I12",
+   "method": "cash",
+   "amount": 530,
+   "credit": 0,
+   "currency": null,
+   "rate": null
+  },
+  {
+   "n": 145,
+   "at": "2035-12-09 10:00",
+   "who": "accountant",
+   "do": "expense",
+   "key": "E3",
+   "category": "Marketing",
+   "net": 450.55,
+   "branch": "heliopolis",
+   "paid_from": "bank",
+   "vat": false
+  },
+  {
+   "n": 146,
+   "at": "2035-12-10 08:00",
+   "who": "hr",
+   "do": "attendance",
+   "key": "nora",
+   "day": "2035-12-09",
+   "absent": true,
+   "overtime": 0
+  },
+  {
+   "n": 147,
+   "at": "2035-12-10 09:00",
+   "who": "accountant",
+   "do": "claim",
+   "key": "CL1",
+   "insurer": "mednet",
+   "invoices": [
+    "ob_mednet",
+    "I2",
+    "I7"
+   ]
+  },
+  {
+   "n": 148,
+   "at": "2035-12-10 09:30",
+   "who": "accountant",
+   "do": "claim",
+   "key": "CL2",
+   "insurer": "nile",
+   "invoices": [
+    "I3"
+   ]
+  },
+  {
+   "n": 149,
+   "at": "2035-12-10 10:00",
+   "who": "accountant",
+   "do": "pay_bill",
+   "key": "ob_pharma",
+   "payment": "Y0",
+   "amount": 800,
+   "paid_from": "bank"
+  },
+  {
+   "n": 150,
+   "at": "2035-12-10 10:10",
+   "who": "accountant",
+   "do": "pay_bill",
+   "key": "B1",
+   "payment": "Y1",
+   "amount": 500,
+   "paid_from": "cash"
+  },
+  {
+   "n": 151,
+   "at": "2035-12-11 08:00",
+   "who": "hr",
+   "do": "attendance",
+   "key": "nora",
+   "day": "2035-12-10",
+   "absent": false,
+   "overtime": 4
+  },
+  {
+   "n": 152,
+   "at": "2035-12-11 09:00",
+   "who": "hr",
+   "do": "employee",
+   "key": "tarek",
+   "branch": "heliopolis",
+   "basic": 6000,
+   "joined": "2035-12-11",
+   "allowance": 0,
+   "deduction": 0,
+   "insured": null,
+   "tax": 0
+  },
+  {
+   "n": 153,
+   "at": "2035-12-12 10:00",
+   "who": "accountant",
+   "do": "pay_bill",
+   "key": "B1",
+   "payment": "Y2",
+   "amount": 630,
+   "paid_from": "bank"
+  },
+  {
+   "n": 154,
+   "at": "2035-12-12 11:00",
+   "who": "accountant",
+   "do": "answer",
+   "key": "CL1",
+   "approved": {
+    "ob_mednet": 1500,
+    "I2": 1000,
+    "I7": 0
+   }
+  },
+  {
+   "n": 155,
+   "at": "2035-12-13 10:00",
+   "who": "accountant",
+   "do": "void_bill_payment",
+   "key": "B1",
+   "payment": "Y2"
+  },
+  {
+   "n": 156,
+   "at": "2035-12-13 11:00",
+   "who": "accountant",
+   "do": "answer",
+   "key": "CL2",
+   "approved": {
+    "I3": 1129
+   }
+  },
+  {
+   "n": 157,
+   "at": "2035-12-14 10:00",
+   "who": "accountant",
+   "do": "pay_bill",
+   "key": "B1",
+   "payment": "Y3",
+   "amount": 400,
+   "paid_from": "bank"
+  },
+  {
+   "n": 158,
+   "at": "2035-12-14 11:00",
+   "who": "accountant",
+   "do": "claim_pay",
+   "key": "CL1",
+   "payment": "G1",
+   "gross": 2000,
+   "withheld": null
+  },
+  {
+   "n": 159,
+   "at": "2035-12-15 09:00",
+   "who": "accountant",
+   "do": "claim_void",
+   "key": "CL1",
+   "payment": "G1"
+  },
+  {
+   "n": 160,
+   "at": "2035-12-15 12:00",
+   "who": "accountant",
+   "do": "run_commissions",
+   "doctor": null
+  },
+  {
+   "n": 161,
+   "at": "2035-12-16 10:00",
+   "who": "cashier_a",
+   "do": "credit_note",
+   "key": "C3",
+   "invoice": "I1",
+   "lines": [
+    [
+     1,
+     1
+    ]
+   ],
+   "settlement": "cash"
+  },
+  {
+   "n": 162,
+   "at": "2035-12-16 11:00",
+   "who": "accountant",
+   "do": "claim_pay",
+   "key": "CL1",
+   "payment": "G2",
+   "gross": 2000,
+   "withheld": null
+  },
+  {
+   "n": 163,
+   "at": "2035-12-17 11:00",
+   "who": "accountant",
+   "do": "claim_pay",
+   "key": "CL1",
+   "payment": "G3",
+   "gross": 500,
+   "withheld": null
+  },
+  {
+   "n": 164,
+   "at": "2035-12-18 10:00",
+   "who": "owner",
+   "do": "write_off",
+   "key": "CL1",
+   "invoice": "I2",
+   "amount": 272
+  },
+  {
+   "n": 165,
+   "at": "2035-12-18 10:30",
+   "who": "accountant",
+   "do": "take_out",
+   "key": "CL1",
+   "invoice": "I7"
+  },
+  {
+   "n": 166,
+   "at": "2035-12-19 09:00",
+   "who": "accountant",
+   "do": "claim",
+   "key": "CL3",
+   "insurer": "mednet",
+   "invoices": [
+    "I7"
+   ]
+  },
+  {
+   "n": 167,
+   "at": "2035-12-20 09:00",
+   "who": "accountant",
+   "do": "claim_pay",
+   "key": "CL2",
+   "payment": "G4",
+   "gross": 1129,
+   "withheld": 12
+  },
+  {
+   "n": 168,
+   "at": "2035-12-20 09:30",
+   "who": "owner",
+   "do": "expire_package",
+   "package": "P2"
+  },
+  {
+   "n": 169,
+   "at": "2035-12-20 10:00",
+   "who": "accountant",
+   "do": "repay_loan",
+   "key": "laser_machine",
+   "row": 0,
+   "paid_from": "bank"
+  },
+  {
+   "n": 170,
+   "at": "2035-12-20 11:00",
+   "who": "accountant",
+   "do": "void_repayment",
+   "key": "laser_machine",
+   "row": 0
+  },
+  {
+   "n": 171,
+   "at": "2035-12-20 12:00",
+   "who": "accountant",
+   "do": "pay_tax",
+   "key": "T1",
+   "kind": "vat",
+   "amount": 100,
+   "paid_from": "bank"
+  },
+  {
+   "n": 172,
+   "at": "2035-12-21 10:00",
+   "who": "accountant",
+   "do": "repay_loan",
+   "key": "laser_machine",
+   "row": 0,
+   "paid_from": "bank"
+  },
+  {
+   "n": 173,
+   "at": "2035-12-21 12:00",
+   "who": "accountant",
+   "do": "void_tax",
+   "key": "T1"
+  },
+  {
+   "n": 174,
+   "at": "2035-12-21 12:30",
+   "who": "accountant",
+   "do": "pay_tax",
+   "key": "T2",
+   "kind": "vat",
+   "amount": 150,
+   "paid_from": "cash"
+  },
+  {
+   "n": 175,
+   "at": "2035-12-21 12:40",
+   "who": "accountant",
+   "do": "pay_tax",
+   "key": "T3",
+   "kind": "wht",
+   "amount": 10,
+   "paid_from": "bank"
+  },
+  {
+   "n": 176,
+   "at": "2035-12-22 10:00",
+   "who": "manager",
+   "do": "cancel_package",
+   "package": "P1"
+  },
+  {
+   "n": 177,
+   "at": "2035-12-22 11:00",
+   "who": "accountant",
+   "do": "pay_bill",
+   "key": "chairs",
+   "payment": "Y4",
+   "amount": 1000,
+   "paid_from": "bank"
+  },
+  {
+   "n": 178,
+   "at": "2035-12-22 12:00",
+   "who": "cashier_a",
+   "do": "refund_credit",
+   "key": "F2",
+   "patient": "farah",
+   "method": "cash",
+   "amount": 400
+  },
+  {
+   "n": 179,
+   "at": "2035-12-23 10:00",
+   "who": "cashier_a",
+   "do": "draft",
+   "key": "I13",
+   "patient": "farah",
+   "doctor": null,
+   "lines": [
+    [
+     "consult",
+     1
+    ]
+   ],
+   "discount": 0,
+   "currency": null,
+   "rate": null
+  },
+  {
+   "n": 180,
+   "at": "2035-12-23 10:00",
+   "who": "cashier_a",
+   "do": "issue",
+   "key": "I13"
+  },
+  {
+   "n": 181,
+   "at": "2035-12-23 10:05",
+   "who": "cashier_a",
+   "do": "collect",
+   "key": "R17",
+   "invoice": "I13",
+   "method": null,
+   "amount": 0,
+   "credit": 500,
+   "currency": null,
+   "rate": null
+  },
+  {
+   "n": 182,
+   "at": "2035-12-24 10:00",
+   "who": "accountant",
+   "do": "dispose",
+   "key": "desks",
+   "method": "sold",
+   "proceeds": 4800,
+   "to": "cash"
+  },
+  {
+   "n": 183,
+   "at": "2035-12-24 11:00",
+   "who": "accountant",
+   "do": "dispose",
+   "key": "printer",
+   "method": "scrapped",
+   "proceeds": 0,
+   "to": null
+  },
+  {
+   "n": 184,
+   "at": "2035-12-28 10:00",
+   "who": "accountant",
+   "do": "run_commissions",
+   "doctor": null
+  },
+  {
+   "n": 185,
+   "at": "2035-12-28 11:00",
+   "who": "accountant",
+   "do": "cancel_commission",
+   "doctor": "layla"
+  },
+  {
+   "n": 186,
+   "at": "2035-12-29 10:00",
+   "who": "accountant",
+   "do": "run_commissions",
+   "doctor": "layla"
+  },
+  {
+   "n": 187,
+   "at": "2035-12-29 11:00",
+   "who": "accountant",
+   "do": "pay_doctor",
+   "key": "DP1",
+   "doctor": "layla",
+   "amount": 500,
+   "paid_from": "cash"
+  },
+  {
+   "n": 188,
+   "at": "2035-12-30 09:00",
+   "who": "accountant",
+   "do": "void_doctor",
+   "key": "DP1"
+  },
+  {
+   "n": 189,
+   "at": "2035-12-30 10:00",
+   "who": "accountant",
+   "do": "pay_doctor",
+   "key": "DP2",
+   "doctor": "layla",
+   "amount": 600,
+   "paid_from": "bank"
+  },
+  {
+   "n": 190,
+   "at": "2035-12-30 11:00",
+   "who": "owner",
+   "do": "manual_entry",
+   "key": "M1",
+   "lines": [
+    [
+     "5900",
+     80,
+     0
+    ],
+    [
+     "2400",
+     0,
+     80
+    ]
+   ]
+  },
+  {
+   "n": 191,
+   "at": "2035-12-30 11:30",
+   "who": "owner",
+   "do": "reverse_entry",
+   "key": "M1"
+  },
+  {
+   "n": 192,
+   "at": "2035-12-31 09:00",
+   "who": "cashier_a",
+   "do": "draft",
+   "key": "I15",
+   "patient": "rana",
+   "doctor": "layla",
+   "lines": [
+    [
+     "consult",
+     1
+    ]
+   ],
+   "discount": 0,
+   "currency": null,
+   "rate": null
+  },
+  {
+   "n": 193,
+   "at": "2035-12-31 09:00",
+   "who": "cashier_a",
+   "do": "issue",
+   "key": "I15"
+  },
+  {
+   "n": 194,
+   "at": "2035-12-31 09:10",
+   "who": "cashier_a",
+   "do": "collect",
+   "key": "R18",
+   "invoice": "I15",
+   "method": "cash",
+   "amount": 200,
+   "credit": 0,
+   "currency": null,
+   "rate": null
+  },
+  {
+   "n": 195,
+   "at": "2035-12-31 09:30",
+   "who": "cashier_a",
+   "do": "draft",
+   "key": "I16",
+   "patient": "gamal",
+   "doctor": null,
+   "lines": [
+    [
+     "consult",
+     2
+    ]
+   ],
+   "discount": 0,
+   "currency": null,
+   "rate": null
+  },
+  {
+   "n": 196,
+   "at": "2035-12-31 09:30",
+   "who": "owner",
+   "do": "shot",
+   "name": "last_day"
+  },
+  {
+   "n": 197,
+   "at": "2035-12-31 18:00",
+   "who": "cashier_a",
+   "do": "close_shift",
+   "key": "SA2",
+   "counted": 4854.01
+  },
+  {
+   "n": 198,
+   "at": "2035-12-31 18:05",
+   "who": "cashier_b",
+   "do": "close_shift",
+   "key": "SB2",
+   "counted": 1100.0
+  },
+  {
+   "n": 199,
+   "at": "2035-12-31 19:00",
+   "who": "hr",
+   "do": "payroll_prepare",
+   "month": "2035-12"
+  },
+  {
+   "n": 200,
+   "at": "2035-12-31 19:00",
+   "who": "hr",
+   "do": "payroll_bonus",
+   "key": "nora",
+   "bonus": 500
+  },
+  {
+   "n": 201,
+   "at": "2035-12-31 19:00",
+   "who": "accountant",
+   "do": "payroll_post"
+  },
+  {
+   "n": 202,
+   "at": "2035-12-31 19:10",
+   "who": "accountant",
+   "do": "payroll_cancel"
+  },
+  {
+   "n": 203,
+   "at": "2035-12-31 19:20",
+   "who": "hr",
+   "do": "payroll_prepare",
+   "month": "2035-12"
+  },
+  {
+   "n": 204,
+   "at": "2035-12-31 19:20",
+   "who": "hr",
+   "do": "payroll_bonus",
+   "key": "nora",
+   "bonus": 500
+  },
+  {
+   "n": 205,
+   "at": "2035-12-31 19:20",
+   "who": "accountant",
+   "do": "payroll_post"
+  },
+  {
+   "n": 206,
+   "at": "2035-12-31 19:30",
+   "who": "accountant",
+   "do": "payroll_pay",
+   "key": "W1",
+   "employees": [
+    "nora",
+    "tarek"
+   ],
+   "paid_from": "bank"
+  },
+  {
+   "n": 207,
+   "at": "2035-12-31 19:40",
+   "who": "accountant",
+   "do": "payroll_void",
+   "key": "W1"
+  },
+  {
+   "n": 208,
+   "at": "2035-12-31 19:50",
+   "who": "accountant",
+   "do": "payroll_pay",
+   "key": "W2",
+   "employees": [
+    "nora"
+   ],
+   "paid_from": "bank"
+  },
+  {
+   "n": 209,
+   "at": "2035-12-31 20:00",
+   "who": "accountant",
+   "do": "depreciate",
+   "month": "2035-12"
+  },
+  {
+   "n": 210,
+   "at": "2035-12-31 20:10",
+   "who": "accountant",
+   "do": "cancel_depreciation"
+  },
+  {
+   "n": 211,
+   "at": "2035-12-31 20:20",
+   "who": "accountant",
+   "do": "depreciate",
+   "month": "2035-12"
+  },
+  {
+   "n": 212,
+   "at": "2035-12-31 20:30",
+   "who": "accountant",
+   "do": "adjust",
+   "key": "J1",
+   "memo": "Audit fees of the year",
+   "lines": [
+    [
+     "5350",
+     750,
+     0
+    ],
+    [
+     "2400",
+     0,
+     750
+    ]
+   ]
+  },
+  {
+   "n": 213,
+   "at": "2035-12-31 20:40",
+   "who": "owner",
+   "do": "approve_adjustment",
+   "key": "J1"
+  },
+  {
+   "n": 214,
+   "at": "2035-12-31 20:50",
+   "who": "accountant",
+   "do": "adjust",
+   "key": "J2",
+   "memo": "Not accepted",
+   "lines": [
+    [
+     "5900",
+     90,
+     0
+    ],
+    [
+     "2400",
+     0,
+     90
+    ]
+   ]
+  },
+  {
+   "n": 215,
+   "at": "2035-12-31 20:55",
+   "who": "owner",
+   "do": "reject_adjustment",
+   "key": "J2"
+  },
+  {
+   "n": 216,
+   "at": "2035-12-31 20:55",
+   "who": "owner",
+   "do": "shot",
+   "name": "month_done"
+  },
+  {
+   "n": 217,
+   "at": "2036-01-01 09:00",
+   "who": "accountant",
+   "do": "file_vat",
+   "month": "2035-12"
+  },
+  {
+   "n": 218,
+   "at": "2036-01-01 09:10",
+   "who": "owner",
+   "do": "reopen_vat",
+   "month": "2035-12"
+  },
+  {
+   "n": 219,
+   "at": "2036-01-01 09:20",
+   "who": "accountant",
+   "do": "file_vat",
+   "month": "2035-12"
+  },
+  {
+   "n": 220,
+   "at": "2036-01-01 10:00",
+   "who": "auditor",
+   "do": "close_year",
+   "year": 2035
+  },
+  {
+   "n": 221,
+   "at": "2036-01-01 10:10",
+   "who": "auditor",
+   "do": "reopen_year",
+   "year": 2035
+  },
+  {
+   "n": 222,
+   "at": "2036-01-01 10:20",
+   "who": "auditor",
+   "do": "close_year",
+   "year": 2035
+  },
+  {
+   "n": 223,
+   "at": "2036-01-01 10:30",
+   "who": "auditor",
+   "do": "close_month",
+   "month": "2035-12",
+   "open_items": true
+  },
+  {
+   "n": 224,
+   "at": "2036-01-01 10:30",
+   "who": "owner",
+   "do": "shot",
+   "name": "year_closed"
+  },
+  {
+   "n": 225,
+   "at": "2036-01-01 11:00",
+   "who": "owner",
+   "do": "shot",
+   "name": "new_year"
+  }
+ ],
+ "expect": [
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [
+   {
+    "date": "2035-11-01",
+    "branch": "maadi",
+    "lines": [
+     [
+      "1000",
+      25000.0,
+      0.0
+     ],
+     [
+      "3000",
+      0.0,
+      25000.0
+     ]
+    ]
+   },
+   {
+    "date": "2035-11-01",
+    "branch": "heliopolis",
+    "lines": [
+     [
+      "1000",
+      8000.0,
+      0.0
+     ],
+     [
+      "3000",
+      0.0,
+      8000.0
+     ]
+    ]
+   },
+   {
+    "date": "2035-11-01",
+    "branch": null,
+    "lines": [
+     [
+      "1010",
+      140000.0,
+      0.0
+     ],
+     [
+      "1200",
+      5000.0,
+      0.0
+     ],
+     [
+      "1300",
+      24000.0,
+      0.0
+     ],
+     [
+      "1390",
+      0.0,
+      6000.0
+     ],
+     [
+      "1300",
+      10000.0,
+      0.0
+     ],
+     [
+      "1390",
+      0.0,
+      2999.0
+     ],
+     [
+      "1100",
+      500.0,
+      0.0
+     ],
+     [
+      "1110",
+      1000.0,
+      0.0
+     ],
+     [
+      "2300",
+      0.0,
+      200.0
+     ],
+     [
+      "2000",
+      0.0,
+      2500.0
+     ],
+     [
+      "3000",
+      0.0,
+      168801.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-11-01",
+    "branch": "maadi",
+    "lines": [
+     [
+      "1000",
+      0.0,
+      25000.0
+     ],
+     [
+      "3000",
+      25000.0,
+      0.0
+     ]
+    ]
+   },
+   {
+    "date": "2035-11-01",
+    "branch": "heliopolis",
+    "lines": [
+     [
+      "1000",
+      0.0,
+      8000.0
+     ],
+     [
+      "3000",
+      8000.0,
+      0.0
+     ]
+    ]
+   },
+   {
+    "date": "2035-11-01",
+    "branch": null,
+    "lines": [
+     [
+      "1010",
+      0.0,
+      140000.0
+     ],
+     [
+      "1200",
+      0.0,
+      5000.0
+     ],
+     [
+      "1300",
+      0.0,
+      24000.0
+     ],
+     [
+      "1390",
+      6000.0,
+      0.0
+     ],
+     [
+      "1300",
+      0.0,
+      10000.0
+     ],
+     [
+      "1390",
+      2999.0,
+      0.0
+     ],
+     [
+      "1100",
+      0.0,
+      500.0
+     ],
+     [
+      "1110",
+      0.0,
+      1000.0
+     ],
+     [
+      "2300",
+      200.0,
+      0.0
+     ],
+     [
+      "2000",
+      2500.0,
+      0.0
+     ],
+     [
+      "3000",
+      168801.0,
+      0.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-11-01",
+    "branch": "maadi",
+    "lines": [
+     [
+      "1000",
+      20000.0,
+      0.0
+     ],
+     [
+      "3000",
+      0.0,
+      20000.0
+     ]
+    ]
+   },
+   {
+    "date": "2035-11-01",
+    "branch": "heliopolis",
+    "lines": [
+     [
+      "1000",
+      8000.0,
+      0.0
+     ],
+     [
+      "3000",
+      0.0,
+      8000.0
+     ]
+    ]
+   },
+   {
+    "date": "2035-11-01",
+    "branch": null,
+    "lines": [
+     [
+      "1010",
+      150000.0,
+      0.0
+     ],
+     [
+      "1200",
+      5000.0,
+      0.0
+     ],
+     [
+      "1300",
+      24000.0,
+      0.0
+     ],
+     [
+      "1390",
+      0.0,
+      6000.0
+     ],
+     [
+      "1300",
+      10000.0,
+      0.0
+     ],
+     [
+      "1390",
+      0.0,
+      2999.0
+     ],
+     [
+      "1310",
+      6000.0,
+      0.0
+     ],
+     [
+      "1390",
+      0.0,
+      1500.0
+     ],
+     [
+      "1310",
+      2000.0,
+      0.0
+     ],
+     [
+      "1390",
+      0.0,
+      1400.0
+     ],
+     [
+      "1100",
+      700.0,
+      0.0
+     ],
+     [
+      "1110",
+      1500.0,
+      0.0
+     ],
+     [
+      "2300",
+      0.0,
+      300.0
+     ],
+     [
+      "2000",
+      0.0,
+      2000.0
+     ],
+     [
+      "3000",
+      0.0,
+      185001.0
+     ]
+    ]
+   }
+  ],
+  [],
+  [],
+  [
+   {
+    "date": "2035-11-10",
+    "branch": "maadi",
+    "lines": [
+     [
+      "1100",
+      500.0,
+      0.0
+     ],
+     [
+      "4010",
+      0.0,
+      500.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-11-10",
+    "branch": "maadi",
+    "lines": [
+     [
+      "1000",
+      500.0,
+      0.0
+     ],
+     [
+      "1100",
+      0.0,
+      500.0
+     ]
+    ]
+   }
+  ],
+  [],
+  [
+   {
+    "date": "2035-11-15",
+    "branch": "maadi",
+    "lines": [
+     [
+      "5300",
+      1000.0,
+      0.0
+     ],
+     [
+      "1010",
+      0.0,
+      1000.0
+     ]
+    ]
+   }
+  ],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [
+   {
+    "date": "2035-12-02",
+    "branch": "maadi",
+    "lines": [
+     [
+      "1100",
+      699.98,
+      0.0
+     ],
+     [
+      "4010",
+      0.0,
+      500.0
+     ],
+     [
+      "4020",
+      0.0,
+      199.98
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-02",
+    "branch": "maadi",
+    "lines": [
+     [
+      "1000",
+      350.0,
+      0.0
+     ],
+     [
+      "1100",
+      0.0,
+      350.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-02",
+    "branch": "maadi",
+    "lines": [
+     [
+      "1000",
+      0.0,
+      350.0
+     ],
+     [
+      "1100",
+      350.0,
+      0.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-02",
+    "branch": "maadi",
+    "lines": [
+     [
+      "1000",
+      300.0,
+      0.0
+     ],
+     [
+      "1100",
+      0.0,
+      300.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-02",
+    "branch": "maadi",
+    "lines": [
+     [
+      "1010",
+      399.98,
+      0.0
+     ],
+     [
+      "1100",
+      0.0,
+      399.98
+     ]
+    ]
+   }
+  ],
+  [],
+  [
+   {
+    "date": "2035-12-02",
+    "branch": "maadi",
+    "lines": [
+     [
+      "1100",
+      668.0,
+      0.0
+     ],
+     [
+      "1110",
+      1272.0,
+      0.0
+     ],
+     [
+      "4010",
+      0.0,
+      450.0
+     ],
+     [
+      "4040",
+      0.0,
+      1000.0
+     ],
+     [
+      "4060",
+      0.0,
+      350.0
+     ],
+     [
+      "2100",
+      0.0,
+      140.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-02",
+    "branch": "maadi",
+    "lines": [
+     [
+      "1000",
+      668.0,
+      0.0
+     ],
+     [
+      "1100",
+      0.0,
+      668.0
+     ]
+    ]
+   }
+  ],
+  [],
+  [
+   {
+    "date": "2035-12-02",
+    "branch": "heliopolis",
+    "lines": [
+     [
+      "1100",
+      126.0,
+      0.0
+     ],
+     [
+      "1110",
+      1129.0,
+      0.0
+     ],
+     [
+      "4010",
+      0.0,
+      505.0
+     ],
+     [
+      "4030",
+      0.0,
+      750.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-02",
+    "branch": "heliopolis",
+    "lines": [
+     [
+      "1010",
+      126.0,
+      0.0
+     ],
+     [
+      "1100",
+      0.0,
+      126.0
+     ]
+    ]
+   }
+  ],
+  [],
+  [
+   {
+    "date": "2035-12-02",
+    "branch": "heliopolis",
+    "lines": [
+     [
+      "1100",
+      5000.0,
+      0.0
+     ],
+     [
+      "4030",
+      0.0,
+      5000.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-02",
+    "branch": "heliopolis",
+    "lines": [
+     [
+      "1000",
+      2080.0,
+      0.0
+     ],
+     [
+      "1100",
+      0.0,
+      2000.0
+     ],
+     [
+      "4100",
+      0.0,
+      80.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-02",
+    "branch": "heliopolis",
+    "lines": [
+     [
+      "1010",
+      2940.0,
+      0.0
+     ],
+     [
+      "5930",
+      60.0,
+      0.0
+     ],
+     [
+      "1100",
+      0.0,
+      3000.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-02",
+    "branch": "maadi",
+    "lines": [
+     [
+      "1000",
+      450.0,
+      0.0
+     ],
+     [
+      "1100",
+      0.0,
+      450.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-02",
+    "branch": "maadi",
+    "lines": [
+     [
+      "1000",
+      120.0,
+      0.0
+     ],
+     [
+      "2300",
+      0.0,
+      120.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-02",
+    "branch": "maadi",
+    "lines": [
+     [
+      "1000",
+      0.0,
+      120.0
+     ],
+     [
+      "2300",
+      120.0,
+      0.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-02",
+    "branch": "maadi",
+    "lines": [
+     [
+      "5910",
+      50.0,
+      0.0
+     ],
+     [
+      "1000",
+      0.0,
+      50.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-02",
+    "branch": "heliopolis",
+    "lines": [
+     [
+      "1000",
+      5.5,
+      0.0
+     ],
+     [
+      "5910",
+      0.0,
+      5.5
+     ]
+    ]
+   }
+  ],
+  [],
+  [],
+  [
+   {
+    "date": "2035-12-03",
+    "branch": "maadi",
+    "lines": [
+     [
+      "1300",
+      60000.0,
+      0.0
+     ],
+     [
+      "1010",
+      0.0,
+      10000.0
+     ],
+     [
+      "2500",
+      0.0,
+      50000.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-03",
+    "branch": "heliopolis",
+    "lines": [
+     [
+      "1310",
+      3600.0,
+      0.0
+     ],
+     [
+      "1000",
+      0.0,
+      600.0
+     ],
+     [
+      "2000",
+      0.0,
+      3000.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-03",
+    "branch": "maadi",
+    "lines": [
+     [
+      "1310",
+      900.0,
+      0.0
+     ],
+     [
+      "3100",
+      0.0,
+      900.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-03",
+    "branch": "maadi",
+    "lines": [
+     [
+      "1310",
+      1000.0,
+      0.0
+     ],
+     [
+      "1000",
+      0.0,
+      1000.0
+     ]
+    ]
+   }
+  ],
+  [],
+  [
+   {
+    "date": "2035-12-03",
+    "branch": "maadi",
+    "lines": [
+     [
+      "1100",
+      318.0,
+      0.0
+     ],
+     [
+      "1110",
+      1272.0,
+      0.0
+     ],
+     [
+      "4010",
+      0.0,
+      450.0
+     ],
+     [
+      "4040",
+      0.0,
+      1000.0
+     ],
+     [
+      "2100",
+      0.0,
+      140.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-03",
+    "branch": "maadi",
+    "lines": [
+     [
+      "1000",
+      318.0,
+      0.0
+     ],
+     [
+      "1100",
+      0.0,
+      318.0
+     ]
+    ]
+   }
+  ],
+  [],
+  [
+   {
+    "date": "2035-12-03",
+    "branch": "heliopolis",
+    "lines": [
+     [
+      "1100",
+      750.0,
+      0.0
+     ],
+     [
+      "4030",
+      0.0,
+      750.0
+     ]
+    ]
+   }
+  ],
+  [],
+  [],
+  [
+   {
+    "date": "2035-12-03",
+    "branch": "maadi",
+    "lines": [
+     [
+      "1100",
+      1026.0,
+      0.0
+     ],
+     [
+      "4090",
+      100.0,
+      0.0
+     ],
+     [
+      "2300",
+      0.0,
+      1000.0
+     ],
+     [
+      "2100",
+      0.0,
+      126.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-03",
+    "branch": "maadi",
+    "lines": [
+     [
+      "1000",
+      1026.0,
+      0.0
+     ],
+     [
+      "1100",
+      0.0,
+      1026.0
+     ]
+    ]
+   }
+  ],
+  [],
+  [
+   {
+    "date": "2035-12-03",
+    "branch": "heliopolis",
+    "lines": [
+     [
+      "1100",
+      1200.0,
+      0.0
+     ],
+     [
+      "2300",
+      0.0,
+      1200.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-03",
+    "branch": "heliopolis",
+    "lines": [
+     [
+      "1000",
+      600.0,
+      0.0
+     ],
+     [
+      "1100",
+      0.0,
+      600.0
+     ]
+    ]
+   }
+  ],
+  [],
+  [
+   {
+    "date": "2035-12-03",
+    "branch": "maadi",
+    "lines": [
+     [
+      "1100",
+      1140.0,
+      0.0
+     ],
+     [
+      "2300",
+      0.0,
+      1000.0
+     ],
+     [
+      "2100",
+      0.0,
+      140.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-03",
+    "branch": "maadi",
+    "lines": [
+     [
+      "1010",
+      1140.0,
+      0.0
+     ],
+     [
+      "1100",
+      0.0,
+      1140.0
+     ]
+    ]
+   }
+  ],
+  [],
+  [
+   {
+    "date": "2035-12-03",
+    "branch": "maadi",
+    "lines": [
+     [
+      "1100",
+      2280.0,
+      0.0
+     ],
+     [
+      "4040",
+      0.0,
+      2000.0
+     ],
+     [
+      "2100",
+      0.0,
+      280.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-03",
+    "branch": "maadi",
+    "lines": [
+     [
+      "1000",
+      2280.0,
+      0.0
+     ],
+     [
+      "1100",
+      0.0,
+      2280.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-04",
+    "branch": "maadi",
+    "lines": [
+     [
+      "1310",
+      0.0,
+      1000.0
+     ],
+     [
+      "1000",
+      1000.0,
+      0.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-04",
+    "branch": "maadi",
+    "lines": [
+     [
+      "1010",
+      1500.0,
+      0.0
+     ],
+     [
+      "2300",
+      0.0,
+      1500.0
+     ]
+    ]
+   }
+  ],
+  [],
+  [],
+  [
+   {
+    "date": "2035-12-04",
+    "branch": "maadi",
+    "lines": [
+     [
+      "1100",
+      1053.99,
+      0.0
+     ],
+     [
+      "4090",
+      165.0,
+      0.0
+     ],
+     [
+      "4020",
+      0.0,
+      99.99
+     ],
+     [
+      "4040",
+      0.0,
+      1000.0
+     ],
+     [
+      "2100",
+      0.0,
+      119.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-04",
+    "branch": "maadi",
+    "lines": [
+     [
+      "2300",
+      1053.99,
+      0.0
+     ],
+     [
+      "1100",
+      0.0,
+      1053.99
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-04",
+    "branch": "maadi",
+    "lines": [
+     [
+      "2300",
+      200.0,
+      0.0
+     ],
+     [
+      "1000",
+      0.0,
+      200.0
+     ]
+    ]
+   }
+  ],
+  [],
+  [
+   {
+    "date": "2035-12-04",
+    "branch": "maadi",
+    "lines": [
+     [
+      "1100",
+      1140.0,
+      0.0
+     ],
+     [
+      "4040",
+      0.0,
+      1000.0
+     ],
+     [
+      "2100",
+      0.0,
+      140.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-04",
+    "branch": "maadi",
+    "lines": [
+     [
+      "4010",
+      450.0,
+      0.0
+     ],
+     [
+      "1100",
+      0.0,
+      90.0
+     ],
+     [
+      "1110",
+      0.0,
+      360.0
+     ]
+    ]
+   },
+   {
+    "date": "2035-12-04",
+    "branch": "maadi",
+    "lines": [
+     [
+      "1100",
+      90.0,
+      0.0
+     ],
+     [
+      "1010",
+      0.0,
+      90.0
+     ]
+    ]
+   }
+  ],
+  [],
+  [
+   {
+    "date": "2035-12-04",
+    "branch": "maadi",
+    "lines": [
+     [
+      "1100",
+      500.0,
+      0.0
+     ],
+     [
+      "4010",
+      0.0,
+      500.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-04",
+    "branch": "maadi",
+    "lines": [
+     [
+      "2300",
+      300.0,
+      0.0
+     ],
+     [
+      "1100",
+      0.0,
+      300.0
+     ]
+    ]
+   },
+   {
+    "date": "2035-12-04",
+    "branch": "maadi",
+    "lines": [
+     [
+      "1000",
+      200.0,
+      0.0
+     ],
+     [
+      "1100",
+      0.0,
+      200.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-05",
+    "branch": "heliopolis",
+    "lines": [
+     [
+      "1100",
+      0.0,
+      750.0
+     ],
+     [
+      "4030",
+      750.0,
+      0.0
+     ]
+    ]
+   }
+  ],
+  [],
+  [
+   {
+    "date": "2035-12-03",
+    "branch": "heliopolis",
+    "lines": [
+     [
+      "1100",
+      1500.0,
+      0.0
+     ],
+     [
+      "4030",
+      0.0,
+      1500.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-05",
+    "branch": "heliopolis",
+    "lines": [
+     [
+      "1010",
+      750.0,
+      0.0
+     ],
+     [
+      "1100",
+      0.0,
+      750.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-05",
+    "branch": "maadi",
+    "lines": [
+     [
+      "2300",
+      333.33,
+      0.0
+     ],
+     [
+      "4040",
+      0.0,
+      333.33
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-05",
+    "branch": "heliopolis",
+    "lines": [
+     [
+      "2300",
+      300.0,
+      0.0
+     ],
+     [
+      "4030",
+      0.0,
+      300.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-05",
+    "branch": "maadi",
+    "lines": [
+     [
+      "2300",
+      333.33,
+      0.0
+     ],
+     [
+      "4040",
+      0.0,
+      333.33
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-05",
+    "branch": "maadi",
+    "lines": [
+     [
+      "5350",
+      700.0,
+      0.0
+     ],
+     [
+      "5330",
+      300.0,
+      0.0
+     ],
+     [
+      "1150",
+      140.0,
+      0.0
+     ],
+     [
+      "2150",
+      0.0,
+      10.0
+     ],
+     [
+      "2000",
+      0.0,
+      1130.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-05",
+    "branch": "heliopolis",
+    "lines": [
+     [
+      "5900",
+      300.0,
+      0.0
+     ],
+     [
+      "1150",
+      42.0,
+      0.0
+     ],
+     [
+      "2000",
+      0.0,
+      342.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-06",
+    "branch": "maadi",
+    "lines": [
+     [
+      "1100",
+      0.0,
+      1140.0
+     ],
+     [
+      "4040",
+      1000.0,
+      0.0
+     ],
+     [
+      "2100",
+      140.0,
+      0.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-06",
+    "branch": "heliopolis",
+    "lines": [
+     [
+      "5900",
+      0.0,
+      300.0
+     ],
+     [
+      "1150",
+      0.0,
+      42.0
+     ],
+     [
+      "2000",
+      342.0,
+      0.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-06",
+    "branch": "maadi",
+    "lines": [
+     [
+      "5310",
+      1000.0,
+      0.0
+     ],
+     [
+      "1150",
+      140.0,
+      0.0
+     ],
+     [
+      "1000",
+      0.0,
+      1140.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-06",
+    "branch": "maadi",
+    "lines": [
+     [
+      "4040",
+      1000.0,
+      0.0
+     ],
+     [
+      "2100",
+      140.0,
+      0.0
+     ],
+     [
+      "1100",
+      0.0,
+      1140.0
+     ]
+    ]
+   },
+   {
+    "date": "2035-12-06",
+    "branch": "maadi",
+    "lines": [
+     [
+      "1100",
+      1140.0,
+      0.0
+     ],
+     [
+      "2300",
+      0.0,
+      1140.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-07",
+    "branch": "maadi",
+    "lines": [
+     [
+      "2300",
+      333.34,
+      0.0
+     ],
+     [
+      "4040",
+      0.0,
+      333.34
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-07",
+    "branch": "heliopolis",
+    "lines": [
+     [
+      "2300",
+      300.0,
+      0.0
+     ],
+     [
+      "4030",
+      0.0,
+      300.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-07",
+    "branch": "heliopolis",
+    "lines": [
+     [
+      "5340",
+      200.0,
+      0.0
+     ],
+     [
+      "1150",
+      28.0,
+      0.0
+     ],
+     [
+      "1010",
+      0.0,
+      228.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-08",
+    "branch": "maadi",
+    "lines": [
+     [
+      "2300",
+      0.0,
+      333.34
+     ],
+     [
+      "4040",
+      333.34,
+      0.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-08",
+    "branch": "heliopolis",
+    "lines": [
+     [
+      "5340",
+      0.0,
+      200.0
+     ],
+     [
+      "1150",
+      0.0,
+      28.0
+     ],
+     [
+      "1010",
+      228.0,
+      0.0
+     ]
+    ]
+   }
+  ],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [
+   {
+    "date": "2035-12-08",
+    "branch": "maadi",
+    "lines": [
+     [
+      "5020",
+      120.0,
+      0.0
+     ],
+     [
+      "2000",
+      0.0,
+      120.0
+     ]
+    ]
+   }
+  ],
+  [],
+  [
+   {
+    "date": "2035-12-08",
+    "branch": "maadi",
+    "lines": [
+     [
+      "1100",
+      530.0,
+      0.0
+     ],
+     [
+      "4050",
+      0.0,
+      180.0
+     ],
+     [
+      "4060",
+      0.0,
+      350.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-08",
+    "branch": "maadi",
+    "lines": [
+     [
+      "1000",
+      530.0,
+      0.0
+     ],
+     [
+      "1100",
+      0.0,
+      530.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-09",
+    "branch": "heliopolis",
+    "lines": [
+     [
+      "5320",
+      450.55,
+      0.0
+     ],
+     [
+      "1010",
+      0.0,
+      450.55
+     ]
+    ]
+   }
+  ],
+  [],
+  [],
+  [],
+  [
+   {
+    "date": "2035-12-10",
+    "branch": "maadi",
+    "lines": [
+     [
+      "2000",
+      800.0,
+      0.0
+     ],
+     [
+      "1010",
+      0.0,
+      800.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-10",
+    "branch": "maadi",
+    "lines": [
+     [
+      "2000",
+      500.0,
+      0.0
+     ],
+     [
+      "1000",
+      0.0,
+      500.0
+     ]
+    ]
+   }
+  ],
+  [],
+  [],
+  [
+   {
+    "date": "2035-12-12",
+    "branch": "maadi",
+    "lines": [
+     [
+      "2000",
+      630.0,
+      0.0
+     ],
+     [
+      "1010",
+      0.0,
+      630.0
+     ]
+    ]
+   }
+  ],
+  [],
+  [
+   {
+    "date": "2035-12-13",
+    "branch": "maadi",
+    "lines": [
+     [
+      "2000",
+      0.0,
+      630.0
+     ],
+     [
+      "1010",
+      630.0,
+      0.0
+     ]
+    ]
+   }
+  ],
+  [],
+  [
+   {
+    "date": "2035-12-14",
+    "branch": "maadi",
+    "lines": [
+     [
+      "2000",
+      400.0,
+      0.0
+     ],
+     [
+      "1010",
+      0.0,
+      400.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-14",
+    "branch": null,
+    "lines": [
+     [
+      "1010",
+      1995.44,
+      0.0
+     ],
+     [
+      "1160",
+      4.56,
+      0.0
+     ],
+     [
+      "1110",
+      0.0,
+      2000.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-15",
+    "branch": null,
+    "lines": [
+     [
+      "1010",
+      0.0,
+      1995.44
+     ],
+     [
+      "1160",
+      0.0,
+      4.56
+     ],
+     [
+      "1110",
+      2000.0,
+      0.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-15",
+    "branch": "maadi",
+    "lines": [
+     [
+      "5100",
+      1133.7,
+      0.0
+     ],
+     [
+      "2010",
+      0.0,
+      1133.7
+     ]
+    ]
+   },
+   {
+    "date": "2035-12-15",
+    "branch": "heliopolis",
+    "lines": [
+     [
+      "5100",
+      1625.25,
+      0.0
+     ],
+     [
+      "2010",
+      0.0,
+      1625.25
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-16",
+    "branch": "maadi",
+    "lines": [
+     [
+      "4020",
+      99.99,
+      0.0
+     ],
+     [
+      "1100",
+      0.0,
+      99.99
+     ]
+    ]
+   },
+   {
+    "date": "2035-12-16",
+    "branch": "maadi",
+    "lines": [
+     [
+      "1100",
+      99.99,
+      0.0
+     ],
+     [
+      "1000",
+      0.0,
+      99.99
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-16",
+    "branch": null,
+    "lines": [
+     [
+      "1010",
+      1995.44,
+      0.0
+     ],
+     [
+      "1160",
+      4.56,
+      0.0
+     ],
+     [
+      "1110",
+      0.0,
+      2000.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-17",
+    "branch": null,
+    "lines": [
+     [
+      "1010",
+      495.44,
+      0.0
+     ],
+     [
+      "1160",
+      4.56,
+      0.0
+     ],
+     [
+      "1110",
+      0.0,
+      500.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-18",
+    "branch": null,
+    "lines": [
+     [
+      "5920",
+      272.0,
+      0.0
+     ],
+     [
+      "1110",
+      0.0,
+      272.0
+     ]
+    ]
+   }
+  ],
+  [],
+  [],
+  [
+   {
+    "date": "2035-12-20",
+    "branch": null,
+    "lines": [
+     [
+      "1010",
+      1117.0,
+      0.0
+     ],
+     [
+      "1160",
+      12.0,
+      0.0
+     ],
+     [
+      "1110",
+      0.0,
+      1129.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-20",
+    "branch": "heliopolis",
+    "lines": [
+     [
+      "2300",
+      600.0,
+      0.0
+     ],
+     [
+      "4030",
+      0.0,
+      600.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-20",
+    "branch": "maadi",
+    "lines": [
+     [
+      "2500",
+      10000.0,
+      0.0
+     ],
+     [
+      "5370",
+      400.0,
+      0.0
+     ],
+     [
+      "1010",
+      0.0,
+      10400.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-20",
+    "branch": "maadi",
+    "lines": [
+     [
+      "2500",
+      0.0,
+      10000.0
+     ],
+     [
+      "5370",
+      0.0,
+      400.0
+     ],
+     [
+      "1010",
+      10400.0,
+      0.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-20",
+    "branch": "maadi",
+    "lines": [
+     [
+      "2100",
+      100.0,
+      0.0
+     ],
+     [
+      "1010",
+      0.0,
+      100.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-21",
+    "branch": "maadi",
+    "lines": [
+     [
+      "2500",
+      10000.0,
+      0.0
+     ],
+     [
+      "5370",
+      400.0,
+      0.0
+     ],
+     [
+      "1010",
+      0.0,
+      10400.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-21",
+    "branch": "maadi",
+    "lines": [
+     [
+      "2100",
+      0.0,
+      100.0
+     ],
+     [
+      "1010",
+      100.0,
+      0.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-21",
+    "branch": "maadi",
+    "lines": [
+     [
+      "2100",
+      150.0,
+      0.0
+     ],
+     [
+      "1000",
+      0.0,
+      150.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-21",
+    "branch": "maadi",
+    "lines": [
+     [
+      "2150",
+      10.0,
+      0.0
+     ],
+     [
+      "1010",
+      0.0,
+      10.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-22",
+    "branch": "maadi",
+    "lines": [
+     [
+      "2100",
+      84.0,
+      0.0
+     ],
+     [
+      "4090",
+      0.0,
+      66.67
+     ],
+     [
+      "2300",
+      0.0,
+      17.33
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-22",
+    "branch": "maadi",
+    "lines": [
+     [
+      "2000",
+      1000.0,
+      0.0
+     ],
+     [
+      "1010",
+      0.0,
+      1000.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-22",
+    "branch": "maadi",
+    "lines": [
+     [
+      "2300",
+      400.0,
+      0.0
+     ],
+     [
+      "1000",
+      0.0,
+      400.0
+     ]
+    ]
+   }
+  ],
+  [],
+  [
+   {
+    "date": "2035-12-23",
+    "branch": "maadi",
+    "lines": [
+     [
+      "1100",
+      500.0,
+      0.0
+     ],
+     [
+      "4010",
+      0.0,
+      500.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-23",
+    "branch": "maadi",
+    "lines": [
+     [
+      "2300",
+      500.0,
+      0.0
+     ],
+     [
+      "1100",
+      0.0,
+      500.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-24",
+    "branch": "heliopolis",
+    "lines": [
+     [
+      "1390",
+      1500.0,
+      0.0
+     ],
+     [
+      "1000",
+      4800.0,
+      0.0
+     ],
+     [
+      "1310",
+      0.0,
+      6000.0
+     ],
+     [
+      "4110",
+      0.0,
+      300.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-24",
+    "branch": "maadi",
+    "lines": [
+     [
+      "1390",
+      1400.0,
+      0.0
+     ],
+     [
+      "5940",
+      600.0,
+      0.0
+     ],
+     [
+      "1310",
+      0.0,
+      2000.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-28",
+    "branch": "maadi",
+    "lines": [
+     [
+      "5100",
+      258.98,
+      0.0
+     ],
+     [
+      "2010",
+      0.0,
+      258.98
+     ]
+    ]
+   },
+   {
+    "date": "2035-12-28",
+    "branch": "heliopolis",
+    "lines": [
+     [
+      "5100",
+      226.25,
+      0.0
+     ],
+     [
+      "2010",
+      0.0,
+      226.25
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-28",
+    "branch": "maadi",
+    "lines": [
+     [
+      "5100",
+      0.0,
+      258.98
+     ],
+     [
+      "2010",
+      258.98,
+      0.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-29",
+    "branch": "maadi",
+    "lines": [
+     [
+      "5100",
+      258.98,
+      0.0
+     ],
+     [
+      "2010",
+      0.0,
+      258.98
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-29",
+    "branch": "maadi",
+    "lines": [
+     [
+      "2010",
+      500.0,
+      0.0
+     ],
+     [
+      "1000",
+      0.0,
+      500.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-30",
+    "branch": "maadi",
+    "lines": [
+     [
+      "2010",
+      0.0,
+      500.0
+     ],
+     [
+      "1000",
+      500.0,
+      0.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-30",
+    "branch": "maadi",
+    "lines": [
+     [
+      "2010",
+      600.0,
+      0.0
+     ],
+     [
+      "1010",
+      0.0,
+      600.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-30",
+    "branch": null,
+    "lines": [
+     [
+      "5900",
+      80.0,
+      0.0
+     ],
+     [
+      "2400",
+      0.0,
+      80.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-30",
+    "branch": null,
+    "lines": [
+     [
+      "5900",
+      0.0,
+      80.0
+     ],
+     [
+      "2400",
+      80.0,
+      0.0
+     ]
+    ]
+   }
+  ],
+  [],
+  [
+   {
+    "date": "2035-12-31",
+    "branch": "maadi",
+    "lines": [
+     [
+      "1100",
+      500.0,
+      0.0
+     ],
+     [
+      "4010",
+      0.0,
+      500.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-31",
+    "branch": "maadi",
+    "lines": [
+     [
+      "1000",
+      200.0,
+      0.0
+     ],
+     [
+      "1100",
+      0.0,
+      200.0
+     ]
+    ]
+   }
+  ],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [
+   {
+    "date": "2035-12-31",
+    "branch": "maadi",
+    "lines": [
+     [
+      "5200",
+      10425.0,
+      0.0
+     ],
+     [
+      "5210",
+      1500.0,
+      0.0
+     ],
+     [
+      "2200",
+      0.0,
+      8995.0
+     ],
+     [
+      "2210",
+      0.0,
+      2380.0
+     ],
+     [
+      "2220",
+      0.0,
+      300.0
+     ],
+     [
+      "2230",
+      0.0,
+      250.0
+     ]
+    ]
+   },
+   {
+    "date": "2035-12-31",
+    "branch": "heliopolis",
+    "lines": [
+     [
+      "5200",
+      4064.52,
+      0.0
+     ],
+     [
+      "2200",
+      0.0,
+      4064.52
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-31",
+    "branch": "maadi",
+    "lines": [
+     [
+      "5200",
+      0.0,
+      10425.0
+     ],
+     [
+      "5210",
+      0.0,
+      1500.0
+     ],
+     [
+      "2200",
+      8995.0,
+      0.0
+     ],
+     [
+      "2210",
+      2380.0,
+      0.0
+     ],
+     [
+      "2220",
+      300.0,
+      0.0
+     ],
+     [
+      "2230",
+      250.0,
+      0.0
+     ]
+    ]
+   },
+   {
+    "date": "2035-12-31",
+    "branch": "heliopolis",
+    "lines": [
+     [
+      "5200",
+      0.0,
+      4064.52
+     ],
+     [
+      "2200",
+      4064.52,
+      0.0
+     ]
+    ]
+   }
+  ],
+  [],
+  [],
+  [
+   {
+    "date": "2035-12-31",
+    "branch": "maadi",
+    "lines": [
+     [
+      "5200",
+      10425.0,
+      0.0
+     ],
+     [
+      "5210",
+      1500.0,
+      0.0
+     ],
+     [
+      "2200",
+      0.0,
+      8995.0
+     ],
+     [
+      "2210",
+      0.0,
+      2380.0
+     ],
+     [
+      "2220",
+      0.0,
+      300.0
+     ],
+     [
+      "2230",
+      0.0,
+      250.0
+     ]
+    ]
+   },
+   {
+    "date": "2035-12-31",
+    "branch": "heliopolis",
+    "lines": [
+     [
+      "5200",
+      4064.52,
+      0.0
+     ],
+     [
+      "2200",
+      0.0,
+      4064.52
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-31",
+    "branch": "maadi",
+    "lines": [
+     [
+      "2200",
+      8995.0,
+      0.0
+     ],
+     [
+      "1010",
+      0.0,
+      8995.0
+     ]
+    ]
+   },
+   {
+    "date": "2035-12-31",
+    "branch": "heliopolis",
+    "lines": [
+     [
+      "2200",
+      4064.52,
+      0.0
+     ],
+     [
+      "1010",
+      0.0,
+      4064.52
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-31",
+    "branch": "maadi",
+    "lines": [
+     [
+      "2200",
+      0.0,
+      8995.0
+     ],
+     [
+      "1010",
+      8995.0,
+      0.0
+     ]
+    ]
+   },
+   {
+    "date": "2035-12-31",
+    "branch": "heliopolis",
+    "lines": [
+     [
+      "2200",
+      0.0,
+      4064.52
+     ],
+     [
+      "1010",
+      4064.52,
+      0.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-31",
+    "branch": "maadi",
+    "lines": [
+     [
+      "2200",
+      8995.0,
+      0.0
+     ],
+     [
+      "1010",
+      0.0,
+      8995.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-31",
+    "branch": "maadi",
+    "lines": [
+     [
+      "5400",
+      500.0,
+      0.0
+     ],
+     [
+      "1390",
+      0.0,
+      500.0
+     ]
+    ]
+   },
+   {
+    "date": "2035-12-31",
+    "branch": "heliopolis",
+    "lines": [
+     [
+      "5400",
+      500.08,
+      0.0
+     ],
+     [
+      "1390",
+      0.0,
+      500.08
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-31",
+    "branch": "maadi",
+    "lines": [
+     [
+      "5400",
+      0.0,
+      500.0
+     ],
+     [
+      "1390",
+      500.0,
+      0.0
+     ]
+    ]
+   },
+   {
+    "date": "2035-12-31",
+    "branch": "heliopolis",
+    "lines": [
+     [
+      "5400",
+      0.0,
+      500.08
+     ],
+     [
+      "1390",
+      500.08,
+      0.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-31",
+    "branch": "maadi",
+    "lines": [
+     [
+      "5400",
+      500.0,
+      0.0
+     ],
+     [
+      "1390",
+      0.0,
+      500.0
+     ]
+    ]
+   },
+   {
+    "date": "2035-12-31",
+    "branch": "heliopolis",
+    "lines": [
+     [
+      "5400",
+      500.08,
+      0.0
+     ],
+     [
+      "1390",
+      0.0,
+      500.08
+     ]
+    ]
+   }
+  ],
+  [],
+  [
+   {
+    "date": "2035-12-31",
+    "branch": null,
+    "lines": [
+     [
+      "5350",
+      750.0,
+      0.0
+     ],
+     [
+      "2400",
+      0.0,
+      750.0
+     ]
+    ]
+   }
+  ],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [
+   {
+    "date": "2035-12-31",
+    "branch": null,
+    "lines": [
+     [
+      "4010",
+      3455.0,
+      0.0
+     ],
+     [
+      "4020",
+      199.98,
+      0.0
+     ],
+     [
+      "4030",
+      8450.0,
+      0.0
+     ],
+     [
+      "4040",
+      4666.66,
+      0.0
+     ],
+     [
+      "4050",
+      180.0,
+      0.0
+     ],
+     [
+      "4060",
+      700.0,
+      0.0
+     ],
+     [
+      "4090",
+      0.0,
+      198.33
+     ],
+     [
+      "4100",
+      80.0,
+      0.0
+     ],
+     [
+      "4110",
+      300.0,
+      0.0
+     ],
+     [
+      "5020",
+      0.0,
+      120.0
+     ],
+     [
+      "5100",
+      0.0,
+      3244.18
+     ],
+     [
+      "5200",
+      0.0,
+      14489.52
+     ],
+     [
+      "5210",
+      0.0,
+      1500.0
+     ],
+     [
+      "5300",
+      0.0,
+      1000.0
+     ],
+     [
+      "5310",
+      0.0,
+      1000.0
+     ],
+     [
+      "5320",
+      0.0,
+      450.55
+     ],
+     [
+      "5330",
+      0.0,
+      300.0
+     ],
+     [
+      "5350",
+      0.0,
+      1450.0
+     ],
+     [
+      "5370",
+      0.0,
+      400.0
+     ],
+     [
+      "5400",
+      0.0,
+      1000.08
+     ],
+     [
+      "5910",
+      0.0,
+      44.5
+     ],
+     [
+      "5920",
+      0.0,
+      272.0
+     ],
+     [
+      "5930",
+      0.0,
+      60.0
+     ],
+     [
+      "5940",
+      0.0,
+      600.0
+     ],
+     [
+      "3900",
+      8097.52,
+      0.0
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-31",
+    "branch": null,
+    "lines": [
+     [
+      "4010",
+      0.0,
+      3455.0
+     ],
+     [
+      "4020",
+      0.0,
+      199.98
+     ],
+     [
+      "4030",
+      0.0,
+      8450.0
+     ],
+     [
+      "4040",
+      0.0,
+      4666.66
+     ],
+     [
+      "4050",
+      0.0,
+      180.0
+     ],
+     [
+      "4060",
+      0.0,
+      700.0
+     ],
+     [
+      "4090",
+      198.33,
+      0.0
+     ],
+     [
+      "4100",
+      0.0,
+      80.0
+     ],
+     [
+      "4110",
+      0.0,
+      300.0
+     ],
+     [
+      "5020",
+      120.0,
+      0.0
+     ],
+     [
+      "5100",
+      3244.18,
+      0.0
+     ],
+     [
+      "5200",
+      14489.52,
+      0.0
+     ],
+     [
+      "5210",
+      1500.0,
+      0.0
+     ],
+     [
+      "5300",
+      1000.0,
+      0.0
+     ],
+     [
+      "5310",
+      1000.0,
+      0.0
+     ],
+     [
+      "5320",
+      450.55,
+      0.0
+     ],
+     [
+      "5330",
+      300.0,
+      0.0
+     ],
+     [
+      "5350",
+      1450.0,
+      0.0
+     ],
+     [
+      "5370",
+      400.0,
+      0.0
+     ],
+     [
+      "5400",
+      1000.08,
+      0.0
+     ],
+     [
+      "5910",
+      44.5,
+      0.0
+     ],
+     [
+      "5920",
+      272.0,
+      0.0
+     ],
+     [
+      "5930",
+      60.0,
+      0.0
+     ],
+     [
+      "5940",
+      600.0,
+      0.0
+     ],
+     [
+      "3900",
+      0.0,
+      8097.52
+     ]
+    ]
+   }
+  ],
+  [
+   {
+    "date": "2035-12-31",
+    "branch": null,
+    "lines": [
+     [
+      "4010",
+      3455.0,
+      0.0
+     ],
+     [
+      "4020",
+      199.98,
+      0.0
+     ],
+     [
+      "4030",
+      8450.0,
+      0.0
+     ],
+     [
+      "4040",
+      4666.66,
+      0.0
+     ],
+     [
+      "4050",
+      180.0,
+      0.0
+     ],
+     [
+      "4060",
+      700.0,
+      0.0
+     ],
+     [
+      "4090",
+      0.0,
+      198.33
+     ],
+     [
+      "4100",
+      80.0,
+      0.0
+     ],
+     [
+      "4110",
+      300.0,
+      0.0
+     ],
+     [
+      "5020",
+      0.0,
+      120.0
+     ],
+     [
+      "5100",
+      0.0,
+      3244.18
+     ],
+     [
+      "5200",
+      0.0,
+      14489.52
+     ],
+     [
+      "5210",
+      0.0,
+      1500.0
+     ],
+     [
+      "5300",
+      0.0,
+      1000.0
+     ],
+     [
+      "5310",
+      0.0,
+      1000.0
+     ],
+     [
+      "5320",
+      0.0,
+      450.55
+     ],
+     [
+      "5330",
+      0.0,
+      300.0
+     ],
+     [
+      "5350",
+      0.0,
+      1450.0
+     ],
+     [
+      "5370",
+      0.0,
+      400.0
+     ],
+     [
+      "5400",
+      0.0,
+      1000.08
+     ],
+     [
+      "5910",
+      0.0,
+      44.5
+     ],
+     [
+      "5920",
+      0.0,
+      272.0
+     ],
+     [
+      "5930",
+      0.0,
+      60.0
+     ],
+     [
+      "5940",
+      0.0,
+      600.0
+     ],
+     [
+      "3900",
+      8097.52,
+      0.0
+     ]
+    ]
+   }
+  ],
+  [],
+  [],
+  []
+ ],
+ "equity": 213001.0,
+ "shots": {
+  "last_day": {
+   "day": "2035-12-31",
+   "trial": {
+    "1000": [
+     38817.51,
+     0.0
+    ],
+    "1010": [
+     135713.31,
+     0.0
+    ],
+    "1100": [
+     1900.0,
+     0.0
+    ],
+    "1110": [
+     912.0,
+     0.0
+    ],
+    "1150": [
+     280.0,
+     0.0
+    ],
+    "1160": [
+     21.12,
+     0.0
+    ],
+    "1200": [
+     5000.0,
+     0.0
+    ],
+    "1300": [
+     94000.0,
+     0.0
+    ],
+    "1310": [
+     4500.0,
+     0.0
+    ],
+    "1390": [
+     0.0,
+     8999.0
+    ],
+    "2000": [
+     0.0,
+     3550.0
+    ],
+    "2010": [
+     0.0,
+     2644.18
+    ],
+    "2100": [
+     0.0,
+     571.0
+    ],
+    "2300": [
+     0.0,
+     1836.68
+    ],
+    "2500": [
+     0.0,
+     40000.0
+    ],
+    "3000": [
+     0.0,
+     213001.0
+    ],
+    "3100": [
+     0.0,
+     900.0
+    ],
+    "4010": [
+     0.0,
+     3455.0
+    ],
+    "4020": [
+     0.0,
+     199.98
+    ],
+    "4030": [
+     0.0,
+     8450.0
+    ],
+    "4040": [
+     0.0,
+     4666.66
+    ],
+    "4050": [
+     0.0,
+     180.0
+    ],
+    "4060": [
+     0.0,
+     700.0
+    ],
+    "4090": [
+     198.33,
+     0.0
+    ],
+    "4100": [
+     0.0,
+     80.0
+    ],
+    "4110": [
+     0.0,
+     300.0
+    ],
+    "5020": [
+     120.0,
+     0.0
+    ],
+    "5100": [
+     3244.18,
+     0.0
+    ],
+    "5300": [
+     1000.0,
+     0.0
+    ],
+    "5310": [
+     1000.0,
+     0.0
+    ],
+    "5320": [
+     450.55,
+     0.0
+    ],
+    "5330": [
+     300.0,
+     0.0
+    ],
+    "5350": [
+     700.0,
+     0.0
+    ],
+    "5370": [
+     400.0,
+     0.0
+    ],
+    "5910": [
+     44.5,
+     0.0
+    ],
+    "5920": [
+     272.0,
+     0.0
+    ],
+    "5930": [
+     60.0,
+     0.0
+    ],
+    "5940": [
+     600.0,
+     0.0
+    ]
+   },
+   "ledger": {
+    "1000": [
+     28500.0,
+     15427.5,
+     5109.99,
+     38817.51
+    ],
+    "1010": [
+     149000.0,
+     23817.3,
+     37103.99,
+     135713.31
+    ],
+    "1100": [
+     700.0,
+     20611.96,
+     19411.96,
+     1900.0
+    ],
+    "1110": [
+     1500.0,
+     5673.0,
+     6261.0,
+     912.0
+    ],
+    "1150": [
+     0.0,
+     350.0,
+     70.0,
+     280.0
+    ],
+    "1160": [
+     0.0,
+     25.68,
+     4.56,
+     21.12
+    ],
+    "1200": [
+     5000.0,
+     0.0,
+     0.0,
+     5000.0
+    ],
+    "1300": [
+     34000.0,
+     60000.0,
+     0.0,
+     94000.0
+    ],
+    "1310": [
+     8000.0,
+     5500.0,
+     9000.0,
+     4500.0
+    ],
+    "1390": [
+     -11899.0,
+     2900.0,
+     0.0,
+     -8999.0
+    ],
+    "2000": [
+     -2000.0,
+     3672.0,
+     5222.0,
+     -3550.0
+    ],
+    "2010": [
+     0.0,
+     1358.98,
+     4003.16,
+     -2644.18
+    ],
+    "2100": [
+     0.0,
+     614.0,
+     1185.0,
+     -571.0
+    ],
+    "2150": [
+     0.0,
+     10.0,
+     10.0,
+     0.0
+    ],
+    "2300": [
+     -300.0,
+     4773.99,
+     6310.67,
+     -1836.68
+    ],
+    "2400": [
+     0.0,
+     80.0,
+     80.0,
+     0.0
+    ],
+    "2500": [
+     0.0,
+     20000.0,
+     60000.0,
+     -40000.0
+    ],
+    "3000": [
+     -213001.0,
+     0.0,
+     0.0,
+     -213001.0
+    ],
+    "3100": [
+     0.0,
+     0.0,
+     900.0,
+     -900.0
+    ],
+    "4010": [
+     -500.0,
+     450.0,
+     3405.0,
+     -3455.0
+    ],
+    "4020": [
+     0.0,
+     99.99,
+     299.97,
+     -199.98
+    ],
+    "4030": [
+     0.0,
+     750.0,
+     9200.0,
+     -8450.0
+    ],
+    "4040": [
+     0.0,
+     2333.34,
+     7000.0,
+     -4666.66
+    ],
+    "4050": [
+     0.0,
+     0.0,
+     180.0,
+     -180.0
+    ],
+    "4060": [
+     0.0,
+     0.0,
+     700.0,
+     -700.0
+    ],
+    "4090": [
+     0.0,
+     265.0,
+     66.67,
+     198.33
+    ],
+    "4100": [
+     0.0,
+     0.0,
+     80.0,
+     -80.0
+    ],
+    "4110": [
+     0.0,
+     0.0,
+     300.0,
+     -300.0
+    ],
+    "5020": [
+     0.0,
+     120.0,
+     0.0,
+     120.0
+    ],
+    "5100": [
+     0.0,
+     3503.16,
+     258.98,
+     3244.18
+    ],
+    "5300": [
+     1000.0,
+     0.0,
+     0.0,
+     1000.0
+    ],
+    "5310": [
+     0.0,
+     1000.0,
+     0.0,
+     1000.0
+    ],
+    "5320": [
+     0.0,
+     450.55,
+     0.0,
+     450.55
+    ],
+    "5330": [
+     0.0,
+     300.0,
+     0.0,
+     300.0
+    ],
+    "5340": [
+     0.0,
+     200.0,
+     200.0,
+     0.0
+    ],
+    "5350": [
+     0.0,
+     700.0,
+     0.0,
+     700.0
+    ],
+    "5370": [
+     0.0,
+     800.0,
+     400.0,
+     400.0
+    ],
+    "5900": [
+     0.0,
+     380.0,
+     380.0,
+     0.0
+    ],
+    "5910": [
+     0.0,
+     50.0,
+     5.5,
+     44.5
+    ],
+    "5920": [
+     0.0,
+     272.0,
+     0.0,
+     272.0
+    ],
+    "5930": [
+     0.0,
+     60.0,
+     0.0,
+     60.0
+    ],
+    "5940": [
+     0.0,
+     600.0,
+     0.0,
+     600.0
+    ]
+   },
+   "income": {
+    "month": {
+     "revenue": {
+      "4010": 2955.0,
+      "4020": 199.98,
+      "4030": 8450.0,
+      "4040": 4666.66,
+      "4050": 180.0,
+      "4060": 700.0
+     },
+     "discounts": {
+      "4090": 198.33
+     },
+     "net_revenue": 16953.31,
+     "cost": {
+      "5020": 120.0,
+      "5100": 3244.18
+     },
+     "gross_profit": 13589.13,
+     "opex": {
+      "5310": 1000.0,
+      "5320": 450.55,
+      "5330": 300.0,
+      "5350": 700.0,
+      "5910": 44.5,
+      "5920": 272.0
+     },
+     "operating_profit": 10822.08,
+     "other_income": {
+      "4100": 80.0,
+      "4110": 300.0
+     },
+     "other_expense": {
+      "5370": 400.0,
+      "5930": 60.0,
+      "5940": 600.0
+     },
+     "net_profit": 10142.08
+    },
+    "year": {
+     "revenue": {
+      "4010": 3455.0,
+      "4020": 199.98,
+      "4030": 8450.0,
+      "4040": 4666.66,
+      "4050": 180.0,
+      "4060": 700.0
+     },
+     "discounts": {
+      "4090": 198.33
+     },
+     "net_revenue": 17453.31,
+     "cost": {
+      "5020": 120.0,
+      "5100": 3244.18
+     },
+     "gross_profit": 14089.13,
+     "opex": {
+      "5300": 1000.0,
+      "5310": 1000.0,
+      "5320": 450.55,
+      "5330": 300.0,
+      "5350": 700.0,
+      "5910": 44.5,
+      "5920": 272.0
+     },
+     "operating_profit": 10322.08,
+     "other_income": {
+      "4100": 80.0,
+      "4110": 300.0
+     },
+     "other_expense": {
+      "5370": 400.0,
+      "5930": 60.0,
+      "5940": 600.0
+     },
+     "net_profit": 9642.08
+    },
+    "month_maadi": {
+     "revenue": {
+      "4010": 2450.0,
+      "4020": 199.98,
+      "4040": 4666.66,
+      "4050": 180.0,
+      "4060": 700.0
+     },
+     "discounts": {
+      "4090": 198.33
+     },
+     "net_revenue": 7998.31,
+     "cost": {
+      "5020": 120.0,
+      "5100": 1392.68
+     },
+     "gross_profit": 6485.63,
+     "opex": {
+      "5310": 1000.0,
+      "5330": 300.0,
+      "5350": 700.0,
+      "5910": 50.0
+     },
+     "operating_profit": 4435.63,
+     "other_income": {},
+     "other_expense": {
+      "5370": 400.0,
+      "5940": 600.0
+     },
+     "net_profit": 3435.63
+    },
+    "month_heliopolis": {
+     "revenue": {
+      "4010": 505.0,
+      "4030": 8450.0
+     },
+     "discounts": {},
+     "net_revenue": 8955.0,
+     "cost": {
+      "5100": 1851.5
+     },
+     "gross_profit": 7103.5,
+     "opex": {
+      "5320": 450.55,
+      "5910": -5.5
+     },
+     "operating_profit": 6658.45,
+     "other_income": {
+      "4100": 80.0,
+      "4110": 300.0
+     },
+     "other_expense": {
+      "5930": 60.0
+     },
+     "net_profit": 6978.45
+    }
+   },
+   "balance": {
+    "lines": {
+     "1000": 38817.51,
+     "1010": 135713.31,
+     "1100": 1900.0,
+     "1110": 912.0,
+     "1150": 280.0,
+     "1160": 21.12,
+     "1200": 5000.0,
+     "1300": 94000.0,
+     "1310": 4500.0,
+     "1390": -8999.0,
+     "2000": 3550.0,
+     "2010": 2644.18,
+     "2100": 571.0,
+     "2300": 1836.68,
+     "2500": 40000.0,
+     "3000": 213001.0,
+     "3100": 900.0
+    },
+    "assets": 272144.94,
+    "liabilities": 48601.86,
+    "equity": 223543.08,
+    "profit": 9642.08
+   },
+   "cash_flow": {
+    "month": {
+     "operating": 15830.82,
+     "sold": 4800.0,
+     "bought": -64500.0,
+     "investing": -59700.0,
+     "financing": 40900.0,
+     "opening_cash": 177500.0,
+     "net_change": -2969.18,
+     "closing_cash": 174530.82
+    },
+    "year": {
+     "operating": 15330.82,
+     "sold": 4800.0,
+     "bought": -64500.0,
+     "investing": -59700.0,
+     "financing": 40900.0,
+     "opening_cash": 178000.0,
+     "net_change": -3469.18,
+     "closing_cash": 174530.82
+    }
+   },
+   "aging": {
+    "patients": {
+     "omar": [
+      0.0,
+      0.0,
+      250.0,
+      0.0,
+      0.0
+     ],
+     "salma": [
+      0.0,
+      750.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "idris": [
+      0.0,
+      600.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "rana": [
+      300.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    "insurers": {
+     "mednet": [
+      912.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    "suppliers": {
+     "pharma": [
+      0.0,
+      230.0,
+      1200.0,
+      0.0,
+      0.0
+     ],
+     "furnco": [
+      1800.0,
+      200.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "alphascan": [
+      0.0,
+      120.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "cash": {
+    "maadi": 23932.01,
+    "heliopolis": 14885.5,
+    "bank": 135713.31,
+    "all": 174530.82
+   },
+   "receivables": {
+    "patients": 1900.0,
+    "insurers": 912.0
+   },
+   "payables": 3550.0,
+   "invoices": {
+    "ob_omar": {
+     "status": "issued",
+     "total": 700.0,
+     "subtotal": 700.0,
+     "discount": 0.0,
+     "vat": 0.0,
+     "patient": 700.0,
+     "insurer": 0.0,
+     "wht": 0.0,
+     "paid": 450.0,
+     "credited": 0.0,
+     "due": 250.0,
+     "insurer_paid": 0.0,
+     "insurer_credited": 0.0,
+     "insurer_off": 0.0,
+     "insurer_due": 0.0
+    },
+    "ob_mednet": {
+     "status": "issued",
+     "total": 1500.0,
+     "subtotal": 1500.0,
+     "discount": 0.0,
+     "vat": 0.0,
+     "patient": 0.0,
+     "insurer": 1500.0,
+     "wht": 0.0,
+     "paid": 0.0,
+     "credited": 0.0,
+     "due": 0.0,
+     "insurer_paid": 1500.0,
+     "insurer_credited": 0.0,
+     "insurer_off": 0.0,
+     "insurer_due": 0.0
+    },
+    "N1": {
+     "status": "issued",
+     "total": 500.0,
+     "subtotal": 500.0,
+     "discount": 0.0,
+     "vat": 0.0,
+     "patient": 500.0,
+     "insurer": 0.0,
+     "wht": 0.0,
+     "paid": 500.0,
+     "credited": 0.0,
+     "due": 0.0,
+     "insurer_paid": 0.0,
+     "insurer_credited": 0.0,
+     "insurer_off": 0.0,
+     "insurer_due": 0.0
+    },
+    "I1": {
+     "status": "issued",
+     "total": 699.98,
+     "subtotal": 699.98,
+     "discount": 0.0,
+     "vat": 0.0,
+     "patient": 699.98,
+     "insurer": 0.0,
+     "wht": 0.0,
+     "paid": 599.99,
+     "credited": 99.99,
+     "due": 0.0,
+     "insurer_paid": 0.0,
+     "insurer_credited": 0.0,
+     "insurer_off": 0.0,
+     "insurer_due": 0.0
+    },
+    "I2": {
+     "status": "issued",
+     "total": 1940.0,
+     "subtotal": 1800.0,
+     "discount": 0.0,
+     "vat": 140.0,
+     "patient": 668.0,
+     "insurer": 1272.0,
+     "wht": 11.6,
+     "paid": 668.0,
+     "credited": 0.0,
+     "due": 0.0,
+     "insurer_paid": 1000.0,
+     "insurer_credited": 0.0,
+     "insurer_off": 272.0,
+     "insurer_due": 0.0
+    },
+    "I3": {
+     "status": "issued",
+     "total": 1255.0,
+     "subtotal": 1255.0,
+     "discount": 0.0,
+     "vat": 0.0,
+     "patient": 126.0,
+     "insurer": 1129.0,
+     "wht": 11.29,
+     "paid": 126.0,
+     "credited": 0.0,
+     "due": 0.0,
+     "insurer_paid": 1129.0,
+     "insurer_credited": 0.0,
+     "insurer_off": 0.0,
+     "insurer_due": 0.0
+    },
+    "I4": {
+     "status": "issued",
+     "total": 5000.0,
+     "subtotal": 5000.0,
+     "discount": 0.0,
+     "vat": 0.0,
+     "patient": 5000.0,
+     "insurer": 0.0,
+     "wht": 0.0,
+     "paid": 5000.0,
+     "credited": 0.0,
+     "due": 0.0,
+     "insurer_paid": 0.0,
+     "insurer_credited": 0.0,
+     "insurer_off": 0.0,
+     "insurer_due": 0.0
+    },
+    "I7": {
+     "status": "issued",
+     "total": 1590.0,
+     "subtotal": 1450.0,
+     "discount": 0.0,
+     "vat": 140.0,
+     "patient": 318.0,
+     "insurer": 1272.0,
+     "wht": 8.0,
+     "paid": 228.0,
+     "credited": 90.0,
+     "due": 0.0,
+     "insurer_paid": 0.0,
+     "insurer_credited": 360.0,
+     "insurer_off": 0.0,
+     "insurer_due": 912.0
+    },
+    "I8": {
+     "status": "issued",
+     "total": 1500.0,
+     "subtotal": 1500.0,
+     "discount": 0.0,
+     "vat": 0.0,
+     "patient": 1500.0,
+     "insurer": 0.0,
+     "wht": 0.0,
+     "paid": 750.0,
+     "credited": 0.0,
+     "due": 750.0,
+     "insurer_paid": 0.0,
+     "insurer_credited": 0.0,
+     "insurer_off": 0.0,
+     "insurer_due": 0.0
+    },
+    "K1": {
+     "status": "issued",
+     "total": 1026.0,
+     "subtotal": 1000.0,
+     "discount": 100.0,
+     "vat": 126.0,
+     "patient": 1026.0,
+     "insurer": 0.0,
+     "wht": 0.0,
+     "paid": 1026.0,
+     "credited": 0.0,
+     "due": 0.0,
+     "insurer_paid": 0.0,
+     "insurer_credited": 0.0,
+     "insurer_off": 0.0,
+     "insurer_due": 0.0
+    },
+    "K2": {
+     "status": "issued",
+     "total": 1200.0,
+     "subtotal": 1200.0,
+     "discount": 0.0,
+     "vat": 0.0,
+     "patient": 1200.0,
+     "insurer": 0.0,
+     "wht": 0.0,
+     "paid": 600.0,
+     "credited": 0.0,
+     "due": 600.0,
+     "insurer_paid": 0.0,
+     "insurer_credited": 0.0,
+     "insurer_off": 0.0,
+     "insurer_due": 0.0
+    },
+    "K3": {
+     "status": "issued",
+     "total": 1140.0,
+     "subtotal": 1000.0,
+     "discount": 0.0,
+     "vat": 140.0,
+     "patient": 1140.0,
+     "insurer": 0.0,
+     "wht": 0.0,
+     "paid": 1140.0,
+     "credited": 0.0,
+     "due": 0.0,
+     "insurer_paid": 0.0,
+     "insurer_credited": 0.0,
+     "insurer_off": 0.0,
+     "insurer_due": 0.0
+    },
+    "I6": {
+     "status": "issued",
+     "total": 2280.0,
+     "subtotal": 2000.0,
+     "discount": 0.0,
+     "vat": 280.0,
+     "patient": 2280.0,
+     "insurer": 0.0,
+     "wht": 0.0,
+     "paid": 1140.0,
+     "credited": 1140.0,
+     "due": 0.0,
+     "insurer_paid": 0.0,
+     "insurer_credited": 0.0,
+     "insurer_off": 0.0,
+     "insurer_due": 0.0
+    },
+    "I5": {
+     "status": "issued",
+     "total": 1053.99,
+     "subtotal": 1099.99,
+     "discount": 165.0,
+     "vat": 119.0,
+     "patient": 1053.99,
+     "insurer": 0.0,
+     "wht": 0.0,
+     "paid": 1053.99,
+     "credited": 0.0,
+     "due": 0.0,
+     "insurer_paid": 0.0,
+     "insurer_credited": 0.0,
+     "insurer_off": 0.0,
+     "insurer_due": 0.0
+    },
+    "I9": {
+     "status": "cancelled",
+     "total": 1140.0,
+     "subtotal": 1000.0,
+     "discount": 0.0,
+     "vat": 140.0,
+     "patient": 1140.0,
+     "insurer": 0.0,
+     "wht": 0.0,
+     "paid": 0.0,
+     "credited": 0.0,
+     "due": 0.0,
+     "insurer_paid": 0.0,
+     "insurer_credited": 0.0,
+     "insurer_off": 0.0,
+     "insurer_due": 0.0
+    },
+    "I14": {
+     "status": "issued",
+     "total": 500.0,
+     "subtotal": 500.0,
+     "discount": 0.0,
+     "vat": 0.0,
+     "patient": 500.0,
+     "insurer": 0.0,
+     "wht": 0.0,
+     "paid": 500.0,
+     "credited": 0.0,
+     "due": 0.0,
+     "insurer_paid": 0.0,
+     "insurer_credited": 0.0,
+     "insurer_off": 0.0,
+     "insurer_due": 0.0
+    },
+    "I12": {
+     "status": "issued",
+     "total": 530.0,
+     "subtotal": 530.0,
+     "discount": 0.0,
+     "vat": 0.0,
+     "patient": 530.0,
+     "insurer": 0.0,
+     "wht": 0.0,
+     "paid": 530.0,
+     "credited": 0.0,
+     "due": 0.0,
+     "insurer_paid": 0.0,
+     "insurer_credited": 0.0,
+     "insurer_off": 0.0,
+     "insurer_due": 0.0
+    },
+    "I13": {
+     "status": "issued",
+     "total": 500.0,
+     "subtotal": 500.0,
+     "discount": 0.0,
+     "vat": 0.0,
+     "patient": 500.0,
+     "insurer": 0.0,
+     "wht": 0.0,
+     "paid": 500.0,
+     "credited": 0.0,
+     "due": 0.0,
+     "insurer_paid": 0.0,
+     "insurer_credited": 0.0,
+     "insurer_off": 0.0,
+     "insurer_due": 0.0
+    },
+    "I15": {
+     "status": "issued",
+     "total": 500.0,
+     "subtotal": 500.0,
+     "discount": 0.0,
+     "vat": 0.0,
+     "patient": 500.0,
+     "insurer": 0.0,
+     "wht": 0.0,
+     "paid": 200.0,
+     "credited": 0.0,
+     "due": 300.0,
+     "insurer_paid": 0.0,
+     "insurer_credited": 0.0,
+     "insurer_off": 0.0,
+     "insurer_due": 0.0
+    },
+    "I16": {
+     "status": "draft",
+     "total": 1000.0,
+     "subtotal": 1000.0,
+     "discount": 0.0,
+     "vat": 0.0,
+     "patient": 1000.0,
+     "insurer": 0.0,
+     "wht": 0.0,
+     "paid": 0.0,
+     "credited": 0.0,
+     "due": 0.0,
+     "insurer_paid": 0.0,
+     "insurer_credited": 0.0,
+     "insurer_off": 0.0,
+     "insurer_due": 0.0
+    }
+   },
+   "receipts": {
+    "R0": {
+     "status": "posted",
+     "method": "cash",
+     "amount": 500.0,
+     "cleared": 500.0,
+     "fx": 0.0
+    },
+    "R1x": {
+     "status": "voided",
+     "method": "cash",
+     "amount": 350.0,
+     "cleared": 350.0,
+     "fx": 0.0
+    },
+    "R1": {
+     "status": "posted",
+     "method": "cash",
+     "amount": 300.0,
+     "cleared": 300.0,
+     "fx": 0.0
+    },
+    "R2": {
+     "status": "posted",
+     "method": "card",
+     "amount": 399.98,
+     "cleared": 399.98,
+     "fx": 0.0
+    },
+    "R3": {
+     "status": "posted",
+     "method": "cash",
+     "amount": 668.0,
+     "cleared": 668.0,
+     "fx": 0.0
+    },
+    "R4": {
+     "status": "posted",
+     "method": "card",
+     "amount": 126.0,
+     "cleared": 126.0,
+     "fx": 0.0
+    },
+    "R5": {
+     "status": "posted",
+     "method": "cash",
+     "amount": 2080.0,
+     "cleared": 2000.0,
+     "fx": 80.0
+    },
+    "R6": {
+     "status": "posted",
+     "method": "transfer",
+     "amount": 2940.0,
+     "cleared": 3000.0,
+     "fx": -60.0
+    },
+    "R7": {
+     "status": "posted",
+     "method": "cash",
+     "amount": 450.0,
+     "cleared": 450.0,
+     "fx": 0.0
+    },
+    "V1": {
+     "status": "voided",
+     "method": "cash",
+     "amount": 120.0,
+     "cleared": 120.0,
+     "fx": 0.0
+    },
+    "R8": {
+     "status": "posted",
+     "method": "cash",
+     "amount": 318.0,
+     "cleared": 318.0,
+     "fx": 0.0
+    },
+    "R9": {
+     "status": "posted",
+     "method": "cash",
+     "amount": 1026.0,
+     "cleared": 1026.0,
+     "fx": 0.0
+    },
+    "R10": {
+     "status": "posted",
+     "method": "cash",
+     "amount": 600.0,
+     "cleared": 600.0,
+     "fx": 0.0
+    },
+    "R11": {
+     "status": "posted",
+     "method": "card",
+     "amount": 1140.0,
+     "cleared": 1140.0,
+     "fx": 0.0
+    },
+    "R12": {
+     "status": "posted",
+     "method": "cash",
+     "amount": 2280.0,
+     "cleared": 2280.0,
+     "fx": 0.0
+    },
+    "V2": {
+     "status": "posted",
+     "method": "transfer",
+     "amount": 1500.0,
+     "cleared": 1500.0,
+     "fx": 0.0
+    },
+    "F1": {
+     "status": "posted",
+     "method": "cash",
+     "amount": 200.0,
+     "cleared": 200.0,
+     "fx": 0.0
+    },
+    "R14": {
+     "status": "posted",
+     "method": "cash",
+     "amount": 200.0,
+     "cleared": 200.0,
+     "fx": 0.0
+    },
+    "R15": {
+     "status": "posted",
+     "method": "card",
+     "amount": 750.0,
+     "cleared": 750.0,
+     "fx": 0.0
+    },
+    "R16": {
+     "status": "posted",
+     "method": "cash",
+     "amount": 530.0,
+     "cleared": 530.0,
+     "fx": 0.0
+    },
+    "F2": {
+     "status": "posted",
+     "method": "cash",
+     "amount": 400.0,
+     "cleared": 400.0,
+     "fx": 0.0
+    },
+    "R18": {
+     "status": "posted",
+     "method": "cash",
+     "amount": 200.0,
+     "cleared": 200.0,
+     "fx": 0.0
+    }
+   },
+   "notes": {
+    "C1": {
+     "total": 450.0,
+     "vat": 0.0,
+     "patient": 90.0,
+     "insurer": 360.0,
+     "refund": 90.0
+    },
+    "C2": {
+     "total": 1140.0,
+     "vat": 140.0,
+     "patient": 1140.0,
+     "insurer": 0.0,
+     "refund": 1140.0
+    },
+    "C3": {
+     "total": 99.99,
+     "vat": 0.0,
+     "patient": 99.99,
+     "insurer": 0.0,
+     "refund": 99.99
+    }
+   },
+   "credit": {
+    "mona": 0.0,
+    "gamal": 0.0,
+    "dina": 246.01,
+    "farah": 240.0,
+    "hana": 684.0
+   },
+   "shifts": {
+    "SA0": {
+     "open": false,
+     "cash_in": 500.0,
+     "cash_out": 0.0,
+     "card": 0.0,
+     "transfer": 0.0,
+     "expected": 1500.0,
+     "counted": 1500.0,
+     "variance": 0.0
+    },
+    "SA1": {
+     "open": false,
+     "cash_in": 1418.0,
+     "cash_out": 0.0,
+     "card": 399.98,
+     "transfer": 0.0,
+     "expected": 2418.0,
+     "counted": 2368.0,
+     "variance": -50.0
+    },
+    "SB1": {
+     "open": false,
+     "cash_in": 2080.0,
+     "cash_out": 0.0,
+     "card": 126.0,
+     "transfer": 2940.0,
+     "expected": 2580.0,
+     "counted": 2585.5,
+     "variance": 5.5
+    },
+    "SA2": {
+     "open": true,
+     "cash_in": 4554.0,
+     "cash_out": 699.99,
+     "card": 1140.0,
+     "transfer": 1410.0,
+     "expected": 4854.01,
+     "counted": null,
+     "variance": null
+    },
+    "SB2": {
+     "open": true,
+     "cash_in": 600.0,
+     "cash_out": 0.0,
+     "card": 750.0,
+     "transfer": 0.0,
+     "expected": 1100.0,
+     "counted": null,
+     "variance": null
+    }
+   },
+   "packages": {
+    "P1": {
+     "status": "cancelled",
+     "given": 1,
+     "value": 1000.0,
+     "earned": 333.33,
+     "unearned": 0.0
+    },
+    "P2": {
+     "status": "expired",
+     "given": 2,
+     "value": 1200.0,
+     "earned": 1200.0,
+     "unearned": 0.0
+    },
+    "P3": {
+     "status": "active",
+     "given": 1,
+     "value": 1000.0,
+     "earned": 333.33,
+     "unearned": 666.67
+    }
+   },
+   "claims": {
+    "CL1": {
+     "claimed": 2772.0,
+     "approved": 2500.0,
+     "paid": 2500.0,
+     "written_off": 272.0
+    },
+    "CL2": {
+     "claimed": 1129.0,
+     "approved": 1129.0,
+     "paid": 1129.0,
+     "written_off": 0.0
+    },
+    "CL3": {
+     "claimed": 912.0,
+     "approved": 0.0,
+     "paid": 0.0,
+     "written_off": 0.0
+    }
+   },
+   "claim_payments": {
+    "G1": {
+     "gross": 2000.0,
+     "tax": 4.56,
+     "net": 1995.44,
+     "status": "voided"
+    },
+    "G2": {
+     "gross": 2000.0,
+     "tax": 4.56,
+     "net": 1995.44,
+     "status": "posted"
+    },
+    "G3": {
+     "gross": 500.0,
+     "tax": 4.56,
+     "net": 495.44,
+     "status": "posted"
+    },
+    "G4": {
+     "gross": 1129.0,
+     "tax": 12.0,
+     "net": 1117.0,
+     "status": "posted"
+    }
+   },
+   "bills": {
+    "ob_pharma": {
+     "status": "posted",
+     "owed": 2000.0,
+     "paid": 800.0,
+     "left": 1200.0
+    },
+    "chairs": {
+     "status": "posted",
+     "owed": 3000.0,
+     "paid": 1000.0,
+     "left": 2000.0
+    },
+    "B1": {
+     "status": "posted",
+     "owed": 1130.0,
+     "paid": 900.0,
+     "left": 230.0
+    },
+    "B2": {
+     "status": "cancelled",
+     "owed": 342.0,
+     "paid": 0.0,
+     "left": 0.0
+    },
+    "outside": {
+     "status": "posted",
+     "owed": 120.0,
+     "paid": 0.0,
+     "left": 120.0
+    }
+   },
+   "doctors": {
+    "layla": {
+     "earned": 1392.68,
+     "month": 1392.68,
+     "owed": 792.68,
+     "waiting": 80.0,
+     "revenue": 5384.97,
+     "invoices": 5
+    },
+    "sami": {
+     "earned": 1851.5,
+     "month": 1851.5,
+     "owed": 1851.5,
+     "waiting": 0.0,
+     "revenue": 7755.0,
+     "invoices": 3
+    }
+   },
+   "payer_mix": {
+    "patient": 17041.97,
+    "insurer": 3673.0
+   },
+   "tax": {
+    "taxable_sales": 6750.0,
+    "exempt_sales": 13019.97,
+    "refunded": 2149.99,
+    "output": 721.0,
+    "input": 280.0,
+    "paid": 150.0,
+    "position": 291.0,
+    "withheld_by_us": 10.0,
+    "paid_over": 10.0,
+    "we_owe": 0.0,
+    "withheld_from_us": 21.12,
+    "to_collect": 21.12
+   },
+   "assets": {
+    "ultrasound": {
+     "status": "active",
+     "cost": 24000.0,
+     "worn": 6000.0,
+     "value": 18000.0
+    },
+    "autoclave": {
+     "status": "active",
+     "cost": 10000.0,
+     "worn": 2999.0,
+     "value": 7001.0
+    },
+    "desks": {
+     "status": "disposed",
+     "cost": 6000.0,
+     "worn": 1500.0,
+     "value": 4500.0
+    },
+    "printer": {
+     "status": "disposed",
+     "cost": 2000.0,
+     "worn": 1400.0,
+     "value": 600.0
+    },
+    "laser_machine": {
+     "status": "active",
+     "cost": 60000.0,
+     "worn": 0.0,
+     "value": 60000.0
+    },
+    "chairs": {
+     "status": "active",
+     "cost": 3600.0,
+     "worn": 0.0,
+     "value": 3600.0
+    },
+    "tv": {
+     "status": "active",
+     "cost": 900.0,
+     "worn": 0.0,
+     "value": 900.0
+    },
+    "mistake": {
+     "status": "cancelled",
+     "cost": 1000.0,
+     "worn": 0.0,
+     "value": 1000.0
+    }
+   },
+   "loans": {
+    "laser_machine": 40000.0
+   },
+   "collected": {
+    "cash": 8652.0,
+    "card": 2415.98,
+    "transfer": 4440.0
+   },
+   "refunded": 789.99,
+   "expenses": 1590.55,
+   "payroll": {},
+   "report": {
+    "month": {
+     "invoices": 15,
+     "average": 1318.0,
+     "invoiced": 19769.97,
+     "by_doctor": {
+      "layla": [
+       5,
+       5384.97
+      ],
+      "sami": [
+       3,
+       7755.0
+      ]
+     },
+     "by_branch": {
+      "maadi": [
+       11,
+       10814.97
+      ],
+      "heliopolis": [
+       4,
+       8955.0
+      ]
+     },
+     "by_insurer": {
+      "mednet": [
+       2,
+       2544.0
+      ],
+      "nile": [
+       1,
+       1129.0
+      ]
+     },
+     "by_patient": {
+      "adam": [
+       2,
+       1229.98
+      ],
+      "basma": [
+       2,
+       3250.0
+      ],
+      "karim": [
+       1,
+       1255.0
+      ],
+      "john": [
+       1,
+       5000.0
+      ],
+      "salma": [
+       1,
+       1500.0
+      ],
+      "hana": [
+       1,
+       900.0
+      ],
+      "idris": [
+       1,
+       1200.0
+      ],
+      "layth": [
+       1,
+       1000.0
+      ],
+      "farah": [
+       2,
+       2500.0
+      ],
+      "dina": [
+       1,
+       934.99
+      ],
+      "mona": [
+       1,
+       500.0
+      ],
+      "rana": [
+       1,
+       500.0
+      ]
+     },
+     "by_service": {
+      "consult": [
+       7,
+       3405.0
+      ],
+      "dressing": [
+       3,
+       284.97
+      ],
+      "laser": [
+       5,
+       4850.0
+      ],
+      "xray": [
+       2,
+       700.0
+      ],
+      "filling": [
+       3,
+       2250.0
+      ],
+      "implant": [
+       1,
+       5000.0
+      ],
+      "laser3": [
+       2,
+       1900.0
+      ],
+      "clean4": [
+       1,
+       1200.0
+      ],
+      "cbc": [
+       1,
+       180.0
+      ]
+     },
+     "collected": 15507.98,
+     "by_day": {
+      "2035-12-02": 6963.98,
+      "2035-12-03": 5364.0,
+      "2035-12-04": 1700.0,
+      "2035-12-05": 750.0,
+      "2035-12-08": 530.0,
+      "2035-12-31": 200.0
+     },
+     "by_method": {
+      "cash": 8652.0,
+      "card": 2415.98,
+      "wallet": 0.0,
+      "transfer": 4440.0
+     },
+     "refunds": 789.99,
+     "shifts": 4,
+     "variance": -44.5,
+     "claimed": 4813.0,
+     "claims_paid": 3629.0,
+     "rejected": 272.0
+    },
+    "before": {
+     "invoices": 1,
+     "average": 500.0,
+     "invoiced": 500.0,
+     "by_doctor": {
+      "layla": [
+       1,
+       500.0
+      ]
+     },
+     "by_branch": {
+      "maadi": [
+       1,
+       500.0
+      ]
+     },
+     "by_insurer": {},
+     "by_patient": {
+      "adam": [
+       1,
+       500.0
+      ]
+     },
+     "by_service": {
+      "consult": [
+       1,
+       500.0
+      ]
+     },
+     "collected": 500.0,
+     "by_day": {
+      "2035-11-10": 500.0
+     },
+     "by_method": {
+      "cash": 500.0,
+      "card": 0.0,
+      "wallet": 0.0,
+      "transfer": 0.0
+     },
+     "refunds": 0.0,
+     "shifts": 1,
+     "variance": 0.0,
+     "claimed": 0.0,
+     "claims_paid": 0.0,
+     "rejected": 0.0
+    }
+   },
+   "staff_cost": 0.0,
+   "cash_by_month": {
+    "2035-10": 0.0,
+    "2035-11": 177500.0,
+    "2035-12": 174530.82
+   },
+   "entries": 106
+  },
+  "month_done": {
+   "day": "2035-12-31",
+   "trial": {
+    "1000": [
+     38817.51,
+     0.0
+    ],
+    "1010": [
+     126718.31,
+     0.0
+    ],
+    "1100": [
+     1900.0,
+     0.0
+    ],
+    "1110": [
+     912.0,
+     0.0
+    ],
+    "1150": [
+     280.0,
+     0.0
+    ],
+    "1160": [
+     21.12,
+     0.0
+    ],
+    "1200": [
+     5000.0,
+     0.0
+    ],
+    "1300": [
+     94000.0,
+     0.0
+    ],
+    "1310": [
+     4500.0,
+     0.0
+    ],
+    "1390": [
+     0.0,
+     9999.08
+    ],
+    "2000": [
+     0.0,
+     3550.0
+    ],
+    "2010": [
+     0.0,
+     2644.18
+    ],
+    "2100": [
+     0.0,
+     571.0
+    ],
+    "2200": [
+     0.0,
+     4064.52
+    ],
+    "2210": [
+     0.0,
+     2380.0
+    ],
+    "2220": [
+     0.0,
+     300.0
+    ],
+    "2230": [
+     0.0,
+     250.0
+    ],
+    "2300": [
+     0.0,
+     1836.68
+    ],
+    "2400": [
+     0.0,
+     750.0
+    ],
+    "2500": [
+     0.0,
+     40000.0
+    ],
+    "3000": [
+     0.0,
+     213001.0
+    ],
+    "3100": [
+     0.0,
+     900.0
+    ],
+    "4010": [
+     0.0,
+     3455.0
+    ],
+    "4020": [
+     0.0,
+     199.98
+    ],
+    "4030": [
+     0.0,
+     8450.0
+    ],
+    "4040": [
+     0.0,
+     4666.66
+    ],
+    "4050": [
+     0.0,
+     180.0
+    ],
+    "4060": [
+     0.0,
+     700.0
+    ],
+    "4090": [
+     198.33,
+     0.0
+    ],
+    "4100": [
+     0.0,
+     80.0
+    ],
+    "4110": [
+     0.0,
+     300.0
+    ],
+    "5020": [
+     120.0,
+     0.0
+    ],
+    "5100": [
+     3244.18,
+     0.0
+    ],
+    "5200": [
+     14489.52,
+     0.0
+    ],
+    "5210": [
+     1500.0,
+     0.0
+    ],
+    "5300": [
+     1000.0,
+     0.0
+    ],
+    "5310": [
+     1000.0,
+     0.0
+    ],
+    "5320": [
+     450.55,
+     0.0
+    ],
+    "5330": [
+     300.0,
+     0.0
+    ],
+    "5350": [
+     1450.0,
+     0.0
+    ],
+    "5370": [
+     400.0,
+     0.0
+    ],
+    "5400": [
+     1000.08,
+     0.0
+    ],
+    "5910": [
+     44.5,
+     0.0
+    ],
+    "5920": [
+     272.0,
+     0.0
+    ],
+    "5930": [
+     60.0,
+     0.0
+    ],
+    "5940": [
+     600.0,
+     0.0
+    ]
+   },
+   "ledger": {
+    "1000": [
+     28500.0,
+     15427.5,
+     5109.99,
+     38817.51
+    ],
+    "1010": [
+     149000.0,
+     36876.82,
+     59158.51,
+     126718.31
+    ],
+    "1100": [
+     700.0,
+     20611.96,
+     19411.96,
+     1900.0
+    ],
+    "1110": [
+     1500.0,
+     5673.0,
+     6261.0,
+     912.0
+    ],
+    "1150": [
+     0.0,
+     350.0,
+     70.0,
+     280.0
+    ],
+    "1160": [
+     0.0,
+     25.68,
+     4.56,
+     21.12
+    ],
+    "1200": [
+     5000.0,
+     0.0,
+     0.0,
+     5000.0
+    ],
+    "1300": [
+     34000.0,
+     60000.0,
+     0.0,
+     94000.0
+    ],
+    "1310": [
+     8000.0,
+     5500.0,
+     9000.0,
+     4500.0
+    ],
+    "1390": [
+     -11899.0,
+     3900.08,
+     2000.16,
+     -9999.08
+    ],
+    "2000": [
+     -2000.0,
+     3672.0,
+     5222.0,
+     -3550.0
+    ],
+    "2010": [
+     0.0,
+     1358.98,
+     4003.16,
+     -2644.18
+    ],
+    "2100": [
+     0.0,
+     614.0,
+     1185.0,
+     -571.0
+    ],
+    "2150": [
+     0.0,
+     10.0,
+     10.0,
+     0.0
+    ],
+    "2200": [
+     0.0,
+     35114.04,
+     39178.56,
+     -4064.52
+    ],
+    "2210": [
+     0.0,
+     2380.0,
+     4760.0,
+     -2380.0
+    ],
+    "2220": [
+     0.0,
+     300.0,
+     600.0,
+     -300.0
+    ],
+    "2230": [
+     0.0,
+     250.0,
+     500.0,
+     -250.0
+    ],
+    "2300": [
+     -300.0,
+     4773.99,
+     6310.67,
+     -1836.68
+    ],
+    "2400": [
+     0.0,
+     80.0,
+     830.0,
+     -750.0
+    ],
+    "2500": [
+     0.0,
+     20000.0,
+     60000.0,
+     -40000.0
+    ],
+    "3000": [
+     -213001.0,
+     0.0,
+     0.0,
+     -213001.0
+    ],
+    "3100": [
+     0.0,
+     0.0,
+     900.0,
+     -900.0
+    ],
+    "4010": [
+     -500.0,
+     450.0,
+     3405.0,
+     -3455.0
+    ],
+    "4020": [
+     0.0,
+     99.99,
+     299.97,
+     -199.98
+    ],
+    "4030": [
+     0.0,
+     750.0,
+     9200.0,
+     -8450.0
+    ],
+    "4040": [
+     0.0,
+     2333.34,
+     7000.0,
+     -4666.66
+    ],
+    "4050": [
+     0.0,
+     0.0,
+     180.0,
+     -180.0
+    ],
+    "4060": [
+     0.0,
+     0.0,
+     700.0,
+     -700.0
+    ],
+    "4090": [
+     0.0,
+     265.0,
+     66.67,
+     198.33
+    ],
+    "4100": [
+     0.0,
+     0.0,
+     80.0,
+     -80.0
+    ],
+    "4110": [
+     0.0,
+     0.0,
+     300.0,
+     -300.0
+    ],
+    "5020": [
+     0.0,
+     120.0,
+     0.0,
+     120.0
+    ],
+    "5100": [
+     0.0,
+     3503.16,
+     258.98,
+     3244.18
+    ],
+    "5200": [
+     0.0,
+     28979.04,
+     14489.52,
+     14489.52
+    ],
+    "5210": [
+     0.0,
+     3000.0,
+     1500.0,
+     1500.0
+    ],
+    "5300": [
+     1000.0,
+     0.0,
+     0.0,
+     1000.0
+    ],
+    "5310": [
+     0.0,
+     1000.0,
+     0.0,
+     1000.0
+    ],
+    "5320": [
+     0.0,
+     450.55,
+     0.0,
+     450.55
+    ],
+    "5330": [
+     0.0,
+     300.0,
+     0.0,
+     300.0
+    ],
+    "5340": [
+     0.0,
+     200.0,
+     200.0,
+     0.0
+    ],
+    "5350": [
+     0.0,
+     1450.0,
+     0.0,
+     1450.0
+    ],
+    "5370": [
+     0.0,
+     800.0,
+     400.0,
+     400.0
+    ],
+    "5400": [
+     0.0,
+     2000.16,
+     1000.08,
+     1000.08
+    ],
+    "5900": [
+     0.0,
+     380.0,
+     380.0,
+     0.0
+    ],
+    "5910": [
+     0.0,
+     50.0,
+     5.5,
+     44.5
+    ],
+    "5920": [
+     0.0,
+     272.0,
+     0.0,
+     272.0
+    ],
+    "5930": [
+     0.0,
+     60.0,
+     0.0,
+     60.0
+    ],
+    "5940": [
+     0.0,
+     600.0,
+     0.0,
+     600.0
+    ]
+   },
+   "income": {
+    "month": {
+     "revenue": {
+      "4010": 2955.0,
+      "4020": 199.98,
+      "4030": 8450.0,
+      "4040": 4666.66,
+      "4050": 180.0,
+      "4060": 700.0
+     },
+     "discounts": {
+      "4090": 198.33
+     },
+     "net_revenue": 16953.31,
+     "cost": {
+      "5020": 120.0,
+      "5100": 3244.18
+     },
+     "gross_profit": 13589.13,
+     "opex": {
+      "5200": 14489.52,
+      "5210": 1500.0,
+      "5310": 1000.0,
+      "5320": 450.55,
+      "5330": 300.0,
+      "5350": 1450.0,
+      "5400": 1000.08,
+      "5910": 44.5,
+      "5920": 272.0
+     },
+     "operating_profit": -6917.52,
+     "other_income": {
+      "4100": 80.0,
+      "4110": 300.0
+     },
+     "other_expense": {
+      "5370": 400.0,
+      "5930": 60.0,
+      "5940": 600.0
+     },
+     "net_profit": -7597.52
+    },
+    "year": {
+     "revenue": {
+      "4010": 3455.0,
+      "4020": 199.98,
+      "4030": 8450.0,
+      "4040": 4666.66,
+      "4050": 180.0,
+      "4060": 700.0
+     },
+     "discounts": {
+      "4090": 198.33
+     },
+     "net_revenue": 17453.31,
+     "cost": {
+      "5020": 120.0,
+      "5100": 3244.18
+     },
+     "gross_profit": 14089.13,
+     "opex": {
+      "5200": 14489.52,
+      "5210": 1500.0,
+      "5300": 1000.0,
+      "5310": 1000.0,
+      "5320": 450.55,
+      "5330": 300.0,
+      "5350": 1450.0,
+      "5400": 1000.08,
+      "5910": 44.5,
+      "5920": 272.0
+     },
+     "operating_profit": -7417.52,
+     "other_income": {
+      "4100": 80.0,
+      "4110": 300.0
+     },
+     "other_expense": {
+      "5370": 400.0,
+      "5930": 60.0,
+      "5940": 600.0
+     },
+     "net_profit": -8097.52
+    },
+    "month_maadi": {
+     "revenue": {
+      "4010": 2450.0,
+      "4020": 199.98,
+      "4040": 4666.66,
+      "4050": 180.0,
+      "4060": 700.0
+     },
+     "discounts": {
+      "4090": 198.33
+     },
+     "net_revenue": 7998.31,
+     "cost": {
+      "5020": 120.0,
+      "5100": 1392.68
+     },
+     "gross_profit": 6485.63,
+     "opex": {
+      "5200": 10425.0,
+      "5210": 1500.0,
+      "5310": 1000.0,
+      "5330": 300.0,
+      "5350": 700.0,
+      "5400": 500.0,
+      "5910": 50.0
+     },
+     "operating_profit": -7989.37,
+     "other_income": {},
+     "other_expense": {
+      "5370": 400.0,
+      "5940": 600.0
+     },
+     "net_profit": -8989.37
+    },
+    "month_heliopolis": {
+     "revenue": {
+      "4010": 505.0,
+      "4030": 8450.0
+     },
+     "discounts": {},
+     "net_revenue": 8955.0,
+     "cost": {
+      "5100": 1851.5
+     },
+     "gross_profit": 7103.5,
+     "opex": {
+      "5200": 4064.52,
+      "5320": 450.55,
+      "5400": 500.08,
+      "5910": -5.5
+     },
+     "operating_profit": 2093.85,
+     "other_income": {
+      "4100": 80.0,
+      "4110": 300.0
+     },
+     "other_expense": {
+      "5930": 60.0
+     },
+     "net_profit": 2413.85
+    }
+   },
+   "balance": {
+    "lines": {
+     "1000": 38817.51,
+     "1010": 126718.31,
+     "1100": 1900.0,
+     "1110": 912.0,
+     "1150": 280.0,
+     "1160": 21.12,
+     "1200": 5000.0,
+     "1300": 94000.0,
+     "1310": 4500.0,
+     "1390": -9999.08,
+     "2000": 3550.0,
+     "2010": 2644.18,
+     "2100": 571.0,
+     "2200": 4064.52,
+     "2210": 2380.0,
+     "2220": 300.0,
+     "2230": 250.0,
+     "2300": 1836.68,
+     "2400": 750.0,
+     "2500": 40000.0,
+     "3000": 213001.0,
+     "3100": 900.0
+    },
+    "assets": 262149.86,
+    "liabilities": 56346.38,
+    "equity": 205803.48,
+    "profit": -8097.52
+   },
+   "cash_flow": {
+    "month": {
+     "operating": 6835.82,
+     "sold": 4800.0,
+     "bought": -64500.0,
+     "investing": -59700.0,
+     "financing": 40900.0,
+     "opening_cash": 177500.0,
+     "net_change": -11964.18,
+     "closing_cash": 165535.82
+    },
+    "year": {
+     "operating": 6335.82,
+     "sold": 4800.0,
+     "bought": -64500.0,
+     "investing": -59700.0,
+     "financing": 40900.0,
+     "opening_cash": 178000.0,
+     "net_change": -12464.18,
+     "closing_cash": 165535.82
+    }
+   },
+   "aging": {
+    "patients": {
+     "omar": [
+      0.0,
+      0.0,
+      250.0,
+      0.0,
+      0.0
+     ],
+     "salma": [
+      0.0,
+      750.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "idris": [
+      0.0,
+      600.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "rana": [
+      300.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    "insurers": {
+     "mednet": [
+      912.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    "suppliers": {
+     "pharma": [
+      0.0,
+      230.0,
+      1200.0,
+      0.0,
+      0.0
+     ],
+     "furnco": [
+      1800.0,
+      200.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "alphascan": [
+      0.0,
+      120.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "cash": {
+    "maadi": 23932.01,
+    "heliopolis": 14885.5,
+    "bank": 126718.31,
+    "all": 165535.82
+   },
+   "receivables": {
+    "patients": 1900.0,
+    "insurers": 912.0
+   },
+   "payables": 3550.0,
+   "invoices": {
+    "ob_omar": {
+     "status": "issued",
+     "total": 700.0,
+     "subtotal": 700.0,
+     "discount": 0.0,
+     "vat": 0.0,
+     "patient": 700.0,
+     "insurer": 0.0,
+     "wht": 0.0,
+     "paid": 450.0,
+     "credited": 0.0,
+     "due": 250.0,
+     "insurer_paid": 0.0,
+     "insurer_credited": 0.0,
+     "insurer_off": 0.0,
+     "insurer_due": 0.0
+    },
+    "ob_mednet": {
+     "status": "issued",
+     "total": 1500.0,
+     "subtotal": 1500.0,
+     "discount": 0.0,
+     "vat": 0.0,
+     "patient": 0.0,
+     "insurer": 1500.0,
+     "wht": 0.0,
+     "paid": 0.0,
+     "credited": 0.0,
+     "due": 0.0,
+     "insurer_paid": 1500.0,
+     "insurer_credited": 0.0,
+     "insurer_off": 0.0,
+     "insurer_due": 0.0
+    },
+    "N1": {
+     "status": "issued",
+     "total": 500.0,
+     "subtotal": 500.0,
+     "discount": 0.0,
+     "vat": 0.0,
+     "patient": 500.0,
+     "insurer": 0.0,
+     "wht": 0.0,
+     "paid": 500.0,
+     "credited": 0.0,
+     "due": 0.0,
+     "insurer_paid": 0.0,
+     "insurer_credited": 0.0,
+     "insurer_off": 0.0,
+     "insurer_due": 0.0
+    },
+    "I1": {
+     "status": "issued",
+     "total": 699.98,
+     "subtotal": 699.98,
+     "discount": 0.0,
+     "vat": 0.0,
+     "patient": 699.98,
+     "insurer": 0.0,
+     "wht": 0.0,
+     "paid": 599.99,
+     "credited": 99.99,
+     "due": 0.0,
+     "insurer_paid": 0.0,
+     "insurer_credited": 0.0,
+     "insurer_off": 0.0,
+     "insurer_due": 0.0
+    },
+    "I2": {
+     "status": "issued",
+     "total": 1940.0,
+     "subtotal": 1800.0,
+     "discount": 0.0,
+     "vat": 140.0,
+     "patient": 668.0,
+     "insurer": 1272.0,
+     "wht": 11.6,
+     "paid": 668.0,
+     "credited": 0.0,
+     "due": 0.0,
+     "insurer_paid": 1000.0,
+     "insurer_credited": 0.0,
+     "insurer_off": 272.0,
+     "insurer_due": 0.0
+    },
+    "I3": {
+     "status": "issued",
+     "total": 1255.0,
+     "subtotal": 1255.0,
+     "discount": 0.0,
+     "vat": 0.0,
+     "patient": 126.0,
+     "insurer": 1129.0,
+     "wht": 11.29,
+     "paid": 126.0,
+     "credited": 0.0,
+     "due": 0.0,
+     "insurer_paid": 1129.0,
+     "insurer_credited": 0.0,
+     "insurer_off": 0.0,
+     "insurer_due": 0.0
+    },
+    "I4": {
+     "status": "issued",
+     "total": 5000.0,
+     "subtotal": 5000.0,
+     "discount": 0.0,
+     "vat": 0.0,
+     "patient": 5000.0,
+     "insurer": 0.0,
+     "wht": 0.0,
+     "paid": 5000.0,
+     "credited": 0.0,
+     "due": 0.0,
+     "insurer_paid": 0.0,
+     "insurer_credited": 0.0,
+     "insurer_off": 0.0,
+     "insurer_due": 0.0
+    },
+    "I7": {
+     "status": "issued",
+     "total": 1590.0,
+     "subtotal": 1450.0,
+     "discount": 0.0,
+     "vat": 140.0,
+     "patient": 318.0,
+     "insurer": 1272.0,
+     "wht": 8.0,
+     "paid": 228.0,
+     "credited": 90.0,
+     "due": 0.0,
+     "insurer_paid": 0.0,
+     "insurer_credited": 360.0,
+     "insurer_off": 0.0,
+     "insurer_due": 912.0
+    },
+    "I8": {
+     "status": "issued",
+     "total": 1500.0,
+     "subtotal": 1500.0,
+     "discount": 0.0,
+     "vat": 0.0,
+     "patient": 1500.0,
+     "insurer": 0.0,
+     "wht": 0.0,
+     "paid": 750.0,
+     "credited": 0.0,
+     "due": 750.0,
+     "insurer_paid": 0.0,
+     "insurer_credited": 0.0,
+     "insurer_off": 0.0,
+     "insurer_due": 0.0
+    },
+    "K1": {
+     "status": "issued",
+     "total": 1026.0,
+     "subtotal": 1000.0,
+     "discount": 100.0,
+     "vat": 126.0,
+     "patient": 1026.0,
+     "insurer": 0.0,
+     "wht": 0.0,
+     "paid": 1026.0,
+     "credited": 0.0,
+     "due": 0.0,
+     "insurer_paid": 0.0,
+     "insurer_credited": 0.0,
+     "insurer_off": 0.0,
+     "insurer_due": 0.0
+    },
+    "K2": {
+     "status": "issued",
+     "total": 1200.0,
+     "subtotal": 1200.0,
+     "discount": 0.0,
+     "vat": 0.0,
+     "patient": 1200.0,
+     "insurer": 0.0,
+     "wht": 0.0,
+     "paid": 600.0,
+     "credited": 0.0,
+     "due": 600.0,
+     "insurer_paid": 0.0,
+     "insurer_credited": 0.0,
+     "insurer_off": 0.0,
+     "insurer_due": 0.0
+    },
+    "K3": {
+     "status": "issued",
+     "total": 1140.0,
+     "subtotal": 1000.0,
+     "discount": 0.0,
+     "vat": 140.0,
+     "patient": 1140.0,
+     "insurer": 0.0,
+     "wht": 0.0,
+     "paid": 1140.0,
+     "credited": 0.0,
+     "due": 0.0,
+     "insurer_paid": 0.0,
+     "insurer_credited": 0.0,
+     "insurer_off": 0.0,
+     "insurer_due": 0.0
+    },
+    "I6": {
+     "status": "issued",
+     "total": 2280.0,
+     "subtotal": 2000.0,
+     "discount": 0.0,
+     "vat": 280.0,
+     "patient": 2280.0,
+     "insurer": 0.0,
+     "wht": 0.0,
+     "paid": 1140.0,
+     "credited": 1140.0,
+     "due": 0.0,
+     "insurer_paid": 0.0,
+     "insurer_credited": 0.0,
+     "insurer_off": 0.0,
+     "insurer_due": 0.0
+    },
+    "I5": {
+     "status": "issued",
+     "total": 1053.99,
+     "subtotal": 1099.99,
+     "discount": 165.0,
+     "vat": 119.0,
+     "patient": 1053.99,
+     "insurer": 0.0,
+     "wht": 0.0,
+     "paid": 1053.99,
+     "credited": 0.0,
+     "due": 0.0,
+     "insurer_paid": 0.0,
+     "insurer_credited": 0.0,
+     "insurer_off": 0.0,
+     "insurer_due": 0.0
+    },
+    "I9": {
+     "status": "cancelled",
+     "total": 1140.0,
+     "subtotal": 1000.0,
+     "discount": 0.0,
+     "vat": 140.0,
+     "patient": 1140.0,
+     "insurer": 0.0,
+     "wht": 0.0,
+     "paid": 0.0,
+     "credited": 0.0,
+     "due": 0.0,
+     "insurer_paid": 0.0,
+     "insurer_credited": 0.0,
+     "insurer_off": 0.0,
+     "insurer_due": 0.0
+    },
+    "I14": {
+     "status": "issued",
+     "total": 500.0,
+     "subtotal": 500.0,
+     "discount": 0.0,
+     "vat": 0.0,
+     "patient": 500.0,
+     "insurer": 0.0,
+     "wht": 0.0,
+     "paid": 500.0,
+     "credited": 0.0,
+     "due": 0.0,
+     "insurer_paid": 0.0,
+     "insurer_credited": 0.0,
+     "insurer_off": 0.0,
+     "insurer_due": 0.0
+    },
+    "I12": {
+     "status": "issued",
+     "total": 530.0,
+     "subtotal": 530.0,
+     "discount": 0.0,
+     "vat": 0.0,
+     "patient": 530.0,
+     "insurer": 0.0,
+     "wht": 0.0,
+     "paid": 530.0,
+     "credited": 0.0,
+     "due": 0.0,
+     "insurer_paid": 0.0,
+     "insurer_credited": 0.0,
+     "insurer_off": 0.0,
+     "insurer_due": 0.0
+    },
+    "I13": {
+     "status": "issued",
+     "total": 500.0,
+     "subtotal": 500.0,
+     "discount": 0.0,
+     "vat": 0.0,
+     "patient": 500.0,
+     "insurer": 0.0,
+     "wht": 0.0,
+     "paid": 500.0,
+     "credited": 0.0,
+     "due": 0.0,
+     "insurer_paid": 0.0,
+     "insurer_credited": 0.0,
+     "insurer_off": 0.0,
+     "insurer_due": 0.0
+    },
+    "I15": {
+     "status": "issued",
+     "total": 500.0,
+     "subtotal": 500.0,
+     "discount": 0.0,
+     "vat": 0.0,
+     "patient": 500.0,
+     "insurer": 0.0,
+     "wht": 0.0,
+     "paid": 200.0,
+     "credited": 0.0,
+     "due": 300.0,
+     "insurer_paid": 0.0,
+     "insurer_credited": 0.0,
+     "insurer_off": 0.0,
+     "insurer_due": 0.0
+    },
+    "I16": {
+     "status": "draft",
+     "total": 1000.0,
+     "subtotal": 1000.0,
+     "discount": 0.0,
+     "vat": 0.0,
+     "patient": 1000.0,
+     "insurer": 0.0,
+     "wht": 0.0,
+     "paid": 0.0,
+     "credited": 0.0,
+     "due": 0.0,
+     "insurer_paid": 0.0,
+     "insurer_credited": 0.0,
+     "insurer_off": 0.0,
+     "insurer_due": 0.0
+    }
+   },
+   "receipts": {
+    "R0": {
+     "status": "posted",
+     "method": "cash",
+     "amount": 500.0,
+     "cleared": 500.0,
+     "fx": 0.0
+    },
+    "R1x": {
+     "status": "voided",
+     "method": "cash",
+     "amount": 350.0,
+     "cleared": 350.0,
+     "fx": 0.0
+    },
+    "R1": {
+     "status": "posted",
+     "method": "cash",
+     "amount": 300.0,
+     "cleared": 300.0,
+     "fx": 0.0
+    },
+    "R2": {
+     "status": "posted",
+     "method": "card",
+     "amount": 399.98,
+     "cleared": 399.98,
+     "fx": 0.0
+    },
+    "R3": {
+     "status": "posted",
+     "method": "cash",
+     "amount": 668.0,
+     "cleared": 668.0,
+     "fx": 0.0
+    },
+    "R4": {
+     "status": "posted",
+     "method": "card",
+     "amount": 126.0,
+     "cleared": 126.0,
+     "fx": 0.0
+    },
+    "R5": {
+     "status": "posted",
+     "method": "cash",
+     "amount": 2080.0,
+     "cleared": 2000.0,
+     "fx": 80.0
+    },
+    "R6": {
+     "status": "posted",
+     "method": "transfer",
+     "amount": 2940.0,
+     "cleared": 3000.0,
+     "fx": -60.0
+    },
+    "R7": {
+     "status": "posted",
+     "method": "cash",
+     "amount": 450.0,
+     "cleared": 450.0,
+     "fx": 0.0
+    },
+    "V1": {
+     "status": "voided",
+     "method": "cash",
+     "amount": 120.0,
+     "cleared": 120.0,
+     "fx": 0.0
+    },
+    "R8": {
+     "status": "posted",
+     "method": "cash",
+     "amount": 318.0,
+     "cleared": 318.0,
+     "fx": 0.0
+    },
+    "R9": {
+     "status": "posted",
+     "method": "cash",
+     "amount": 1026.0,
+     "cleared": 1026.0,
+     "fx": 0.0
+    },
+    "R10": {
+     "status": "posted",
+     "method": "cash",
+     "amount": 600.0,
+     "cleared": 600.0,
+     "fx": 0.0
+    },
+    "R11": {
+     "status": "posted",
+     "method": "card",
+     "amount": 1140.0,
+     "cleared": 1140.0,
+     "fx": 0.0
+    },
+    "R12": {
+     "status": "posted",
+     "method": "cash",
+     "amount": 2280.0,
+     "cleared": 2280.0,
+     "fx": 0.0
+    },
+    "V2": {
+     "status": "posted",
+     "method": "transfer",
+     "amount": 1500.0,
+     "cleared": 1500.0,
+     "fx": 0.0
+    },
+    "F1": {
+     "status": "posted",
+     "method": "cash",
+     "amount": 200.0,
+     "cleared": 200.0,
+     "fx": 0.0
+    },
+    "R14": {
+     "status": "posted",
+     "method": "cash",
+     "amount": 200.0,
+     "cleared": 200.0,
+     "fx": 0.0
+    },
+    "R15": {
+     "status": "posted",
+     "method": "card",
+     "amount": 750.0,
+     "cleared": 750.0,
+     "fx": 0.0
+    },
+    "R16": {
+     "status": "posted",
+     "method": "cash",
+     "amount": 530.0,
+     "cleared": 530.0,
+     "fx": 0.0
+    },
+    "F2": {
+     "status": "posted",
+     "method": "cash",
+     "amount": 400.0,
+     "cleared": 400.0,
+     "fx": 0.0
+    },
+    "R18": {
+     "status": "posted",
+     "method": "cash",
+     "amount": 200.0,
+     "cleared": 200.0,
+     "fx": 0.0
+    }
+   },
+   "notes": {
+    "C1": {
+     "total": 450.0,
+     "vat": 0.0,
+     "patient": 90.0,
+     "insurer": 360.0,
+     "refund": 90.0
+    },
+    "C2": {
+     "total": 1140.0,
+     "vat": 140.0,
+     "patient": 1140.0,
+     "insurer": 0.0,
+     "refund": 1140.0
+    },
+    "C3": {
+     "total": 99.99,
+     "vat": 0.0,
+     "patient": 99.99,
+     "insurer": 0.0,
+     "refund": 99.99
+    }
+   },
+   "credit": {
+    "mona": 0.0,
+    "gamal": 0.0,
+    "dina": 246.01,
+    "farah": 240.0,
+    "hana": 684.0
+   },
+   "shifts": {
+    "SA0": {
+     "open": false,
+     "cash_in": 500.0,
+     "cash_out": 0.0,
+     "card": 0.0,
+     "transfer": 0.0,
+     "expected": 1500.0,
+     "counted": 1500.0,
+     "variance": 0.0
+    },
+    "SA1": {
+     "open": false,
+     "cash_in": 1418.0,
+     "cash_out": 0.0,
+     "card": 399.98,
+     "transfer": 0.0,
+     "expected": 2418.0,
+     "counted": 2368.0,
+     "variance": -50.0
+    },
+    "SB1": {
+     "open": false,
+     "cash_in": 2080.0,
+     "cash_out": 0.0,
+     "card": 126.0,
+     "transfer": 2940.0,
+     "expected": 2580.0,
+     "counted": 2585.5,
+     "variance": 5.5
+    },
+    "SA2": {
+     "open": false,
+     "cash_in": 4554.0,
+     "cash_out": 699.99,
+     "card": 1140.0,
+     "transfer": 1410.0,
+     "expected": 4854.01,
+     "counted": 4854.01,
+     "variance": 0.0
+    },
+    "SB2": {
+     "open": false,
+     "cash_in": 600.0,
+     "cash_out": 0.0,
+     "card": 750.0,
+     "transfer": 0.0,
+     "expected": 1100.0,
+     "counted": 1100.0,
+     "variance": 0.0
+    }
+   },
+   "packages": {
+    "P1": {
+     "status": "cancelled",
+     "given": 1,
+     "value": 1000.0,
+     "earned": 333.33,
+     "unearned": 0.0
+    },
+    "P2": {
+     "status": "expired",
+     "given": 2,
+     "value": 1200.0,
+     "earned": 1200.0,
+     "unearned": 0.0
+    },
+    "P3": {
+     "status": "active",
+     "given": 1,
+     "value": 1000.0,
+     "earned": 333.33,
+     "unearned": 666.67
+    }
+   },
+   "claims": {
+    "CL1": {
+     "claimed": 2772.0,
+     "approved": 2500.0,
+     "paid": 2500.0,
+     "written_off": 272.0
+    },
+    "CL2": {
+     "claimed": 1129.0,
+     "approved": 1129.0,
+     "paid": 1129.0,
+     "written_off": 0.0
+    },
+    "CL3": {
+     "claimed": 912.0,
+     "approved": 0.0,
+     "paid": 0.0,
+     "written_off": 0.0
+    }
+   },
+   "claim_payments": {
+    "G1": {
+     "gross": 2000.0,
+     "tax": 4.56,
+     "net": 1995.44,
+     "status": "voided"
+    },
+    "G2": {
+     "gross": 2000.0,
+     "tax": 4.56,
+     "net": 1995.44,
+     "status": "posted"
+    },
+    "G3": {
+     "gross": 500.0,
+     "tax": 4.56,
+     "net": 495.44,
+     "status": "posted"
+    },
+    "G4": {
+     "gross": 1129.0,
+     "tax": 12.0,
+     "net": 1117.0,
+     "status": "posted"
+    }
+   },
+   "bills": {
+    "ob_pharma": {
+     "status": "posted",
+     "owed": 2000.0,
+     "paid": 800.0,
+     "left": 1200.0
+    },
+    "chairs": {
+     "status": "posted",
+     "owed": 3000.0,
+     "paid": 1000.0,
+     "left": 2000.0
+    },
+    "B1": {
+     "status": "posted",
+     "owed": 1130.0,
+     "paid": 900.0,
+     "left": 230.0
+    },
+    "B2": {
+     "status": "cancelled",
+     "owed": 342.0,
+     "paid": 0.0,
+     "left": 0.0
+    },
+    "outside": {
+     "status": "posted",
+     "owed": 120.0,
+     "paid": 0.0,
+     "left": 120.0
+    }
+   },
+   "doctors": {
+    "layla": {
+     "earned": 1392.68,
+     "month": 1392.68,
+     "owed": 792.68,
+     "waiting": 80.0,
+     "revenue": 5384.97,
+     "invoices": 5
+    },
+    "sami": {
+     "earned": 1851.5,
+     "month": 1851.5,
+     "owed": 1851.5,
+     "waiting": 0.0,
+     "revenue": 7755.0,
+     "invoices": 3
+    }
+   },
+   "payer_mix": {
+    "patient": 17041.97,
+    "insurer": 3673.0
+   },
+   "tax": {
+    "taxable_sales": 6750.0,
+    "exempt_sales": 13019.97,
+    "refunded": 2149.99,
+    "output": 721.0,
+    "input": 280.0,
+    "paid": 150.0,
+    "position": 291.0,
+    "withheld_by_us": 10.0,
+    "paid_over": 10.0,
+    "we_owe": 0.0,
+    "withheld_from_us": 21.12,
+    "to_collect": 21.12
+   },
+   "assets": {
+    "ultrasound": {
+     "status": "active",
+     "cost": 24000.0,
+     "worn": 6500.0,
+     "value": 17500.0
+    },
+    "autoclave": {
+     "status": "active",
+     "cost": 10000.0,
+     "worn": 3499.08,
+     "value": 6500.92
+    },
+    "desks": {
+     "status": "disposed",
+     "cost": 6000.0,
+     "worn": 1500.0,
+     "value": 4500.0
+    },
+    "printer": {
+     "status": "disposed",
+     "cost": 2000.0,
+     "worn": 1400.0,
+     "value": 600.0
+    },
+    "laser_machine": {
+     "status": "active",
+     "cost": 60000.0,
+     "worn": 0.0,
+     "value": 60000.0
+    },
+    "chairs": {
+     "status": "active",
+     "cost": 3600.0,
+     "worn": 0.0,
+     "value": 3600.0
+    },
+    "tv": {
+     "status": "active",
+     "cost": 900.0,
+     "worn": 0.0,
+     "value": 900.0
+    },
+    "mistake": {
+     "status": "cancelled",
+     "cost": 1000.0,
+     "worn": 0.0,
+     "value": 1000.0
+    }
+   },
+   "loans": {
+    "laser_machine": 40000.0
+   },
+   "collected": {
+    "cash": 8652.0,
+    "card": 2415.98,
+    "transfer": 4440.0
+   },
+   "refunded": 789.99,
+   "expenses": 1590.55,
+   "payroll": {
+    "nora": {
+     "basic": 9000.0,
+     "overtime": 225.0,
+     "absence": 300.0,
+     "earnings": 10425.0,
+     "mine": 880.0,
+     "theirs": 1500.0,
+     "tax": 300.0,
+     "held": 250.0,
+     "net": 8995.0,
+     "paid": 8995.0
+    },
+    "tarek": {
+     "basic": 4064.52,
+     "overtime": 0.0,
+     "absence": 0.0,
+     "earnings": 4064.52,
+     "mine": 0.0,
+     "theirs": 0.0,
+     "tax": 0.0,
+     "held": 0.0,
+     "net": 4064.52,
+     "paid": 0.0
+    }
+   },
+   "report": {
+    "month": {
+     "invoices": 15,
+     "average": 1318.0,
+     "invoiced": 19769.97,
+     "by_doctor": {
+      "layla": [
+       5,
+       5384.97
+      ],
+      "sami": [
+       3,
+       7755.0
+      ]
+     },
+     "by_branch": {
+      "maadi": [
+       11,
+       10814.97
+      ],
+      "heliopolis": [
+       4,
+       8955.0
+      ]
+     },
+     "by_insurer": {
+      "mednet": [
+       2,
+       2544.0
+      ],
+      "nile": [
+       1,
+       1129.0
+      ]
+     },
+     "by_patient": {
+      "adam": [
+       2,
+       1229.98
+      ],
+      "basma": [
+       2,
+       3250.0
+      ],
+      "karim": [
+       1,
+       1255.0
+      ],
+      "john": [
+       1,
+       5000.0
+      ],
+      "salma": [
+       1,
+       1500.0
+      ],
+      "hana": [
+       1,
+       900.0
+      ],
+      "idris": [
+       1,
+       1200.0
+      ],
+      "layth": [
+       1,
+       1000.0
+      ],
+      "farah": [
+       2,
+       2500.0
+      ],
+      "dina": [
+       1,
+       934.99
+      ],
+      "mona": [
+       1,
+       500.0
+      ],
+      "rana": [
+       1,
+       500.0
+      ]
+     },
+     "by_service": {
+      "consult": [
+       7,
+       3405.0
+      ],
+      "dressing": [
+       3,
+       284.97
+      ],
+      "laser": [
+       5,
+       4850.0
+      ],
+      "xray": [
+       2,
+       700.0
+      ],
+      "filling": [
+       3,
+       2250.0
+      ],
+      "implant": [
+       1,
+       5000.0
+      ],
+      "laser3": [
+       2,
+       1900.0
+      ],
+      "clean4": [
+       1,
+       1200.0
+      ],
+      "cbc": [
+       1,
+       180.0
+      ]
+     },
+     "collected": 15507.98,
+     "by_day": {
+      "2035-12-02": 6963.98,
+      "2035-12-03": 5364.0,
+      "2035-12-04": 1700.0,
+      "2035-12-05": 750.0,
+      "2035-12-08": 530.0,
+      "2035-12-31": 200.0
+     },
+     "by_method": {
+      "cash": 8652.0,
+      "card": 2415.98,
+      "wallet": 0.0,
+      "transfer": 4440.0
+     },
+     "refunds": 789.99,
+     "shifts": 4,
+     "variance": -44.5,
+     "claimed": 4813.0,
+     "claims_paid": 3629.0,
+     "rejected": 272.0
+    },
+    "before": {
+     "invoices": 1,
+     "average": 500.0,
+     "invoiced": 500.0,
+     "by_doctor": {
+      "layla": [
+       1,
+       500.0
+      ]
+     },
+     "by_branch": {
+      "maadi": [
+       1,
+       500.0
+      ]
+     },
+     "by_insurer": {},
+     "by_patient": {
+      "adam": [
+       1,
+       500.0
+      ]
+     },
+     "by_service": {
+      "consult": [
+       1,
+       500.0
+      ]
+     },
+     "collected": 500.0,
+     "by_day": {
+      "2035-11-10": 500.0
+     },
+     "by_method": {
+      "cash": 500.0,
+      "card": 0.0,
+      "wallet": 0.0,
+      "transfer": 0.0
+     },
+     "refunds": 0.0,
+     "shifts": 1,
+     "variance": 0.0,
+     "claimed": 0.0,
+     "claims_paid": 0.0,
+     "rejected": 0.0
+    }
+   },
+   "staff_cost": 15989.52,
+   "cash_by_month": {
+    "2035-10": 0.0,
+    "2035-11": 177500.0,
+    "2035-12": 165535.82
+   },
+   "entries": 124
+  },
+  "year_closed": {
+   "day": "2035-12-31",
+   "trial": {
+    "1000": [
+     38817.51,
+     0.0
+    ],
+    "1010": [
+     126718.31,
+     0.0
+    ],
+    "1100": [
+     1900.0,
+     0.0
+    ],
+    "1110": [
+     912.0,
+     0.0
+    ],
+    "1150": [
+     280.0,
+     0.0
+    ],
+    "1160": [
+     21.12,
+     0.0
+    ],
+    "1200": [
+     5000.0,
+     0.0
+    ],
+    "1300": [
+     94000.0,
+     0.0
+    ],
+    "1310": [
+     4500.0,
+     0.0
+    ],
+    "1390": [
+     0.0,
+     9999.08
+    ],
+    "2000": [
+     0.0,
+     3550.0
+    ],
+    "2010": [
+     0.0,
+     2644.18
+    ],
+    "2100": [
+     0.0,
+     571.0
+    ],
+    "2200": [
+     0.0,
+     4064.52
+    ],
+    "2210": [
+     0.0,
+     2380.0
+    ],
+    "2220": [
+     0.0,
+     300.0
+    ],
+    "2230": [
+     0.0,
+     250.0
+    ],
+    "2300": [
+     0.0,
+     1836.68
+    ],
+    "2400": [
+     0.0,
+     750.0
+    ],
+    "2500": [
+     0.0,
+     40000.0
+    ],
+    "3000": [
+     0.0,
+     213001.0
+    ],
+    "3100": [
+     0.0,
+     900.0
+    ],
+    "3900": [
+     8097.52,
+     0.0
+    ]
+   },
+   "ledger": {
+    "1000": [
+     28500.0,
+     15427.5,
+     5109.99,
+     38817.51
+    ],
+    "1010": [
+     149000.0,
+     36876.82,
+     59158.51,
+     126718.31
+    ],
+    "1100": [
+     700.0,
+     20611.96,
+     19411.96,
+     1900.0
+    ],
+    "1110": [
+     1500.0,
+     5673.0,
+     6261.0,
+     912.0
+    ],
+    "1150": [
+     0.0,
+     350.0,
+     70.0,
+     280.0
+    ],
+    "1160": [
+     0.0,
+     25.68,
+     4.56,
+     21.12
+    ],
+    "1200": [
+     5000.0,
+     0.0,
+     0.0,
+     5000.0
+    ],
+    "1300": [
+     34000.0,
+     60000.0,
+     0.0,
+     94000.0
+    ],
+    "1310": [
+     8000.0,
+     5500.0,
+     9000.0,
+     4500.0
+    ],
+    "1390": [
+     -11899.0,
+     3900.08,
+     2000.16,
+     -9999.08
+    ],
+    "2000": [
+     -2000.0,
+     3672.0,
+     5222.0,
+     -3550.0
+    ],
+    "2010": [
+     0.0,
+     1358.98,
+     4003.16,
+     -2644.18
+    ],
+    "2100": [
+     0.0,
+     614.0,
+     1185.0,
+     -571.0
+    ],
+    "2150": [
+     0.0,
+     10.0,
+     10.0,
+     0.0
+    ],
+    "2200": [
+     0.0,
+     35114.04,
+     39178.56,
+     -4064.52
+    ],
+    "2210": [
+     0.0,
+     2380.0,
+     4760.0,
+     -2380.0
+    ],
+    "2220": [
+     0.0,
+     300.0,
+     600.0,
+     -300.0
+    ],
+    "2230": [
+     0.0,
+     250.0,
+     500.0,
+     -250.0
+    ],
+    "2300": [
+     -300.0,
+     4773.99,
+     6310.67,
+     -1836.68
+    ],
+    "2400": [
+     0.0,
+     80.0,
+     830.0,
+     -750.0
+    ],
+    "2500": [
+     0.0,
+     20000.0,
+     60000.0,
+     -40000.0
+    ],
+    "3000": [
+     -213001.0,
+     0.0,
+     0.0,
+     -213001.0
+    ],
+    "3100": [
+     0.0,
+     0.0,
+     900.0,
+     -900.0
+    ],
+    "3900": [
+     0.0,
+     16195.04,
+     8097.52,
+     8097.52
+    ],
+    "4010": [
+     -500.0,
+     7360.0,
+     6860.0,
+     0.0
+    ],
+    "4020": [
+     0.0,
+     499.95,
+     499.95,
+     0.0
+    ],
+    "4030": [
+     0.0,
+     17650.0,
+     17650.0,
+     0.0
+    ],
+    "4040": [
+     0.0,
+     11666.66,
+     11666.66,
+     0.0
+    ],
+    "4050": [
+     0.0,
+     360.0,
+     360.0,
+     0.0
+    ],
+    "4060": [
+     0.0,
+     1400.0,
+     1400.0,
+     0.0
+    ],
+    "4090": [
+     0.0,
+     463.33,
+     463.33,
+     0.0
+    ],
+    "4100": [
+     0.0,
+     160.0,
+     160.0,
+     0.0
+    ],
+    "4110": [
+     0.0,
+     600.0,
+     600.0,
+     0.0
+    ],
+    "5020": [
+     0.0,
+     240.0,
+     240.0,
+     0.0
+    ],
+    "5100": [
+     0.0,
+     6747.34,
+     6747.34,
+     0.0
+    ],
+    "5200": [
+     0.0,
+     43468.56,
+     43468.56,
+     0.0
+    ],
+    "5210": [
+     0.0,
+     4500.0,
+     4500.0,
+     0.0
+    ],
+    "5300": [
+     1000.0,
+     1000.0,
+     2000.0,
+     0.0
+    ],
+    "5310": [
+     0.0,
+     2000.0,
+     2000.0,
+     0.0
+    ],
+    "5320": [
+     0.0,
+     901.1,
+     901.1,
+     0.0
+    ],
+    "5330": [
+     0.0,
+     600.0,
+     600.0,
+     0.0
+    ],
+    "5340": [
+     0.0,
+     200.0,
+     200.0,
+     0.0
+    ],
+    "5350": [
+     0.0,
+     2900.0,
+     2900.0,
+     0.0
+    ],
+    "5370": [
+     0.0,
+     1200.0,
+     1200.0,
+     0.0
+    ],
+    "5400": [
+     0.0,
+     3000.24,
+     3000.24,
+     0.0
+    ],
+    "5900": [
+     0.0,
+     380.0,
+     380.0,
+     0.0
+    ],
+    "5910": [
+     0.0,
+     94.5,
+     94.5,
+     0.0
+    ],
+    "5920": [
+     0.0,
+     544.0,
+     544.0,
+     0.0
+    ],
+    "5930": [
+     0.0,
+     120.0,
+     120.0,
+     0.0
+    ],
+    "5940": [
+     0.0,
+     1200.0,
+     1200.0,
+     0.0
+    ]
+   },
+   "income": {
+    "month": {
+     "revenue": {
+      "4010": 2955.0,
+      "4020": 199.98,
+      "4030": 8450.0,
+      "4040": 4666.66,
+      "4050": 180.0,
+      "4060": 700.0
+     },
+     "discounts": {
+      "4090": 198.33
+     },
+     "net_revenue": 16953.31,
+     "cost": {
+      "5020": 120.0,
+      "5100": 3244.18
+     },
+     "gross_profit": 13589.13,
+     "opex": {
+      "5200": 14489.52,
+      "5210": 1500.0,
+      "5310": 1000.0,
+      "5320": 450.55,
+      "5330": 300.0,
+      "5350": 1450.0,
+      "5400": 1000.08,
+      "5910": 44.5,
+      "5920": 272.0
+     },
+     "operating_profit": -6917.52,
+     "other_income": {
+      "4100": 80.0,
+      "4110": 300.0
+     },
+     "other_expense": {
+      "5370": 400.0,
+      "5930": 60.0,
+      "5940": 600.0
+     },
+     "net_profit": -7597.52
+    },
+    "year": {
+     "revenue": {
+      "4010": 3455.0,
+      "4020": 199.98,
+      "4030": 8450.0,
+      "4040": 4666.66,
+      "4050": 180.0,
+      "4060": 700.0
+     },
+     "discounts": {
+      "4090": 198.33
+     },
+     "net_revenue": 17453.31,
+     "cost": {
+      "5020": 120.0,
+      "5100": 3244.18
+     },
+     "gross_profit": 14089.13,
+     "opex": {
+      "5200": 14489.52,
+      "5210": 1500.0,
+      "5300": 1000.0,
+      "5310": 1000.0,
+      "5320": 450.55,
+      "5330": 300.0,
+      "5350": 1450.0,
+      "5400": 1000.08,
+      "5910": 44.5,
+      "5920": 272.0
+     },
+     "operating_profit": -7417.52,
+     "other_income": {
+      "4100": 80.0,
+      "4110": 300.0
+     },
+     "other_expense": {
+      "5370": 400.0,
+      "5930": 60.0,
+      "5940": 600.0
+     },
+     "net_profit": -8097.52
+    },
+    "month_maadi": {
+     "revenue": {
+      "4010": 2450.0,
+      "4020": 199.98,
+      "4040": 4666.66,
+      "4050": 180.0,
+      "4060": 700.0
+     },
+     "discounts": {
+      "4090": 198.33
+     },
+     "net_revenue": 7998.31,
+     "cost": {
+      "5020": 120.0,
+      "5100": 1392.68
+     },
+     "gross_profit": 6485.63,
+     "opex": {
+      "5200": 10425.0,
+      "5210": 1500.0,
+      "5310": 1000.0,
+      "5330": 300.0,
+      "5350": 700.0,
+      "5400": 500.0,
+      "5910": 50.0
+     },
+     "operating_profit": -7989.37,
+     "other_income": {},
+     "other_expense": {
+      "5370": 400.0,
+      "5940": 600.0
+     },
+     "net_profit": -8989.37
+    },
+    "month_heliopolis": {
+     "revenue": {
+      "4010": 505.0,
+      "4030": 8450.0
+     },
+     "discounts": {},
+     "net_revenue": 8955.0,
+     "cost": {
+      "5100": 1851.5
+     },
+     "gross_profit": 7103.5,
+     "opex": {
+      "5200": 4064.52,
+      "5320": 450.55,
+      "5400": 500.08,
+      "5910": -5.5
+     },
+     "operating_profit": 2093.85,
+     "other_income": {
+      "4100": 80.0,
+      "4110": 300.0
+     },
+     "other_expense": {
+      "5930": 60.0
+     },
+     "net_profit": 2413.85
+    }
+   },
+   "balance": {
+    "lines": {
+     "1000": 38817.51,
+     "1010": 126718.31,
+     "1100": 1900.0,
+     "1110": 912.0,
+     "1150": 280.0,
+     "1160": 21.12,
+     "1200": 5000.0,
+     "1300": 94000.0,
+     "1310": 4500.0,
+     "1390": -9999.08,
+     "2000": 3550.0,
+     "2010": 2644.18,
+     "2100": 571.0,
+     "2200": 4064.52,
+     "2210": 2380.0,
+     "2220": 300.0,
+     "2230": 250.0,
+     "2300": 1836.68,
+     "2400": 750.0,
+     "2500": 40000.0,
+     "3000": 213001.0,
+     "3100": 900.0
+    },
+    "assets": 262149.86,
+    "liabilities": 56346.38,
+    "equity": 205803.48,
+    "profit": -8097.52
+   },
+   "cash_flow": {
+    "month": {
+     "operating": 6835.82,
+     "sold": 4800.0,
+     "bought": -64500.0,
+     "investing": -59700.0,
+     "financing": 40900.0,
+     "opening_cash": 177500.0,
+     "net_change": -11964.18,
+     "closing_cash": 165535.82
+    },
+    "year": {
+     "operating": 6335.82,
+     "sold": 4800.0,
+     "bought": -64500.0,
+     "investing": -59700.0,
+     "financing": 40900.0,
+     "opening_cash": 178000.0,
+     "net_change": -12464.18,
+     "closing_cash": 165535.82
+    }
+   },
+   "aging": {
+    "patients": {
+     "omar": [
+      0.0,
+      0.0,
+      0.0,
+      250.0,
+      0.0
+     ],
+     "salma": [
+      0.0,
+      750.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "idris": [
+      0.0,
+      600.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "rana": [
+      0.0,
+      300.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    "insurers": {
+     "mednet": [
+      912.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    "suppliers": {
+     "pharma": [
+      0.0,
+      230.0,
+      0.0,
+      1200.0,
+      0.0
+     ],
+     "furnco": [
+      1800.0,
+      200.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "alphascan": [
+      0.0,
+      120.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   },
+   "cash": {
+    "maadi": 23932.01,
+    "heliopolis": 14885.5,
+    "bank": 126718.31,
+    "all": 165535.82
+   },
+   "receivables": {
+    "patients": 1900.0,
+    "insurers": 912.0
+   },
+   "payables": 3550.0,
+   "invoices": {
+    "ob_omar": {
+     "status": "issued",
+     "total": 700.0,
+     "subtotal": 700.0,
+     "discount": 0.0,
+     "vat": 0.0,
+     "patient": 700.0,
+     "insurer": 0.0,
+     "wht": 0.0,
+     "paid": 450.0,
+     "credited": 0.0,
+     "due": 250.0,
+     "insurer_paid": 0.0,
+     "insurer_credited": 0.0,
+     "insurer_off": 0.0,
+     "insurer_due": 0.0
+    },
+    "ob_mednet": {
+     "status": "issued",
+     "total": 1500.0,
+     "subtotal": 1500.0,
+     "discount": 0.0,
+     "vat": 0.0,
+     "patient": 0.0,
+     "insurer": 1500.0,
+     "wht": 0.0,
+     "paid": 0.0,
+     "credited": 0.0,
+     "due": 0.0,
+     "insurer_paid": 1500.0,
+     "insurer_credited": 0.0,
+     "insurer_off": 0.0,
+     "insurer_due": 0.0
+    },
+    "N1": {
+     "status": "issued",
+     "total": 500.0,
+     "subtotal": 500.0,
+     "discount": 0.0,
+     "vat": 0.0,
+     "patient": 500.0,
+     "insurer": 0.0,
+     "wht": 0.0,
+     "paid": 500.0,
+     "credited": 0.0,
+     "due": 0.0,
+     "insurer_paid": 0.0,
+     "insurer_credited": 0.0,
+     "insurer_off": 0.0,
+     "insurer_due": 0.0
+    },
+    "I1": {
+     "status": "issued",
+     "total": 699.98,
+     "subtotal": 699.98,
+     "discount": 0.0,
+     "vat": 0.0,
+     "patient": 699.98,
+     "insurer": 0.0,
+     "wht": 0.0,
+     "paid": 599.99,
+     "credited": 99.99,
+     "due": 0.0,
+     "insurer_paid": 0.0,
+     "insurer_credited": 0.0,
+     "insurer_off": 0.0,
+     "insurer_due": 0.0
+    },
+    "I2": {
+     "status": "issued",
+     "total": 1940.0,
+     "subtotal": 1800.0,
+     "discount": 0.0,
+     "vat": 140.0,
+     "patient": 668.0,
+     "insurer": 1272.0,
+     "wht": 11.6,
+     "paid": 668.0,
+     "credited": 0.0,
+     "due": 0.0,
+     "insurer_paid": 1000.0,
+     "insurer_credited": 0.0,
+     "insurer_off": 272.0,
+     "insurer_due": 0.0
+    },
+    "I3": {
+     "status": "issued",
+     "total": 1255.0,
+     "subtotal": 1255.0,
+     "discount": 0.0,
+     "vat": 0.0,
+     "patient": 126.0,
+     "insurer": 1129.0,
+     "wht": 11.29,
+     "paid": 126.0,
+     "credited": 0.0,
+     "due": 0.0,
+     "insurer_paid": 1129.0,
+     "insurer_credited": 0.0,
+     "insurer_off": 0.0,
+     "insurer_due": 0.0
+    },
+    "I4": {
+     "status": "issued",
+     "total": 5000.0,
+     "subtotal": 5000.0,
+     "discount": 0.0,
+     "vat": 0.0,
+     "patient": 5000.0,
+     "insurer": 0.0,
+     "wht": 0.0,
+     "paid": 5000.0,
+     "credited": 0.0,
+     "due": 0.0,
+     "insurer_paid": 0.0,
+     "insurer_credited": 0.0,
+     "insurer_off": 0.0,
+     "insurer_due": 0.0
+    },
+    "I7": {
+     "status": "issued",
+     "total": 1590.0,
+     "subtotal": 1450.0,
+     "discount": 0.0,
+     "vat": 140.0,
+     "patient": 318.0,
+     "insurer": 1272.0,
+     "wht": 8.0,
+     "paid": 228.0,
+     "credited": 90.0,
+     "due": 0.0,
+     "insurer_paid": 0.0,
+     "insurer_credited": 360.0,
+     "insurer_off": 0.0,
+     "insurer_due": 912.0
+    },
+    "I8": {
+     "status": "issued",
+     "total": 1500.0,
+     "subtotal": 1500.0,
+     "discount": 0.0,
+     "vat": 0.0,
+     "patient": 1500.0,
+     "insurer": 0.0,
+     "wht": 0.0,
+     "paid": 750.0,
+     "credited": 0.0,
+     "due": 750.0,
+     "insurer_paid": 0.0,
+     "insurer_credited": 0.0,
+     "insurer_off": 0.0,
+     "insurer_due": 0.0
+    },
+    "K1": {
+     "status": "issued",
+     "total": 1026.0,
+     "subtotal": 1000.0,
+     "discount": 100.0,
+     "vat": 126.0,
+     "patient": 1026.0,
+     "insurer": 0.0,
+     "wht": 0.0,
+     "paid": 1026.0,
+     "credited": 0.0,
+     "due": 0.0,
+     "insurer_paid": 0.0,
+     "insurer_credited": 0.0,
+     "insurer_off": 0.0,
+     "insurer_due": 0.0
+    },
+    "K2": {
+     "status": "issued",
+     "total": 1200.0,
+     "subtotal": 1200.0,
+     "discount": 0.0,
+     "vat": 0.0,
+     "patient": 1200.0,
+     "insurer": 0.0,
+     "wht": 0.0,
+     "paid": 600.0,
+     "credited": 0.0,
+     "due": 600.0,
+     "insurer_paid": 0.0,
+     "insurer_credited": 0.0,
+     "insurer_off": 0.0,
+     "insurer_due": 0.0
+    },
+    "K3": {
+     "status": "issued",
+     "total": 1140.0,
+     "subtotal": 1000.0,
+     "discount": 0.0,
+     "vat": 140.0,
+     "patient": 1140.0,
+     "insurer": 0.0,
+     "wht": 0.0,
+     "paid": 1140.0,
+     "credited": 0.0,
+     "due": 0.0,
+     "insurer_paid": 0.0,
+     "insurer_credited": 0.0,
+     "insurer_off": 0.0,
+     "insurer_due": 0.0
+    },
+    "I6": {
+     "status": "issued",
+     "total": 2280.0,
+     "subtotal": 2000.0,
+     "discount": 0.0,
+     "vat": 280.0,
+     "patient": 2280.0,
+     "insurer": 0.0,
+     "wht": 0.0,
+     "paid": 1140.0,
+     "credited": 1140.0,
+     "due": 0.0,
+     "insurer_paid": 0.0,
+     "insurer_credited": 0.0,
+     "insurer_off": 0.0,
+     "insurer_due": 0.0
+    },
+    "I5": {
+     "status": "issued",
+     "total": 1053.99,
+     "subtotal": 1099.99,
+     "discount": 165.0,
+     "vat": 119.0,
+     "patient": 1053.99,
+     "insurer": 0.0,
+     "wht": 0.0,
+     "paid": 1053.99,
+     "credited": 0.0,
+     "due": 0.0,
+     "insurer_paid": 0.0,
+     "insurer_credited": 0.0,
+     "insurer_off": 0.0,
+     "insurer_due": 0.0
+    },
+    "I9": {
+     "status": "cancelled",
+     "total": 1140.0,
+     "subtotal": 1000.0,
+     "discount": 0.0,
+     "vat": 140.0,
+     "patient": 1140.0,
+     "insurer": 0.0,
+     "wht": 0.0,
+     "paid": 0.0,
+     "credited": 0.0,
+     "due": 0.0,
+     "insurer_paid": 0.0,
+     "insurer_credited": 0.0,
+     "insurer_off": 0.0,
+     "insurer_due": 0.0
+    },
+    "I14": {
+     "status": "issued",
+     "total": 500.0,
+     "subtotal": 500.0,
+     "discount": 0.0,
+     "vat": 0.0,
+     "patient": 500.0,
+     "insurer": 0.0,
+     "wht": 0.0,
+     "paid": 500.0,
+     "credited": 0.0,
+     "due": 0.0,
+     "insurer_paid": 0.0,
+     "insurer_credited": 0.0,
+     "insurer_off": 0.0,
+     "insurer_due": 0.0
+    },
+    "I12": {
+     "status": "issued",
+     "total": 530.0,
+     "subtotal": 530.0,
+     "discount": 0.0,
+     "vat": 0.0,
+     "patient": 530.0,
+     "insurer": 0.0,
+     "wht": 0.0,
+     "paid": 530.0,
+     "credited": 0.0,
+     "due": 0.0,
+     "insurer_paid": 0.0,
+     "insurer_credited": 0.0,
+     "insurer_off": 0.0,
+     "insurer_due": 0.0
+    },
+    "I13": {
+     "status": "issued",
+     "total": 500.0,
+     "subtotal": 500.0,
+     "discount": 0.0,
+     "vat": 0.0,
+     "patient": 500.0,
+     "insurer": 0.0,
+     "wht": 0.0,
+     "paid": 500.0,
+     "credited": 0.0,
+     "due": 0.0,
+     "insurer_paid": 0.0,
+     "insurer_credited": 0.0,
+     "insurer_off": 0.0,
+     "insurer_due": 0.0
+    },
+    "I15": {
+     "status": "issued",
+     "total": 500.0,
+     "subtotal": 500.0,
+     "discount": 0.0,
+     "vat": 0.0,
+     "patient": 500.0,
+     "insurer": 0.0,
+     "wht": 0.0,
+     "paid": 200.0,
+     "credited": 0.0,
+     "due": 300.0,
+     "insurer_paid": 0.0,
+     "insurer_credited": 0.0,
+     "insurer_off": 0.0,
+     "insurer_due": 0.0
+    },
+    "I16": {
+     "status": "draft",
+     "total": 1000.0,
+     "subtotal": 1000.0,
+     "discount": 0.0,
+     "vat": 0.0,
+     "patient": 1000.0,
+     "insurer": 0.0,
+     "wht": 0.0,
+     "paid": 0.0,
+     "credited": 0.0,
+     "due": 0.0,
+     "insurer_paid": 0.0,
+     "insurer_credited": 0.0,
+     "insurer_off": 0.0,
+     "insurer_due": 0.0
+    }
+   },
+   "receipts": {
+    "R0": {
+     "status": "posted",
+     "method": "cash",
+     "amount": 500.0,
+     "cleared": 500.0,
+     "fx": 0.0
+    },
+    "R1x": {
+     "status": "voided",
+     "method": "cash",
+     "amount": 350.0,
+     "cleared": 350.0,
+     "fx": 0.0
+    },
+    "R1": {
+     "status": "posted",
+     "method": "cash",
+     "amount": 300.0,
+     "cleared": 300.0,
+     "fx": 0.0
+    },
+    "R2": {
+     "status": "posted",
+     "method": "card",
+     "amount": 399.98,
+     "cleared": 399.98,
+     "fx": 0.0
+    },
+    "R3": {
+     "status": "posted",
+     "method": "cash",
+     "amount": 668.0,
+     "cleared": 668.0,
+     "fx": 0.0
+    },
+    "R4": {
+     "status": "posted",
+     "method": "card",
+     "amount": 126.0,
+     "cleared": 126.0,
+     "fx": 0.0
+    },
+    "R5": {
+     "status": "posted",
+     "method": "cash",
+     "amount": 2080.0,
+     "cleared": 2000.0,
+     "fx": 80.0
+    },
+    "R6": {
+     "status": "posted",
+     "method": "transfer",
+     "amount": 2940.0,
+     "cleared": 3000.0,
+     "fx": -60.0
+    },
+    "R7": {
+     "status": "posted",
+     "method": "cash",
+     "amount": 450.0,
+     "cleared": 450.0,
+     "fx": 0.0
+    },
+    "V1": {
+     "status": "voided",
+     "method": "cash",
+     "amount": 120.0,
+     "cleared": 120.0,
+     "fx": 0.0
+    },
+    "R8": {
+     "status": "posted",
+     "method": "cash",
+     "amount": 318.0,
+     "cleared": 318.0,
+     "fx": 0.0
+    },
+    "R9": {
+     "status": "posted",
+     "method": "cash",
+     "amount": 1026.0,
+     "cleared": 1026.0,
+     "fx": 0.0
+    },
+    "R10": {
+     "status": "posted",
+     "method": "cash",
+     "amount": 600.0,
+     "cleared": 600.0,
+     "fx": 0.0
+    },
+    "R11": {
+     "status": "posted",
+     "method": "card",
+     "amount": 1140.0,
+     "cleared": 1140.0,
+     "fx": 0.0
+    },
+    "R12": {
+     "status": "posted",
+     "method": "cash",
+     "amount": 2280.0,
+     "cleared": 2280.0,
+     "fx": 0.0
+    },
+    "V2": {
+     "status": "posted",
+     "method": "transfer",
+     "amount": 1500.0,
+     "cleared": 1500.0,
+     "fx": 0.0
+    },
+    "F1": {
+     "status": "posted",
+     "method": "cash",
+     "amount": 200.0,
+     "cleared": 200.0,
+     "fx": 0.0
+    },
+    "R14": {
+     "status": "posted",
+     "method": "cash",
+     "amount": 200.0,
+     "cleared": 200.0,
+     "fx": 0.0
+    },
+    "R15": {
+     "status": "posted",
+     "method": "card",
+     "amount": 750.0,
+     "cleared": 750.0,
+     "fx": 0.0
+    },
+    "R16": {
+     "status": "posted",
+     "method": "cash",
+     "amount": 530.0,
+     "cleared": 530.0,
+     "fx": 0.0
+    },
+    "F2": {
+     "status": "posted",
+     "method": "cash",
+     "amount": 400.0,
+     "cleared": 400.0,
+     "fx": 0.0
+    },
+    "R18": {
+     "status": "posted",
+     "method": "cash",
+     "amount": 200.0,
+     "cleared": 200.0,
+     "fx": 0.0
+    }
+   },
+   "notes": {
+    "C1": {
+     "total": 450.0,
+     "vat": 0.0,
+     "patient": 90.0,
+     "insurer": 360.0,
+     "refund": 90.0
+    },
+    "C2": {
+     "total": 1140.0,
+     "vat": 140.0,
+     "patient": 1140.0,
+     "insurer": 0.0,
+     "refund": 1140.0
+    },
+    "C3": {
+     "total": 99.99,
+     "vat": 0.0,
+     "patient": 99.99,
+     "insurer": 0.0,
+     "refund": 99.99
+    }
+   },
+   "credit": {
+    "mona": 0.0,
+    "gamal": 0.0,
+    "dina": 246.01,
+    "farah": 240.0,
+    "hana": 684.0
+   },
+   "shifts": {
+    "SA0": {
+     "open": false,
+     "cash_in": 500.0,
+     "cash_out": 0.0,
+     "card": 0.0,
+     "transfer": 0.0,
+     "expected": 1500.0,
+     "counted": 1500.0,
+     "variance": 0.0
+    },
+    "SA1": {
+     "open": false,
+     "cash_in": 1418.0,
+     "cash_out": 0.0,
+     "card": 399.98,
+     "transfer": 0.0,
+     "expected": 2418.0,
+     "counted": 2368.0,
+     "variance": -50.0
+    },
+    "SB1": {
+     "open": false,
+     "cash_in": 2080.0,
+     "cash_out": 0.0,
+     "card": 126.0,
+     "transfer": 2940.0,
+     "expected": 2580.0,
+     "counted": 2585.5,
+     "variance": 5.5
+    },
+    "SA2": {
+     "open": false,
+     "cash_in": 4554.0,
+     "cash_out": 699.99,
+     "card": 1140.0,
+     "transfer": 1410.0,
+     "expected": 4854.01,
+     "counted": 4854.01,
+     "variance": 0.0
+    },
+    "SB2": {
+     "open": false,
+     "cash_in": 600.0,
+     "cash_out": 0.0,
+     "card": 750.0,
+     "transfer": 0.0,
+     "expected": 1100.0,
+     "counted": 1100.0,
+     "variance": 0.0
+    }
+   },
+   "packages": {
+    "P1": {
+     "status": "cancelled",
+     "given": 1,
+     "value": 1000.0,
+     "earned": 333.33,
+     "unearned": 0.0
+    },
+    "P2": {
+     "status": "expired",
+     "given": 2,
+     "value": 1200.0,
+     "earned": 1200.0,
+     "unearned": 0.0
+    },
+    "P3": {
+     "status": "active",
+     "given": 1,
+     "value": 1000.0,
+     "earned": 333.33,
+     "unearned": 666.67
+    }
+   },
+   "claims": {
+    "CL1": {
+     "claimed": 2772.0,
+     "approved": 2500.0,
+     "paid": 2500.0,
+     "written_off": 272.0
+    },
+    "CL2": {
+     "claimed": 1129.0,
+     "approved": 1129.0,
+     "paid": 1129.0,
+     "written_off": 0.0
+    },
+    "CL3": {
+     "claimed": 912.0,
+     "approved": 0.0,
+     "paid": 0.0,
+     "written_off": 0.0
+    }
+   },
+   "claim_payments": {
+    "G1": {
+     "gross": 2000.0,
+     "tax": 4.56,
+     "net": 1995.44,
+     "status": "voided"
+    },
+    "G2": {
+     "gross": 2000.0,
+     "tax": 4.56,
+     "net": 1995.44,
+     "status": "posted"
+    },
+    "G3": {
+     "gross": 500.0,
+     "tax": 4.56,
+     "net": 495.44,
+     "status": "posted"
+    },
+    "G4": {
+     "gross": 1129.0,
+     "tax": 12.0,
+     "net": 1117.0,
+     "status": "posted"
+    }
+   },
+   "bills": {
+    "ob_pharma": {
+     "status": "posted",
+     "owed": 2000.0,
+     "paid": 800.0,
+     "left": 1200.0
+    },
+    "chairs": {
+     "status": "posted",
+     "owed": 3000.0,
+     "paid": 1000.0,
+     "left": 2000.0
+    },
+    "B1": {
+     "status": "posted",
+     "owed": 1130.0,
+     "paid": 900.0,
+     "left": 230.0
+    },
+    "B2": {
+     "status": "cancelled",
+     "owed": 342.0,
+     "paid": 0.0,
+     "left": 0.0
+    },
+    "outside": {
+     "status": "posted",
+     "owed": 120.0,
+     "paid": 0.0,
+     "left": 120.0
+    }
+   },
+   "doctors": {
+    "layla": {
+     "earned": 1392.68,
+     "month": 1392.68,
+     "owed": 792.68,
+     "waiting": 80.0,
+     "revenue": 5384.97,
+     "invoices": 5
+    },
+    "sami": {
+     "earned": 1851.5,
+     "month": 1851.5,
+     "owed": 1851.5,
+     "waiting": 0.0,
+     "revenue": 7755.0,
+     "invoices": 3
+    }
+   },
+   "payer_mix": {
+    "patient": 17041.97,
+    "insurer": 3673.0
+   },
+   "tax": {
+    "taxable_sales": 6750.0,
+    "exempt_sales": 13019.97,
+    "refunded": 2149.99,
+    "output": 721.0,
+    "input": 280.0,
+    "paid": 150.0,
+    "position": 291.0,
+    "withheld_by_us": 10.0,
+    "paid_over": 10.0,
+    "we_owe": 0.0,
+    "withheld_from_us": 21.12,
+    "to_collect": 21.12
+   },
+   "assets": {
+    "ultrasound": {
+     "status": "active",
+     "cost": 24000.0,
+     "worn": 6500.0,
+     "value": 17500.0
+    },
+    "autoclave": {
+     "status": "active",
+     "cost": 10000.0,
+     "worn": 3499.08,
+     "value": 6500.92
+    },
+    "desks": {
+     "status": "disposed",
+     "cost": 6000.0,
+     "worn": 1500.0,
+     "value": 4500.0
+    },
+    "printer": {
+     "status": "disposed",
+     "cost": 2000.0,
+     "worn": 1400.0,
+     "value": 600.0
+    },
+    "laser_machine": {
+     "status": "active",
+     "cost": 60000.0,
+     "worn": 0.0,
+     "value": 60000.0
+    },
+    "chairs": {
+     "status": "active",
+     "cost": 3600.0,
+     "worn": 0.0,
+     "value": 3600.0
+    },
+    "tv": {
+     "status": "active",
+     "cost": 900.0,
+     "worn": 0.0,
+     "value": 900.0
+    },
+    "mistake": {
+     "status": "cancelled",
+     "cost": 1000.0,
+     "worn": 0.0,
+     "value": 1000.0
+    }
+   },
+   "loans": {
+    "laser_machine": 40000.0
+   },
+   "collected": {
+    "cash": 8652.0,
+    "card": 2415.98,
+    "transfer": 4440.0
+   },
+   "refunded": 789.99,
+   "expenses": 1590.55,
+   "payroll": {
+    "nora": {
+     "basic": 9000.0,
+     "overtime": 225.0,
+     "absence": 300.0,
+     "earnings": 10425.0,
+     "mine": 880.0,
+     "theirs": 1500.0,
+     "tax": 300.0,
+     "held": 250.0,
+     "net": 8995.0,
+     "paid": 8995.0
+    },
+    "tarek": {
+     "basic": 4064.52,
+     "overtime": 0.0,
+     "absence": 0.0,
+     "earnings": 4064.52,
+     "mine": 0.0,
+     "theirs": 0.0,
+     "tax": 0.0,
+     "held": 0.0,
+     "net": 4064.52,
+     "paid": 0.0
+    }
+   },
+   "report": {
+    "month": {
+     "invoices": 15,
+     "average": 1318.0,
+     "invoiced": 19769.97,
+     "by_doctor": {
+      "layla": [
+       5,
+       5384.97
+      ],
+      "sami": [
+       3,
+       7755.0
+      ]
+     },
+     "by_branch": {
+      "maadi": [
+       11,
+       10814.97
+      ],
+      "heliopolis": [
+       4,
+       8955.0
+      ]
+     },
+     "by_insurer": {
+      "mednet": [
+       2,
+       2544.0
+      ],
+      "nile": [
+       1,
+       1129.0
+      ]
+     },
+     "by_patient": {
+      "adam": [
+       2,
+       1229.98
+      ],
+      "basma": [
+       2,
+       3250.0
+      ],
+      "karim": [
+       1,
+       1255.0
+      ],
+      "john": [
+       1,
+       5000.0
+      ],
+      "salma": [
+       1,
+       1500.0
+      ],
+      "hana": [
+       1,
+       900.0
+      ],
+      "idris": [
+       1,
+       1200.0
+      ],
+      "layth": [
+       1,
+       1000.0
+      ],
+      "farah": [
+       2,
+       2500.0
+      ],
+      "dina": [
+       1,
+       934.99
+      ],
+      "mona": [
+       1,
+       500.0
+      ],
+      "rana": [
+       1,
+       500.0
+      ]
+     },
+     "by_service": {
+      "consult": [
+       7,
+       3405.0
+      ],
+      "dressing": [
+       3,
+       284.97
+      ],
+      "laser": [
+       5,
+       4850.0
+      ],
+      "xray": [
+       2,
+       700.0
+      ],
+      "filling": [
+       3,
+       2250.0
+      ],
+      "implant": [
+       1,
+       5000.0
+      ],
+      "laser3": [
+       2,
+       1900.0
+      ],
+      "clean4": [
+       1,
+       1200.0
+      ],
+      "cbc": [
+       1,
+       180.0
+      ]
+     },
+     "collected": 15507.98,
+     "by_day": {
+      "2035-12-02": 6963.98,
+      "2035-12-03": 5364.0,
+      "2035-12-04": 1700.0,
+      "2035-12-05": 750.0,
+      "2035-12-08": 530.0,
+      "2035-12-31": 200.0
+     },
+     "by_method": {
+      "cash": 8652.0,
+      "card": 2415.98,
+      "wallet": 0.0,
+      "transfer": 4440.0
+     },
+     "refunds": 789.99,
+     "shifts": 4,
+     "variance": -44.5,
+     "claimed": 4813.0,
+     "claims_paid": 3629.0,
+     "rejected": 272.0
+    },
+    "before": {
+     "invoices": 1,
+     "average": 500.0,
+     "invoiced": 500.0,
+     "by_doctor": {
+      "layla": [
+       1,
+       500.0
+      ]
+     },
+     "by_branch": {
+      "maadi": [
+       1,
+       500.0
+      ]
+     },
+     "by_insurer": {},
+     "by_patient": {
+      "adam": [
+       1,
+       500.0
+      ]
+     },
+     "by_service": {
+      "consult": [
+       1,
+       500.0
+      ]
+     },
+     "collected": 500.0,
+     "by_day": {
+      "2035-11-10": 500.0
+     },
+     "by_method": {
+      "cash": 500.0,
+      "card": 0.0,
+      "wallet": 0.0,
+      "transfer": 0.0
+     },
+     "refunds": 0.0,
+     "shifts": 1,
+     "variance": 0.0,
+     "claimed": 0.0,
+     "claims_paid": 0.0,
+     "rejected": 0.0
+    }
+   },
+   "staff_cost": 15989.52,
+   "cash_by_month": {
+    "2035-10": 0.0,
+    "2035-11": 177500.0,
+    "2035-12": 165535.82
+   },
+   "entries": 127
+  },
+  "new_year": {
+   "day": "2036-01-01",
+   "balance": {
+    "lines": {
+     "1000": 38817.51,
+     "1010": 126718.31,
+     "1100": 1900.0,
+     "1110": 912.0,
+     "1150": 280.0,
+     "1160": 21.12,
+     "1200": 5000.0,
+     "1300": 94000.0,
+     "1310": 4500.0,
+     "1390": -9999.08,
+     "2000": 3550.0,
+     "2010": 2644.18,
+     "2100": 571.0,
+     "2200": 4064.52,
+     "2210": 2380.0,
+     "2220": 300.0,
+     "2230": 250.0,
+     "2300": 1836.68,
+     "2400": 750.0,
+     "2500": 40000.0,
+     "3000": 213001.0,
+     "3100": 900.0,
+     "3900": -8097.52
+    },
+    "assets": 262149.86,
+    "liabilities": 56346.38,
+    "equity": 205803.48,
+    "profit": 0.0
+   },
+   "trial": {
+    "1000": [
+     38817.51,
+     0.0
+    ],
+    "1010": [
+     126718.31,
+     0.0
+    ],
+    "1100": [
+     1900.0,
+     0.0
+    ],
+    "1110": [
+     912.0,
+     0.0
+    ],
+    "1150": [
+     280.0,
+     0.0
+    ],
+    "1160": [
+     21.12,
+     0.0
+    ],
+    "1200": [
+     5000.0,
+     0.0
+    ],
+    "1300": [
+     94000.0,
+     0.0
+    ],
+    "1310": [
+     4500.0,
+     0.0
+    ],
+    "1390": [
+     0.0,
+     9999.08
+    ],
+    "2000": [
+     0.0,
+     3550.0
+    ],
+    "2010": [
+     0.0,
+     2644.18
+    ],
+    "2100": [
+     0.0,
+     571.0
+    ],
+    "2200": [
+     0.0,
+     4064.52
+    ],
+    "2210": [
+     0.0,
+     2380.0
+    ],
+    "2220": [
+     0.0,
+     300.0
+    ],
+    "2230": [
+     0.0,
+     250.0
+    ],
+    "2300": [
+     0.0,
+     1836.68
+    ],
+    "2400": [
+     0.0,
+     750.0
+    ],
+    "2500": [
+     0.0,
+     40000.0
+    ],
+    "3000": [
+     0.0,
+     213001.0
+    ],
+    "3100": [
+     0.0,
+     900.0
+    ],
+    "3900": [
+     8097.52,
+     0.0
+    ]
+   },
+   "income": {
+    "revenue": {},
+    "discounts": {},
+    "net_revenue": 0.0,
+    "cost": {},
+    "gross_profit": 0.0,
+    "opex": {},
+    "operating_profit": 0.0,
+    "other_income": {},
+    "other_expense": {},
+    "net_profit": 0.0
+   },
+   "aging": {
+    "patients": {
+     "omar": [
+      0.0,
+      0.0,
+      0.0,
+      250.0,
+      0.0
+     ],
+     "salma": [
+      0.0,
+      750.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "idris": [
+      0.0,
+      600.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "rana": [
+      0.0,
+      300.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    "insurers": {
+     "mednet": [
+      912.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    "suppliers": {
+     "pharma": [
+      0.0,
+      230.0,
+      0.0,
+      1200.0,
+      0.0
+     ],
+     "furnco": [
+      1800.0,
+      200.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "alphascan": [
+      0.0,
+      120.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   }
+  }
+ }
+}

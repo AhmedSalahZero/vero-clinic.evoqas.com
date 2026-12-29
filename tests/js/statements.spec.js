@@ -105,7 +105,7 @@ describe('the rows', () => {
 });
 
 describe('the statements page', () => {
-    const props = (over = {}) => ({ pack: packOf(), filters, branches: [{ id: 1, name: 'Main', name_ar: null }], can_trace: true, today: '2026-11-02', ...over });
+    const props = (over = {}) => ({ pack: packOf(), filters, branch_list: [{ id: 1, name: 'Main', name_ar: null }], can_trace: true, today: '2026-11-02', ...over });
 
     it('shows profit & loss first, with last year beside it', async () => {
         const el = await mount(Index, props());
@@ -136,7 +136,7 @@ describe('the statements page', () => {
         const one = await mount(Index, props());
         expect(q(one, 'st-branch')).toBeNull();
         reset();
-        const el = await mount(Index, props({ branches: [{ id: 1, name: 'Main', name_ar: null }, { id: 2, name: 'Second', name_ar: null }] }));
+        const el = await mount(Index, props({ branch_list: [{ id: 1, name: 'Main', name_ar: null }, { id: 2, name: 'Second', name_ar: null }] }));
         const sel = q(el, 'st-branch'); sel.value = '2'; sel.dispatchEvent(new Event('change', { bubbles: true }));
         await submit(sel.closest('form'));
         expect(lastCall('/statements').data.branch).toBe(2);
@@ -184,7 +184,7 @@ describe('the statements page', () => {
 });
 
 describe('issuing', () => {
-    const props = (over = {}) => ({ issued: [], branches: [{ id: 1, name: 'Main', name_ar: null }], defaults: { from: '2026-01-01', to: '2026-11-02' }, today: '2026-11-02', ...over });
+    const props = (over = {}) => ({ issued: [], branch_list: [{ id: 1, name: 'Main', name_ar: null }], defaults: { from: '2026-01-01', to: '2026-11-02' }, today: '2026-11-02', ...over });
 
     it('sends the period, branch and comparison', async () => {
         const el = await mount(Issue, props());

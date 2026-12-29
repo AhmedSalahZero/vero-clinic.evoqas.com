@@ -13,7 +13,7 @@ const print = () => window.print();
 <template>
     <Head :title="`${t('cn_title')} ${note.number}`" />
     <PageHeader class="no-print" :title="note.number" :subtitle="`${pn(patient)} · ${note.date}`">
-        <Link :href="`/invoices/${invoice.id}`" class="btn ghost">{{ invoice.number }}</Link>
+        <Link v-if="invoice.can_open !== false" :href="`/invoices/${invoice.id}`" class="btn ghost">{{ invoice.number }}</Link>
         <button type="button" class="btn" @click="print"><Icon name="print" size="sm" />{{ t('cn_print') }}</button>
     </PageHeader>
 
@@ -29,10 +29,10 @@ const print = () => window.print();
             <div>{{ t('cn_for') }}<br><b dir="ltr">{{ invoice.number }}</b></div>
             <div>{{ t('cn_reason') }}<br><b>{{ note.reason }}</b></div>
         </div>
-        <table class="mt">
+        <div class="tw-paper"><table class="mt">
             <thead><tr><th>{{ t('inv_service') }}</th><th class="num">{{ t('inv_qty') }}</th><th class="num">{{ t('inv_amount') }}</th></tr></thead>
             <tbody><tr v-for="(l, i) in lines" :key="i"><td>{{ nm(l) }}</td><td class="num">{{ l.quantity }}</td><td class="num" dir="ltr">{{ money(l.amount - l.discount + l.vat) }}</td></tr></tbody>
-        </table>
+        </table></div>
         <div class="tots" dir="ltr">
             <div><span>{{ t('inv_subtotal') }}</span><span>{{ money(note.subtotal) }}</span></div>
             <div v-if="note.discount > 0"><span>{{ t('inv_discount_row') }}</span><span>− {{ money(note.discount) }}</span></div>

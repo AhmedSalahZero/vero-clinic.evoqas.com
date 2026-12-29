@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Rules\Day;
 use Illuminate\Support\Carbon;
 
 // ══════════════════════════════════════════════════════════════════
@@ -100,12 +101,13 @@ class FinancialRules
     /**
      * A transaction date: a real date inside the window above.
      *
-     * @return list<string>
+     * @return list<string|Day>
      */
     public static function date(): array
     {
         return [
             'date',
+            new Day,
             'after_or_equal:'.self::MIN_DATE,
             'before_or_equal:'.self::latestAllowedDate(),
         ];
@@ -117,12 +119,13 @@ class FinancialRules
      * years out. Kept separate from date() so tightening one does
      * not silently tighten the other.
      *
-     * @return list<string>
+     * @return list<string|Day>
      */
     public static function dueDate(): array
     {
         return [
             'date',
+            new Day,
             'after_or_equal:'.self::MIN_DATE,
             'before_or_equal:'.self::latestAllowedDueDate(),
         ];

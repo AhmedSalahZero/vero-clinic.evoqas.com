@@ -2,7 +2,11 @@
 
 namespace App\Models;
 
+use App\Support\Branches;
+use App\Support\Concerns\BelongsToBranch;
 use App\Support\Concerns\BelongsToCompany;
+use App\Support\Concerns\BindsToBranch;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -15,7 +19,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 class Payment extends Model
 {
-    use BelongsToCompany;
+    use BelongsToCompany, BelongsToBranch, BindsToBranch;
 
     public const TYPES = ['payment', 'advance', 'credit_applied', 'refund'];
     public const METHODS = ['cash', 'card', 'wallet', 'transfer'];
@@ -49,5 +53,19 @@ class Payment extends Model
     public function receivedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'received_by');
+    }
+
+    /** Voiding changes the till the money is in and the invoice it paid, so both have to be of the person's branch. A cashier always voids from their own shift. */
+    public function voidableByBranch(): bool
+    {
+        return $this->shift?->cashier_id === auth()->id() || (Branches::allows($this->branch_id) && Branches::allows($this->invoice?->branch_id));
+    }
+
+    /** A receipt is also seen by the branch of its invoice, and by the cashier whose shift it is in. */
+    protected function branchRule(Builder $query, int $branch): void
+    {
+        $query->where($this->qualifyColumn('branch_id'), $branch)->orWhereNull($this->qualifyColumn('branch_id'))
+            ->orWhereHas('invoice', fn (Builder $q) => $q->inMyBranch())
+            ->orWhereHas('shift', fn (Builder $q) => $q->where('cashier_id', auth()->id()));
     }
 }

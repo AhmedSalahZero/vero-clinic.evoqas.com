@@ -9,11 +9,13 @@ use App\Models\AdjustmentEntry;
 use App\Models\Branch;
 use App\Models\User;
 use App\Models\YearClosing;
+use App\Rules\Day;
 use App\Services\AdjustmentService;
 use App\Support\Navigation;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -55,7 +57,7 @@ class ClosingEntriesController extends Controller
 
         return Inertia::render('Auditor/AdjustmentForm', $this->base() + [
             'accounts' => Account::query()->whereNotIn('code', AdjustmentService::NOT_ALLOWED)->orderBy('code')->get(['code', 'name', 'name_ar'])->values(),
-            'branches' => Branch::query()->where('is_active', true)->orderBy('id')->get(['id', 'name', 'name_ar'])->values(),
+            'branch_list' => Branch::query()->where('is_active', true)->orderBy('id')->get(['id', 'name', 'name_ar'])->values(),
             'today' => today()->toDateString(),
         ]);
     }
@@ -63,7 +65,7 @@ class ClosingEntriesController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $d = $request->validate([
-            'entry_date' => ['required', 'date', 'before_or_equal:today'], 'memo' => ['required', 'string', 'min:3', 'max:255'], 'branch_id' => ['nullable', 'integer'],
+            'entry_date' => ['required', 'date', new Day(Day::MONEY), 'before_or_equal:today'], 'memo' => ['required', 'string', 'min:3', 'max:255'], 'branch_id' => ['nullable', 'integer', Rule::exists('branches', 'id')->where('company_id', $request->user()->company_id)],
             'lines' => ['required', 'array', 'min:2', 'max:30'], 'lines.*.account_code' => ['nullable', 'string', 'max:10'],
             'lines.*.debit' => ['nullable', 'numeric', 'min:0', 'max:999999999'], 'lines.*.credit' => ['nullable', 'numeric', 'min:0', 'max:999999999'],
             'files' => ['required', 'array', 'min:1', 'max:'.AdjustmentService::MAX_FILES], 'files.*' => ['file', 'mimes:pdf,jpg,jpeg,png', \App\Support\UploadRules::pdfImages(), 'max:10240'],

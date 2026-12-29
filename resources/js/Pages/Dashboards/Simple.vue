@@ -3,7 +3,7 @@ import Card from '@/Components/Card.vue';
 import Tile from '@/Components/Tile.vue';
 import Attention from '@/Components/Dash/Attention.vue';
 import { useT } from '@/composables/useT';
-import { moneyAbs as money } from '@/lib/format';
+import { money } from '@/lib/format';
 
 // The roles with a short page about their own work: nurse, cashier, lab technician, HR officer, auditor, pharmacist.
 const props = defineProps({ d: Object });

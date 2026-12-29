@@ -8,7 +8,7 @@ import TrendChart from '@/Components/Charts/TrendChart.vue';
 import Donut from '@/Components/Charts/Donut.vue';
 import HBars from '@/Components/Charts/HBars.vue';
 import { useT } from '@/composables/useT';
-import { moneyAbs as money } from '@/lib/format';
+import { money, moneyIn } from '@/lib/format';
 import { compact } from '@/lib/charts';
 import { deltaText, monthLabel } from '@/lib/dash';
 
@@ -36,10 +36,10 @@ const insurerShare = computed(() => { const p = props.d.payer_mix; const tot = p
 
     <div class="tiles" data-tiles>
         <Tile :label="t('db_t_revenue')" :value="money(d.tiles.revenue.value)" icon="dollar" color="blue" :note="note(d.tiles.revenue)" data-tile="revenue" />
-        <Tile :label="t('db_t_profit')" :value="money(d.tiles.profit.value)" icon="trend" color="green" :note="d.tiles.profit.margin !== null ? t('db_t_margin', { n: d.tiles.profit.margin }) : ''" data-tile="profit" />
+        <Tile :label="t('db_t_profit')" :value="money(d.tiles.profit.value)" icon="trend" color="green" :note="d.tiles.profit.margin !== null ? t('db_t_margin', { n: moneyIn(d.tiles.profit.margin) }) : ''" data-tile="profit" />
         <Tile :label="t('db_t_visits')" :value="d.tiles.visits.value" icon="users" color="teal" :note="note(d.tiles.visits)" data-tile="visits" />
         <Tile :label="t('db_t_cash')" :value="money(d.tiles.cash.value)" icon="wallet" color="violet" :note="t('db_t_cash_note')" data-tile="cash" />
-        <Tile :label="t('db_t_receivables')" :value="money(d.tiles.receivables.value)" icon="clock" color="amber" :note="t('db_t_rec_note', { n: money(d.tiles.receivables.insurers) })" data-tile="receivables" />
+        <Tile :label="t('db_t_receivables')" :value="money(d.tiles.receivables.value)" icon="clock" color="amber" :note="t('db_t_rec_note', { n: moneyIn(d.tiles.receivables.insurers) })" data-tile="receivables" />
         <Tile :label="t('db_t_noshow')" :value="d.tiles.noshow.value === null ? '—' : d.tiles.noshow.value + '%'" icon="calendar" color="pink" :note="d.tiles.noshow.before === null ? '' : t('db_t_noshow_note', { n: d.tiles.noshow.before })" data-tile="noshow" />
     </div>
 

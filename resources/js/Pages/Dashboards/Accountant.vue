@@ -6,7 +6,7 @@ import Icon from '@/Components/Icon.vue';
 import Attention from '@/Components/Dash/Attention.vue';
 import TrendChart from '@/Components/Charts/TrendChart.vue';
 import { useT } from '@/composables/useT';
-import { moneyAbs as money } from '@/lib/format';
+import { money, moneyIn } from '@/lib/format';
 import { monthLabel } from '@/lib/dash';
 
 // The accountant: the position of the books and the month-end checklist.
@@ -20,7 +20,7 @@ const series = () => [{ name: t('db_t_cash'), data: props.d.cash_trend.map((r) =
 <template>
     <div class="tiles" data-tiles>
         <Tile :label="t('db_t_cash')" :value="money(d.tiles.cash.value)" icon="wallet" color="violet" data-tile="cash" />
-        <Tile :label="t('db_t_receivables')" :value="money(d.tiles.receivables.value)" icon="clock" color="amber" :note="t('db_t_rec_note', { n: money(d.tiles.receivables.insurers) })" data-tile="receivables" />
+        <Tile :label="t('db_t_receivables')" :value="money(d.tiles.receivables.value)" icon="clock" color="amber" :note="t('db_t_rec_note', { n: moneyIn(d.tiles.receivables.insurers) })" data-tile="receivables" />
         <Tile :label="t('db_a_payables')" :value="money(d.tiles.payables.value)" icon="truck" color="red" data-tile="payables" />
         <Tile :label="t('db_a_vat')" :value="money(d.tiles.vat.value)" icon="percent" color="teal" data-tile="vat" />
         <Tile :label="t('db_a_profit')" :value="money(d.tiles.profit.value)" icon="trend" color="green" data-tile="profit" />
@@ -41,10 +41,10 @@ const series = () => [{ name: t('db_t_cash'), data: props.d.cash_trend.map((r) =
 
     <div class="grid g2 mt">
         <Card :title="t('db_c_recent')" acc="blue" pad0 data-card="recent">
-            <table class="tbl dense"><tbody>
+            <div class="tw"><table class="tbl dense"><tbody>
                 <tr v-for="e in d.recent" :key="e.id" data-entry><td><b dir="ltr">{{ e.number }}</b><div class="xs mute" dir="ltr">{{ e.date }}</div></td><td>{{ e.memo }}</td><td class="num" dir="ltr">{{ money(e.amount) }}</td></tr>
                 <tr v-if="!d.recent.length"><td class="mute" style="text-align:center;padding:20px">{{ t('db_none_yet') }}</td></tr>
-            </tbody></table>
+            </tbody></table></div>
         </Card>
         <Attention :items="d.attention" />
     </div>

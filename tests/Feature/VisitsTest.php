@@ -540,10 +540,28 @@ class VisitsTest extends TestCase
         $doctor = $this->doctor();
         $this->actingAs($doctor);
 
-        foreach (['waiting', 'vitals', 'billing'] as $stage) {
+        foreach (['waiting', 'vitals'] as $stage) {
             $visit = $this->visit($doctor, null, $stage);
             $this->post("/visits/{$visit->id}/finish")->assertSessionHasErrors('visit');
             $this->assertSame('open', $visit->fresh()->status, $stage);
+            Cache::flush();
+        }
+    }
+
+    /** The desk may press "Finish → billing" on the board before the doctor is done writing, and a reopened visit is past the doctor too. */
+    public function test_the_doctor_still_finishes_when_the_board_moved_the_patient_on_first(): void
+    {
+        $doctor = $this->doctor();
+        $this->actingAs($doctor);
+
+        foreach (['billing', 'done'] as $stage) {
+            $visit = $this->visit($doctor, null, $stage);
+            VisitService::create(['company_id' => $this->company->id, 'visit_id' => $visit->id, 'name' => 'Consultation', 'quantity' => 1, 'unit_price' => 300, 'sort' => 0]);
+            $this->post("/visits/{$visit->id}/finish")->assertSessionHasNoErrors();
+
+            $this->assertSame('finished', $visit->fresh()->status, $stage);
+            $this->assertSame($stage, QueueEntry::query()->find($visit->queue_entry_id)->status, 'the patient stays where the board put him');
+            $this->assertSame(300.0, (float) \App\Models\Invoice::query()->where('visit_id', $visit->id)->value('total'), 'the bill is made');
             Cache::flush();
         }
     }
@@ -557,6 +575,11 @@ class VisitsTest extends TestCase
 
         $this->patchJson("/visits/{$visit->id}", ['plan' => 'new'])->assertStatus(422);
         $this->post("/visits/{$visit->id}/vitals", ['pulse' => 70])->assertStatus(422);
+        // in the browser the form asks for the vitals only: the reason comes as an error, or the form closes as if they were saved
+        \Illuminate\Support\Facades\Cache::flush();
+        $this->from("/visits/{$visit->id}")->post("/visits/{$visit->id}/vitals", ['pulse' => 71], ['X-Inertia' => 'true', 'X-Requested-With' => 'XMLHttpRequest'])
+            ->assertRedirect("/visits/{$visit->id}")->assertSessionHasErrors('refused');
+        session()->forget('errors');
         $this->post("/visits/{$visit->id}/diagnoses", ['name' => 'x'])->assertStatus(422);
         $this->putJson("/visits/{$visit->id}/prescriptions", ['items' => []])->assertStatus(422);
         $this->putJson("/visits/{$visit->id}/services", ['items' => []])->assertStatus(422);

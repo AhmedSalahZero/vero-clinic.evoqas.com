@@ -280,6 +280,139 @@ class InvestigationsTest extends TestCase
         $this->assertSame($new->id, Investigation::query()->first()->invoice_id);
     }
 
+    /** The doctor opens the visit again and orders a test: finishing it again makes no second bill, so the test goes on a bill by itself. */
+    #[\PHPUnit\Framework\Attributes\DataProvider('billsOfAReopenedVisit')]
+    public function test_a_test_ordered_after_the_visit_was_opened_again_is_billed(bool $issued): void
+    {
+        $owner = $this->signIn(UserRole::Owner);
+        $visit = $this->openVisit($this->makeUser(UserRole::Doctor, $this->company));
+        $cbc = $this->labTest(); $consult = $this->service(450);
+        $this->putJson("/visits/{$visit->id}/services", ['items' => [['service_id' => $consult->id, 'quantity' => 1]]])->assertOk();
+        $this->again();
+        $visit->update(['status' => 'finished']);
+        $bill = \App\Services\InvoiceBuilder::forVisit($visit->refresh(), $owner);
+        if ($issued) {
+            $this->post("/invoices/{$bill->id}/issue")->assertSessionHasNoErrors();
+        }
+
+        $this->again();
+        $this->post("/visits/{$visit->id}/reopen")->assertSessionHasNoErrors();
+        $this->putJson("/visits/{$visit->id}/orders", ['service_ids' => [$cbc->id]])->assertOk();
+        $this->startAs(UserRole::LabTech, Investigation::query()->firstOrFail());
+
+        $this->assertSame($issued ? [450.0, 180.0] : [630.0], Invoice::query()->orderBy('id')->get()->map(fn ($i) => (float) $i->total)->all());
+        $this->assertSame(Invoice::query()->max('id'), Investigation::query()->first()->invoice_id);
+    }
+
+    /** Ordered and also typed under Services: the bill was made before that line, so the line in the visit's list does not mean it is on the bill. */
+    #[\PHPUnit\Framework\Attributes\DataProvider('billsOfAReopenedVisit')]
+    public function test_a_test_also_typed_by_the_doctor_after_the_visit_was_opened_again_is_billed_once(bool $issued): void
+    {
+        [$visit, $bill, $cbc, $consult] = $this->billedVisit($issued);
+        $this->post("/visits/{$visit->id}/reopen")->assertSessionHasNoErrors();
+        $this->putJson("/visits/{$visit->id}/orders", ['service_ids' => [$cbc->id]])->assertOk();
+        $this->putJson("/visits/{$visit->id}/services", ['items' => [['service_id' => $consult->id, 'quantity' => 1], ['service_id' => $cbc->id, 'quantity' => 1]]])->assertOk();
+        $this->startAs(UserRole::LabTech, Investigation::query()->firstOrFail());
+
+        $this->assertSame($issued ? [450.0, 180.0] : [630.0], $this->billTotals());
+        $this->assertSame(Invoice::query()->max('id'), Investigation::query()->first()->invoice_id);
+    }
+
+    /** The test went on a bill of its own because the visit's bill was issued. The visit's bill is corrected later: the test does not come on it as well. */
+    public function test_a_test_with_its_own_bill_does_not_come_again_when_the_visits_bill_is_made_again(): void
+    {
+        [$visit, $bill, $cbc] = $this->billedVisit(true, true);
+        $this->startAs(UserRole::LabTech, Investigation::query()->firstOrFail());
+        $this->assertSame([450.0, 180.0], $this->billTotals());
+
+        $this->again();
+        $this->post("/invoices/{$bill->id}/draft")->assertSessionHasNoErrors();
+        $this->again();
+        $this->post("/invoices/{$bill->id}/refresh")->assertSessionHasNoErrors();
+        $this->assertSame([450.0, 180.0], $this->billTotals(), 'the test is on two bills');
+
+        // the bill is cancelled and the visit finished again
+        $this->again();
+        $this->post("/invoices/{$bill->id}/issue")->assertSessionHasNoErrors();
+        $this->again();
+        $this->post("/invoices/{$bill->id}/cancel", ['reason' => 'Wrong'])->assertSessionHasNoErrors();
+        $again = \App\Services\InvoiceBuilder::forVisit($visit->refresh(), auth()->user());
+        $this->assertEqualsWithDelta(450, (float) $again->total, 0.01);
+
+        // control: its own bill is cancelled as well, so now it does come back
+        $own = Investigation::query()->first()->invoice;
+        $this->again();
+        $this->post("/invoices/{$own->id}/issue")->assertSessionHasNoErrors();
+        $this->again();
+        $this->post("/invoices/{$own->id}/cancel", ['reason' => 'Wrong'])->assertSessionHasNoErrors();
+        $this->again();
+        $this->post("/invoices/{$again->id}/refresh")->assertSessionHasNoErrors();
+        $this->assertEqualsWithDelta(630, (float) $again->refresh()->total, 0.01);
+    }
+
+    /** @return array{0: \App\Models\Visit, 1: Invoice, 2: Service, 3: Service} a finished visit with a consultation of 450 on its bill, and a CBC of 180 */
+    private function billedVisit(bool $issued, bool $ordered = false): array
+    {
+        $owner = $this->signIn(UserRole::Owner);
+        $visit = $this->openVisit($this->makeUser(UserRole::Doctor, $this->company));
+        $cbc = $this->labTest(); $consult = $this->service(450);
+        if ($ordered) {
+            $this->putJson("/visits/{$visit->id}/orders", ['service_ids' => [$cbc->id]])->assertOk();
+        }
+        $this->putJson("/visits/{$visit->id}/services", ['items' => [['service_id' => $consult->id, 'quantity' => 1]]])->assertOk();
+        $visit->update(['status' => 'finished']);
+        $bill = \App\Services\InvoiceBuilder::forVisit($visit->refresh(), $owner);
+        $this->again();
+        if ($issued) {
+            $this->post("/invoices/{$bill->id}/issue")->assertSessionHasNoErrors();
+            $this->again();
+        }
+
+        return [$visit, $bill, $cbc, $consult];
+    }
+
+    /** @return array<int, float> */
+    private function billTotals(): array
+    {
+        return Invoice::query()->orderBy('id')->get()->map(fn ($i) => (float) $i->total)->all();
+    }
+
+    public static function billsOfAReopenedVisit(): array
+    {
+        return ['the bill is still a draft' => [false], 'the bill is issued' => [true]];
+    }
+
+    public function test_a_walk_in_who_does_the_same_test_twice_in_a_day_pays_for_two(): void
+    {
+        $this->signIn(UserRole::LabTech);
+        $patient = $this->patient(); $cbc = $this->labTest();
+        [$a, $b] = [$this->walkIn($cbc, $patient), $this->walkIn($cbc, $patient)];
+
+        foreach ([[$a, 180.0], [$b, 360.0], [$b, 360.0]] as [$request, $total]) {
+            $this->post("/investigations/{$request->id}/start");
+            $this->again();
+            $this->assertSame($total, (float) Invoice::query()->sum('total'));
+        }
+        $this->assertSame([2], Invoice::query()->firstOrFail()->lines()->pluck('quantity')->map(fn ($q) => (int) $q)->all());
+    }
+
+    public function test_a_test_the_cashier_already_put_on_the_draft_is_not_charged_again(): void
+    {
+        $this->signIn(UserRole::Owner);
+        $patient = $this->patient(); $cbc = $this->labTest();
+        $this->post('/invoices', ['patient_id' => $patient->id])->assertSessionHasNoErrors();
+        $draft = Invoice::query()->firstOrFail();
+        $this->putJson("/invoices/{$draft->id}", ['lines' => [['service_id' => $cbc->id, 'quantity' => 1]], 'discount_type' => 'percent', 'discount_value' => 0])->assertOk();
+
+        foreach ([180.0, 360.0] as $total) {
+            $request = $this->walkIn($cbc, $patient);
+            $this->again();
+            $this->post("/investigations/{$request->id}/start")->assertSessionHasNoErrors();
+            $this->again();
+            $this->assertSame([$total], Invoice::query()->get()->map(fn ($i) => (float) $i->total)->all());
+        }
+    }
+
     public function test_a_walk_in_gets_a_draft_bill_and_the_next_test_of_the_day_goes_on_the_same_draft(): void
     {
         $this->signIn(UserRole::LabTech);
@@ -734,6 +867,22 @@ class InvestigationsTest extends TestCase
         $this->again();
         $this->putJson("/lab/tests/{$cbc->id}", ['fields' => []])->assertSessionHasNoErrors();
         $this->assertSame(0, ServiceResultField::query()->where('service_id', $cbc->id)->count());
+    }
+
+    /** The person at the lab who writes the request is not the doctor of the bill, or the reports would list them among the doctors. */
+    public function test_a_walk_in_bill_has_no_doctor_unless_a_doctor_asked_for_the_test(): void
+    {
+        $this->signIn(UserRole::LabTech);
+        $one = \App\Services\InvestigationService::walkIn(auth()->user(), $this->patient(), $this->labTest());
+        $this->post("/investigations/{$one->id}/start")->assertSessionHasNoErrors();
+        $this->assertNull(Invoice::query()->latest('id')->firstOrFail()->doctor_id);
+
+        $this->again();
+        $two = \App\Services\InvestigationService::walkIn(auth()->user(), $this->patient(), $this->labTest('TSH'));
+        $doctor = $this->makeUser(UserRole::Doctor, $this->company);
+        $two->forceFill(['ordered_by' => $doctor->id])->save();
+        $this->post("/investigations/{$two->id}/start")->assertSessionHasNoErrors();
+        $this->assertSame($doctor->id, Invoice::query()->latest('id')->firstOrFail()->doctor_id);
     }
 
     // ── other clinics ───────────────────────────────────────────────────

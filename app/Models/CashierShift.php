@@ -2,7 +2,10 @@
 
 namespace App\Models;
 
+use App\Support\Concerns\BelongsToBranch;
 use App\Support\Concerns\BelongsToCompany;
+use App\Support\Concerns\BindsToBranch;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -10,7 +13,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 /** A cashier's shift: payments are taken inside one, and at its end the drawer is counted against what should be in it. */
 class CashierShift extends Model
 {
-    use BelongsToCompany;
+    use BelongsToCompany, BelongsToBranch, BindsToBranch;
 
     protected $fillable = [
         'company_id', 'branch_id', 'number', 'series_ym', 'seq', 'cashier_id', 'status', 'opening_float', 'opened_at', 'closed_at', 'closed_by',
@@ -40,5 +43,12 @@ class CashierShift extends Model
     public function payments(): HasMany
     {
         return $this->hasMany(Payment::class, 'shift_id')->orderBy('id');
+    }
+
+    /** A cashier who moved keeps the shift they have open: without it they could neither close it nor open another. */
+    protected function branchRule(Builder $query, int $branch): void
+    {
+        $query->where($this->qualifyColumn('branch_id'), $branch)->orWhereNull($this->qualifyColumn('branch_id'))
+            ->orWhere($this->qualifyColumn('cashier_id'), auth()->id());
     }
 }

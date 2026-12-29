@@ -417,6 +417,19 @@ class ImportsTest extends TestCase
         $this->assertSame(0, \App\Models\OpeningBalance::query()->count(), 'nothing saved');
     }
 
+    public function test_a_written_off_amount_in_words_is_a_problem_and_an_empty_one_is_nothing(): void
+    {
+        $this->signIn(UserRole::Owner);
+        $token = $this->token($this->upload('opening', ['Kind', 'Name', 'Group', 'Cost', 'Accumulated'], [
+            ['Equipment', 'Old chair', 'Medical', 5000, 'about half'], ['Equipment', 'Lamp', 'Medical', 5000, 2500], ['Equipment', 'New bed', 'Medical', 5000, ''],
+        ]));
+
+        $rows = $this->preview('opening', $token)['rows'];
+
+        $this->assertSame(['error', 'new', 'new'], array_column($rows, 'status'));
+        $this->assertSame([['e' => 'invalid', 'col' => 'accumulated']], $rows[0]['errors']);
+    }
+
     public function test_a_person_found_by_name_must_be_the_only_one_with_it(): void
     {
         $this->signIn(UserRole::Owner);

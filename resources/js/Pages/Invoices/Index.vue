@@ -14,7 +14,7 @@ const { t, nm, pn } = useT();
 
 const f = reactive({ q: props.filters.q, status: props.filters.status });
 let timer;
-const refresh = () => router.get('/invoices', { q: f.q || undefined, status: f.status || undefined }, { preserveState: true, replace: true });
+const refresh = () => router.get('/invoices', { q: f.q || undefined, status: f.status || undefined }, { preserveScroll: true, preserveState: true, replace: true });
 const typing = () => { clearTimeout(timer); timer = setTimeout(refresh, 300); };
 const pick = (k) => { f.status = k === 'all' ? '' : k; refresh(); };
 const on = (k) => (k === 'all' ? !f.status : f.status === k);
@@ -63,7 +63,8 @@ const create = () => router.post('/invoices', { patient_id: patient.value.id }, 
                     <td class="num" dir="ltr">{{ i.status === 'issued' ? money(i.paid) : '—' }}</td>
                     <td class="num" dir="ltr"><b :class="{ neg: i.due > 0 }">{{ i.status === 'issued' ? money(i.due) : '—' }}</b></td>
                     <td><span class="bd" :class="badge(i.status)">{{ t('inv_status_' + i.status) }}</span>
-                        <span v-if="i.pay_status" class="bd nodot" :class="{ unpaid: 'warn', partial: 'info', paid: 'ok', insurer: 'teal', free: 'mute' }[i.pay_status]" style="margin-inline-start:6px">{{ t('py_status_' + i.pay_status) }}</span></td>
+                        <span v-if="i.pay_status" class="bd nodot" :class="{ unpaid: 'warn', partial: 'info', paid: 'ok', insurer: 'teal', free: 'mute' }[i.pay_status]" style="margin-inline-start:6px">{{ t('py_status_' + i.pay_status) }}</span>
+                        <div v-if="i.patient_credit > 0" style="margin-top:4px"><span class="bd vio nodot" data-patient-credit>{{ t('inv_has_credit', { amount: money(i.patient_credit) }) }}</span></div></td>
                 </tr>
                 <tr v-if="!invoices.data.length"><td colspan="8" class="mute" style="text-align:center;padding:32px">{{ t('inv_none') }}</td></tr>
             </tbody>

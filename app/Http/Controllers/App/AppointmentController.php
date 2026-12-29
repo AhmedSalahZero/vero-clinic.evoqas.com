@@ -13,12 +13,12 @@ use App\Models\WaitingEntry;
 use App\Services\Audit;
 use App\Services\AppointmentBooking;
 use App\Support\Branches;
+use App\Support\OneAtATime;
 use App\Support\Schedule;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -40,7 +40,7 @@ class AppointmentController extends Controller
         $dayAppointments = Appointment::query()
             ->with(['patient:id,code,name,name_ar,phone', 'service:id,name,name_ar'])
             ->onDate($date)->where('status', '!=', 'cancelled')
-            ->when($branch, fn ($q) => $q->where('branch_id', $branch))
+            ->inCurrentBranch()
             ->orderBy('starts_at')->get();
 
         $doctors = $this->doctors($branch, $dayAppointments->pluck('doctor_id')->unique()->all());
@@ -67,13 +67,13 @@ class AppointmentController extends Controller
         $to = max($to, $from + 1);
 
         $weekStart = $date->copy()->startOfWeek(Carbon::SATURDAY);
-        $week      = $view === 'week' ? $this->weekCounts($doctors, $weekStart, $branch) : null;
+        $week      = $view === 'week' ? $this->weekCounts($doctors, $weekStart) : null;
 
         $noshows = Appointment::query()->with(['patient:id,code,name,name_ar,phone', 'doctor:id,name'])
             ->onDate($date)->where('status', 'noshow')
-            ->when($branch, fn ($q) => $q->where('branch_id', $branch))->orderBy('starts_at')->get();
+            ->inCurrentBranch()->orderBy('starts_at')->get();
 
-        $waiting = WaitingEntry::query()->with(['patient:id,code,name,name_ar', 'doctor:id,name'])
+        $waiting = WaitingEntry::query()->inMyBranch()->with(['patient:id,code,name,name_ar', 'doctor:id,name,branch_id'])
             ->where('status', 'open')->orderBy('id')->limit(30)->get();
 
         $prefill = null;
@@ -91,17 +91,18 @@ class AppointmentController extends Controller
             'appointments' => $dayAppointments->map(fn (Appointment $a) => $this->row($a))->values(),
             'week'      => $week,
             'noshows'   => $noshows->map(fn (Appointment $a) => [
-                'id' => $a->id, 'time' => $a->starts_at->format('H:i'), 'called' => $a->noshow_called_at !== null,
+                'id' => $a->id, 'time' => $a->starts_at->format('H:i'), 'called' => $a->noshow_called_at !== null, 'elsewhere' => Branches::elsewhere($a->branch_id),
                 'patient' => $this->patientRow($a->patient), 'doctor_id' => $a->doctor_id,
                 'doctor' => ['name' => $a->doctor?->name, 'name_ar' => $a->doctor?->name_ar],
             ])->values(),
             'waiting'   => $waiting->map(fn (WaitingEntry $w) => [
                 'id' => $w->id, 'note' => $w->note, 'doctor_id' => $w->doctor_id,
                 'patient' => $this->patientRow($w->patient),
-                'doctor' => $w->doctor ? ['name' => $w->doctor->name, 'name_ar' => $w->doctor->name_ar] : null,
+                'doctor' => $w->doctor ? ['id' => $w->doctor->id, 'name' => $w->doctor->name, 'name_ar' => $w->doctor->name_ar, 'branch_id' => $w->doctor->branch_id] : null,
             ])->values(),
             'services'  => Service::query()->where('is_active', true)->orderBy('seq')->get(['id', 'code', 'name', 'name_ar', 'duration_minutes'])->values(),
-            'branch_list' => Branch::query()->where('is_active', true)->orderBy('id')->get(['id', 'name', 'name_ar']),
+            'branch_list' => Branches::choices(),
+            'branch_locked' => Branches::pinned() !== null,
             'current_branch' => $branch ?: null,
             'insurance_on' => (bool) $user->company->hasFeature('insurance'),
             'can_checkin' => \App\Support\Navigation::allows($user, 'queue'),
@@ -115,8 +116,7 @@ class AppointmentController extends Controller
     {
         $data = $this->validated($request);
 
-        $appointment = DB::transaction(function () use ($data) {
-            // Lock the doctor so two people booking the same minute cannot both succeed.
+        $appointment = OneAtATime::run(auth()->user()->company_id, function () use ($data) {   // two people booking the same minute, or the same patient, cannot both succeed
             $doctor  = User::query()->whereKey($data['doctor_id'])->lockForUpdate()->firstOrFail();
             $patient = Patient::query()->findOrFail($data['patient_id']);
             $start   = $data['start'];
@@ -134,7 +134,7 @@ class AppointmentController extends Controller
 
         // A person from the waiting list who gets a slot leaves the list.
         if (! empty($data['waiting_id'])) {
-            WaitingEntry::query()->whereKey($data['waiting_id'])->where('patient_id', $appointment->patient_id)->where('status', 'open')->update(['status' => 'booked']);
+            WaitingEntry::query()->inMyBranch()->whereKey($data['waiting_id'])->where('patient_id', $appointment->patient_id)->where('status', 'open')->update(['status' => 'booked']);
         }
 
         Audit::record('appointment.booked', "Booked {$appointment->patient->code} on {$appointment->starts_at->format('Y-m-d H:i')}", $appointment, [
@@ -148,10 +148,13 @@ class AppointmentController extends Controller
     {
         abort_unless($appointment->status === 'booked', 422, __('ui.ap_only_booked'));
 
-        $data = $this->validated($request);
+        $data = $this->validated($request, $appointment);
         $from = $appointment->starts_at->toDateTimeString();
+        $was  = $appointment->branch;
 
-        DB::transaction(function () use ($data, $appointment) {
+        OneAtATime::run($appointment->company_id, function () use ($data, $appointment) {
+            $appointment->refresh();
+            abort_unless($appointment->status === 'booked', 422, __('ui.ap_only_booked'));
             $doctor  = User::query()->whereKey($data['doctor_id'])->lockForUpdate()->firstOrFail();
             $patient = $appointment->patient;
             $start   = $data['start'];
@@ -159,13 +162,16 @@ class AppointmentController extends Controller
             $this->refuseIfNotFree($doctor, $start, $data['duration_minutes'], $patient, $appointment->id);
 
             $appointment->update([
-                'branch_id' => $this->branchFor($data, $doctor), 'doctor_id' => $doctor->id, 'service_id' => $data['service_id'] ?? null,
+                // a pinned person moves the time and the booking stays in its branch, unless it goes to another doctor of one branch
+                'branch_id' => Branches::pinned() !== null && $appointment->branch_id !== null && ($doctor->id === $appointment->doctor_id || $doctor->branch_id === null) ? $appointment->branch_id : $this->branchFor($data, $doctor),
+                'doctor_id' => $doctor->id, 'service_id' => $data['service_id'] ?? null,
                 'starts_at' => $start, 'ends_at' => $start->copy()->addMinutes($data['duration_minutes']), 'duration_minutes' => $data['duration_minutes'],
                 'notes' => $data['notes'] ?? null, 'reminder' => (bool) ($data['reminder'] ?? true),
             ]);
         });
 
-        Audit::record('appointment.rescheduled', "Changed appointment of {$appointment->patient->code}: {$from} → {$appointment->starts_at->format('Y-m-d H:i')}", $appointment, [
+        $branch = $appointment->branch_id === $was?->id ? '' : ", {$was?->name} → {$appointment->branch()->first()?->name}";
+        Audit::record('appointment.rescheduled', "Changed appointment of {$appointment->patient->code}: {$from} → {$appointment->starts_at->format('Y-m-d H:i')}{$branch}", $appointment, [
             'from' => $from, 'to' => $appointment->starts_at->toDateTimeString(), 'doctor_id' => $appointment->doctor_id,
         ]);
 
@@ -174,11 +180,14 @@ class AppointmentController extends Controller
 
     public function cancel(Request $request, Appointment $appointment): RedirectResponse
     {
-        abort_unless(in_array($appointment->status, ['booked', 'arrived'], true), 422, __('ui.ap_cannot_cancel'));
-
         $reason = trim((string) ($request->validate(['reason' => ['nullable', 'string', 'max:200']])['reason'] ?? ''));
 
-        $appointment->update(['status' => 'cancelled', 'cancelled_at' => now(), 'cancel_reason' => $reason === '' ? null : $reason]);
+        OneAtATime::run($appointment->company_id, function () use ($appointment, $reason) {
+            $appointment->refresh();
+            abort_unless(in_array($appointment->status, ['booked', 'arrived'], true), 422, __('ui.ap_cannot_cancel'));
+
+            $appointment->update(['status' => 'cancelled', 'cancelled_at' => now(), 'cancel_reason' => $reason === '' ? null : $reason]);
+        });
 
         Audit::record('appointment.cancelled', "Cancelled appointment of {$appointment->patient->code} ({$appointment->starts_at->format('Y-m-d H:i')})", $appointment, ['reason' => $reason ?: null]);
 
@@ -187,10 +196,13 @@ class AppointmentController extends Controller
 
     public function noshow(Appointment $appointment): RedirectResponse
     {
-        abort_unless($appointment->status === 'booked', 422, __('ui.ap_only_booked'));
-        abort_unless($appointment->starts_at->lte(now()), 422, __('ui.ap_noshow_too_early'));
+        OneAtATime::run($appointment->company_id, function () use ($appointment) {
+            $appointment->refresh();
+            abort_unless($appointment->status === 'booked', 422, __('ui.ap_only_booked'));
+            abort_unless($appointment->starts_at->lte(now()), 422, __('ui.ap_noshow_too_early'));
 
-        $appointment->update(['status' => 'noshow']);
+            $appointment->update(['status' => 'noshow']);
+        });
 
         Audit::record('appointment.noshow', "No-show: {$appointment->patient->code} ({$appointment->starts_at->format('Y-m-d H:i')})", $appointment);
 
@@ -217,7 +229,7 @@ class AppointmentController extends Controller
 
         $data = $request->validate([
             'patient_id' => ['required', Rule::exists('patients', 'id')->where('company_id', $company->id)],
-            'doctor_id'  => ['nullable', Rule::exists('users', 'id')->where(fn ($q) => $q->where('company_id', $company->id)->where(fn ($w) => $w->where('role', UserRole::Doctor->value)->orWhere('sees_patients', true)))],
+            'doctor_id'  => ['nullable', Rule::exists('users', 'id')->where(fn ($q) => $q->where('company_id', $company->id)->where(fn ($w) => $w->where('role', UserRole::Doctor->value)->orWhere('sees_patients', true))->where(fn ($w) => Branches::limitPeople($w)))],
             'note'       => ['nullable', 'string', 'max:255'],
         ]);
 
@@ -245,9 +257,11 @@ class AppointmentController extends Controller
     public function availability(Request $request): JsonResponse
     {
         $company = auth()->user()->company;
+        // the appointment being moved: its own doctor may be asked about even when nobody of this branch may book them
+        $moving = is_numeric($request->input('except')) ? Appointment::query()->inMyBranch()->find((int) $request->input('except')) : null;
 
         $q = $request->validate([
-            'doctor_id' => ['required', Rule::exists('users', 'id')->where(fn ($q) => $q->where('company_id', $company->id)->where(fn ($w) => $w->where('role', UserRole::Doctor->value)->orWhere('sees_patients', true)))],
+            'doctor_id' => ['required', Rule::exists('users', 'id')->where(fn ($q) => $q->where('company_id', $company->id)->where(fn ($w) => $w->where('role', UserRole::Doctor->value)->orWhere('sees_patients', true))->where(fn ($w) => Branches::limitPeople($w)->when($moving && Branches::pinned(), fn ($m) => $m->orWhere('users.id', $moving->doctor_id))))],
             'date'      => ['required', 'date_format:Y-m-d'],
             'time'      => ['nullable', 'date_format:H:i'],
             'duration'  => ['required', 'integer', 'min:5', 'max:480'],
@@ -258,7 +272,7 @@ class AppointmentController extends Controller
         $doctor  = User::query()->findOrFail($q['doctor_id']);
         $patient = ! empty($q['patient_id']) ? Patient::query()->find($q['patient_id']) : null;
         $date    = Carbon::createFromFormat('Y-m-d', $q['date'])->startOfDay();
-        $except  = $q['except'] ?? null;
+        $except  = $moving?->id;
 
         $problems = [];
         if (! empty($q['time'])) {
@@ -282,8 +296,7 @@ class AppointmentController extends Controller
         }
 
         // Phones are compared by their last 10 digits, so "+20 100…" and "0100…" find the same person.
-        $all    = preg_replace('/\D+/', '', $q);
-        $digits = strlen($all) >= 6 ? ltrim(substr($all, -10), '0') : null;
+        $digits = Patient::phoneInSearch($q);
 
         $found = Patient::query()
             ->where(function ($w) use ($q, $digits) {
@@ -334,7 +347,7 @@ class AppointmentController extends Controller
             $windows = $leave ? [] : Schedule::windows($profile->dayFor($date));
 
             return [
-                'id' => $d->id, 'name' => $d->name, 'name_ar' => $d->name_ar ?? null, 'branch_id' => $d->branch_id, 'is_active' => $d->is_active,
+                'id' => $d->id, 'name' => $d->name, 'name_ar' => $d->name_ar ?? null, 'branch_id' => $d->branch_id, 'is_active' => $d->is_active, 'bookable' => Branches::allows($d->branch_id),
                 'specialty' => $profile->specialty, 'specialty_ar' => $profile->specialty_ar,
                 'color' => $profile->exists ? $profile->color : 'c'.((($i++) % 8) + 1), 'slot_minutes' => (int) $profile->slot_minutes,
                 'windows' => $windows, 'on_leave' => $leave, 'works' => $windows !== [],
@@ -343,12 +356,12 @@ class AppointmentController extends Controller
     }
 
     /** Number of appointments per doctor per day for the week that starts at `$weekStart`. */
-    private function weekCounts(array $doctors, Carbon $weekStart, int $branch): array
+    private function weekCounts(array $doctors, Carbon $weekStart): array
     {
         $rows = Appointment::query()
             ->where('status', '!=', 'cancelled')
             ->where('starts_at', '>=', $weekStart->copy()->startOfDay())->where('starts_at', '<=', $weekStart->copy()->addDays(6)->endOfDay())
-            ->when($branch, fn ($q) => $q->where('branch_id', $branch))
+            ->inCurrentBranch()
             ->whereIn('doctor_id', array_column($doctors, 'id'))
             ->selectRaw('doctor_id, DATE(starts_at) as d, count(*) as n')->groupBy('doctor_id', 'd')->get();
 
@@ -365,7 +378,7 @@ class AppointmentController extends Controller
         return [
             'id' => $a->id, 'doctor_id' => $a->doctor_id, 'date' => $a->starts_at->toDateString(), 'time' => $a->starts_at->format('H:i'),
             'duration' => $a->duration_minutes, 'status' => $a->status, 'notes' => $a->notes, 'reminder' => $a->reminder,
-            'branch_id' => $a->branch_id, 'service_id' => $a->service_id,
+            'branch_id' => $a->branch_id, 'elsewhere' => Branches::elsewhere($a->branch_id), 'service_id' => $a->service_id,
             'service' => $a->service ? ['name' => $a->service->name, 'name_ar' => $a->service->name_ar] : null,
             'patient' => $this->patientRow($a->patient),
         ];
@@ -379,13 +392,13 @@ class AppointmentController extends Controller
         ] : null;
     }
 
-    private function validated(Request $request): array
+    private function validated(Request $request, ?Appointment $appointment = null): array
     {
         $company = auth()->user()->company;
 
         $data = $request->validate([
             'patient_id' => ['nullable', Rule::exists('patients', 'id')->where('company_id', $company->id), Rule::requiredIf(fn () => $request->isMethod('post'))],
-            'doctor_id'  => ['required', Rule::exists('users', 'id')->where(fn ($q) => $q->where('company_id', $company->id)->where('is_active', true)->where(fn ($w) => $w->where('role', UserRole::Doctor->value)->orWhere('sees_patients', true)))],
+            'doctor_id'  => ['required', Rule::exists('users', 'id')->where(fn ($q) => $q->where('company_id', $company->id)->where('is_active', true)->where(fn ($w) => $w->where('role', UserRole::Doctor->value)->orWhere('sees_patients', true))->where(fn ($w) => Branches::limitPeople($w)->when($appointment && Branches::pinned(), fn ($m) => $m->orWhere('users.id', $appointment->doctor_id))))],
             'service_id' => ['nullable', Rule::exists('services', 'id')->where('company_id', $company->id)->where('is_active', true)],
             'branch_id'  => ['nullable', Rule::exists('branches', 'id')->where('company_id', $company->id)],
             'date'       => ['required', 'date_format:Y-m-d'],
@@ -401,10 +414,10 @@ class AppointmentController extends Controller
         return $data;
     }
 
-    /** The appointment's branch: the one chosen, else the doctor's own, else the one being looked at, else the first. */
+    /** The appointment's branch: the one a pinned person works in, else the one chosen, else the doctor's own, else the one being looked at, else the first. */
     private function branchFor(array $data, User $doctor): ?int
     {
-        return $data['branch_id'] ?? $doctor->branch_id ?? (Branches::current() ?: Branch::query()->orderBy('id')->value('id'));
+        return Branches::pinned() ?? $data['branch_id'] ?? $doctor->branch_id ?? (Branches::current() ?: Branch::query()->orderBy('id')->value('id'));
     }
 
     private function refuseIfNotFree(User $doctor, Carbon $start, int $duration, ?Patient $patient, ?int $exceptId): void

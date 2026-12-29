@@ -52,10 +52,10 @@ return [
 
     // ── Subscription ending ───────────────────────────────────────
     'subscription_ending' => [
-        'subject'       => 'Your Vero Clinics subscription ends in :days days',
+        'subject'       => '{0} Your Vero Clinics subscription ends today|{1} Your Vero Clinics subscription ends tomorrow|[2,*] Your Vero Clinics subscription ends in :days days',
         'heading'       => 'Your subscription is ending soon',
         'greeting'      => 'Hi :name,',
-        'intro'         => 'The subscription for :company ends in :days days.',
+        'intro'         => '{0} The subscription for :company ends today.|{1} The subscription for :company ends tomorrow.|[2,*] The subscription for :company ends in :days days.',
         'ends_on_label' => 'Last day you can sign in',
         'what_happens'  => 'After that date nobody on your team will be able to sign in, but none of your records are deleted — everything is waiting for you the moment the subscription is renewed.',
         'how_to_renew'  => 'To keep working without a break, contact us before that date to renew.',

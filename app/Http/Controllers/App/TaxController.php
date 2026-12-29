@@ -25,10 +25,13 @@ class TaxController extends Controller
         return in_array(auth()->user()->role, self::MANAGE, true);
     }
 
+    /** A month somebody files or opens again: never a guess, or another month would be filed. */
+    private const MONTH = ['required', 'string', 'regex:/^20\d{2}-(0[1-9]|1[0-2])$/'];
+
     /** [year, month] from "2026-10", or last month by default (the month that is ready to file). */
     private function month(Request $r): array
     {
-        $m = (string) $r->input('month', '');
+        $m = is_string($r->input('month')) ? $r->input('month') : '';
         if (preg_match('/^(\d{4})-(\d{2})$/', $m, $x) && (int) $x[2] >= 1 && (int) $x[2] <= 12 && (int) $x[1] >= 2000) {
             return [(int) $x[1], (int) $x[2]];
         }
@@ -64,6 +67,7 @@ class TaxController extends Controller
     public function file(Request $request): RedirectResponse
     {
         abort_unless($this->manage(), 403, __('errors.forbidden'));
+        $request->validate(['month' => self::MONTH]);
         [$y, $m] = $this->month($request);
         TaxService::file(auth()->user(), $y, $m);
         Audit::record('tax.vat_filed', "VAT for {$y}-".sprintf('%02d', $m).' marked as filed', null, ['month' => sprintf('%04d-%02d', $y, $m)]);
@@ -74,7 +78,7 @@ class TaxController extends Controller
     public function reopen(Request $request): RedirectResponse
     {
         abort_unless(auth()->user()->role === 'owner', 403, __('errors.forbidden'));
-        $d = $request->validate(['month' => ['required', 'regex:/^\d{4}-\d{2}$/'], 'reason' => ['required', 'string', 'min:3', 'max:255']]);
+        $d = $request->validate(['month' => self::MONTH, 'reason' => ['required', 'string', 'min:3', 'max:255']]);
         [$y, $m] = $this->month($request);
         TaxService::reopen(auth()->user(), $y, $m);
         Audit::record('tax.vat_reopened', "VAT for {$d['month']} reopened: {$d['reason']}", null, ['month' => $d['month'], 'reason' => $d['reason']]);
@@ -120,7 +124,7 @@ class TaxController extends Controller
         $n = fn ($x) => [(float) $x, 'n'];
 
         $rows = [
-            [[$u->company->name, 't']], [[$t('tx_vat_return').' — '.sprintf('%04d-%02d', $y, $m), 'b']], [],
+            [[$u->company->nameIn($loc), 't']], [[$t('tx_vat_return').' — '.sprintf('%04d-%02d', $y, $m), 'b']], [],
             [[$t('tx_sales'), 'h'], ['', 'h']],
             [$t('tx_taxable_sales'), $n($v['taxable_sales'])], [$t('tx_exempt_sales'), $n($v['exempt_sales'])],
             [$t('tx_credit_notes'), $n($v['credit_notes_base'])], [],

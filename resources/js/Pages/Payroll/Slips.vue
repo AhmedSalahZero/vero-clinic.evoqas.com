@@ -26,7 +26,7 @@ const totalDeductions = (s) => s.employee_insurance + s.income_tax + s.fixed_ded
         </div>
         <div class="small" style="margin-top:8px"><b>{{ pn(s) }}</b> · <span dir="ltr">{{ s.code }}</span><span v-if="s.job_title"> · {{ nm(s, 'job_title') }}</span></div>
 
-        <table style="margin-top:16px">
+        <div class="tw-paper"><table style="margin-top:16px">
             <thead><tr><th>{{ t('pr_slip_earnings') }}</th><th class="num">{{ currency }}</th></tr></thead>
             <tbody>
                 <tr><td>{{ t('pr_slip_basic') }}</td><td class="num" dir="ltr">{{ money(s.basic) }}</td></tr>
@@ -37,9 +37,9 @@ const totalDeductions = (s) => s.employee_insurance + s.income_tax + s.fixed_ded
                 <tr v-if="s.late_deduction"><td>− {{ t('pr_slip_late') }}</td><td class="num" dir="ltr">{{ money(s.late_deduction) }}</td></tr>
                 <tr class="tot"><td><b>{{ t('pr_slip_gross') }}</b></td><td class="num" dir="ltr"><b data-gross>{{ money(s.gross) }}</b></td></tr>
             </tbody>
-        </table>
+        </table></div>
 
-        <table style="margin-top:12px">
+        <div class="tw-paper"><table style="margin-top:12px">
             <thead><tr><th>{{ t('pr_slip_deductions') }}</th><th class="num">{{ currency }}</th></tr></thead>
             <tbody>
                 <tr v-if="s.employee_insurance"><td>{{ t('pr_slip_ins') }}</td><td class="num" dir="ltr">{{ money(s.employee_insurance) }}</td></tr>
@@ -48,7 +48,7 @@ const totalDeductions = (s) => s.employee_insurance + s.income_tax + s.fixed_ded
                 <tr v-if="s.other_deduction"><td>{{ t('pr_slip_other') }}<span v-if="s.note"> — {{ s.note }}</span></td><td class="num" dir="ltr">{{ money(s.other_deduction) }}</td></tr>
                 <tr class="tot"><td><b>{{ t('pr_slip_total_ded') }}</b></td><td class="num" dir="ltr"><b>{{ money(totalDeductions(s)) }}</b></td></tr>
             </tbody>
-        </table>
+        </table></div>
 
         <div class="row" style="margin-top:16px;font-size:18px"><b>{{ t('pr_slip_net') }}</b><span class="sp"></span><b dir="ltr" data-net>{{ money(s.net) }} {{ currency }}</b></div>
         <div class="small" style="margin-top:36px">{{ t('pr_slip_sign') }}: ____________________</div>

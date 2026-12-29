@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use App\Support\Concerns\BelongsToBranch;
 use App\Support\Concerns\BelongsToCompany;
+use App\Support\Concerns\BindsToBranch;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -10,7 +12,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 /** Money spent and paid at once, from the drawer or the bank. Never edited: it is voided, which reverses its entry. */
 class Expense extends Model
 {
-    use BelongsToCompany;
+    use BelongsToCompany, BelongsToBranch, BindsToBranch;
 
     protected $fillable = [
         'company_id', 'branch_id', 'number', 'series_ym', 'seq', 'expense_date', 'category_id', 'description', 'net', 'vat', 'total', 'paid_from', 'status',

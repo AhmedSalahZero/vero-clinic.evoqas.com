@@ -229,7 +229,7 @@ describe('the payslips', () => {
 });
 
 describe('pay details in the employee file', () => {
-    const base = { departments: ['medical', 'front', 'pharmacy', 'lab', 'admin', 'other'], branches: [{ id: 1, name: 'Maadi', name_ar: 'المعادي' }], logins: [], default_annual: 21, currency: 'EGP', today: '2026-11-05' };
+    const base = { departments: ['medical', 'front', 'pharmacy', 'lab', 'admin', 'other'], branch_list: [{ id: 1, name: 'Maadi', name_ar: 'المعادي' }], logins: [], default_annual: 21, currency: 'EGP', today: '2026-11-05' };
 
     it('a new employee: insurance, tax, allowances and fixed deductions are sent; empty rows are not', async () => {
         const el = await mount(Form, { ...base, e: null });

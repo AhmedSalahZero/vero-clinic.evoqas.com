@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Support\Concerns\BelongsToCompany;
+use App\Support\ImportValues;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -37,9 +38,17 @@ class Patient extends Model
     /** The last 10 digits of a phone number — "+20 10 1234 5678" and "010 1234 5678" are the same person. */
     public static function normalizePhone(?string $phone): ?string
     {
-        $digits = preg_replace('/\D+/', '', (string) $phone);
+        $digits = preg_replace('/\D+/', '', ImportValues::latin((string) $phone));
 
         return $digits === '' ? null : substr($digits, -10);
+    }
+
+    /** The part of a search that can be a phone, ready for `phone_normal`: no spaces, "+20" or leading zero, Arabic digits too. It needs 6+ digits so a patient number is not mistaken for a phone. */
+    public static function phoneInSearch(string $q): ?string
+    {
+        $all = preg_replace('/\D+/', '', ImportValues::latin($q));
+
+        return strlen($all) >= 6 ? ltrim(substr($all, -10), '0') : null;
     }
 
     /** Next running number for the organization, as P-10001, P-10002 … Call inside a transaction. */

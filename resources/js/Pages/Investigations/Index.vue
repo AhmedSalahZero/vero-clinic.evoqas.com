@@ -18,7 +18,7 @@ const BADGE = { requested: 'warn', sample: 'info', scanned: 'info', released: 'o
 
 const f = reactive({ q: props.filters.q, status: props.filters.status });
 let timer;
-const refresh = () => router.get(props.base, { q: f.q || undefined, status: f.status || undefined }, { preserveState: true, replace: true });
+const refresh = () => router.get(props.base, { q: f.q || undefined, status: f.status || undefined }, { preserveScroll: true, preserveState: true, replace: true });
 const typing = () => { clearTimeout(timer); timer = setTimeout(refresh, 300); };
 const pick = (k) => { f.status = k === 'all' ? '' : k; refresh(); };
 const on = (k) => (k === 'all' ? !f.status : f.status === k);

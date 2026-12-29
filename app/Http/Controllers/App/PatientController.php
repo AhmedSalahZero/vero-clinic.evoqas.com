@@ -13,6 +13,7 @@ use App\Models\Invoice;
 use App\Models\PatientPayer;
 use App\Models\Visit;
 use App\Models\PatientPackage;
+use App\Rules\Day;
 use App\Services\PatientCredit;
 use App\Services\PaymentService;
 use App\Models\VisitVital;
@@ -60,14 +61,16 @@ class PatientController extends Controller
 
         $byPayer = (clone $base)->selectRaw('payer_type, count(*) as n')->groupBy('payer_type')->pluck('n', 'payer_type');
 
-        $patients = (clone $base)
+        // the list is the branch's own patients; a search finds everyone, because the patient file is shared by the branches
+        $everywhere = Branches::pinned() !== null && $q !== '';
+        $names      = $everywhere ? $this->branchNames() : null;
+
+        $patients = ($everywhere ? Patient::query() : (clone $base))
             ->withCount(['visits as visits_count' => fn ($q) => $q->where('status', 'finished')])
             ->withMax(['visits as last_visit' => fn ($q) => $q->where('status', 'finished')], 'visit_date')
             ->when(in_array($payer, Patient::PAYERS, true), fn ($b) => $b->where('payer_type', $payer))
             ->when($q !== '', function ($b) use ($q) {
-                // A phone search ignores spaces, "+20" and the leading zero; it needs 6+ digits so a patient number is not mistaken for a phone.
-                $all    = preg_replace('/\D+/', '', $q);
-                $digits = strlen($all) >= 6 ? ltrim(substr($all, -10), '0') : null;
+                $digits = Patient::phoneInSearch($q);
                 $b->where(function ($w) use ($q, $digits) {
                     $w->where('name', 'like', "%{$q}%")->orWhere('name_ar', 'like', "%{$q}%")
                       ->orWhere('code', 'like', "%{$q}%")->orWhere('phone', 'like', "%{$q}%")
@@ -79,7 +82,7 @@ class PatientController extends Controller
             })
             ->orderByDesc('id')
             ->paginate(25)->withQueryString()
-            ->through(fn (Patient $p) => $this->row($p));
+            ->through(fn (Patient $p) => $this->row($p) + ['elsewhere' => $names && $p->branch_id !== Branches::pinned() ? ($names[$p->branch_id] ?? ['name' => null, 'name_ar' => null]) : null]);
 
         return Inertia::render('Patients/Index', [
             'patients' => $patients,
@@ -166,6 +169,11 @@ class PatientController extends Controller
 
         $this->recordView($patient);
 
+        // for somebody pinned to one branch: the branch of a record that is not theirs (null when it is)
+        $pinned    = Branches::pinned() !== null;
+        $names     = $pinned ? $this->branchNames() : [];
+        $elsewhere = fn (?int $branchId) => Branches::allows($branchId) ? null : ($names[$branchId] ?? null);
+
         $tabs = $clinical ? ['ov', 'tl', 'mh', 'bill', 'doc'] : ['ov', 'bill'];
         $tab  = in_array($request->query('tab'), $tabs, true) ? $request->query('tab') : 'ov';
 
@@ -182,22 +190,25 @@ class PatientController extends Controller
             'can_invoices' => Navigation::allows($user, 'invoices'),
             'packages'    => Navigation::allows($user, 'packages')
                 ? PatientPackage::query()->where('patient_id', $patient->id)->orderByDesc('id')->limit(30)->get()->map(fn (PatientPackage $p) => [
-                    'id' => $p->id, 'number' => $p->number, 'name' => $p->name, 'name_ar' => $p->name_ar, 'used' => $p->sessions_used, 'total' => $p->sessions_total, 'status' => $p->status,
+                    'id' => $p->id, 'number' => $p->number, 'name' => $p->name, 'name_ar' => $p->name_ar, 'used' => $p->sessions_used, 'total' => $p->sessions_total, 'status' => $p->status, 'elsewhere' => $elsewhere($p->branch_id),
                 ])->values() : [],
             'credit'      => Navigation::allows($user, 'invoices') ? [
-                'balance' => PatientCredit::balance($patient->id), 'can_receive' => Navigation::allows($user, 'cashier'), 'has_shift' => PaymentService::openShiftOf($user) !== null,
+                'balance' => PatientCredit::balance($patient->id), 'sources' => PatientCredit::sources($patient->id), 'can_receive' => Navigation::allows($user, 'cashier'), 'has_shift' => PaymentService::openShiftOf($user) !== null,
                 'currencies' => ['main' => $user->company->currency, 'extra' => array_values((array) $user->company->setting('extra_currencies')), 'rates' => (object) (array) $user->company->setting('currency_rates')],
             ] : null,
+            'show_due'    => $pinned,   // what is left on each invoice: whoever takes money for another branch has to know how much
             'invoices'    => Navigation::allows($user, 'invoices')
                 ? Invoice::query()->where('patient_id', $patient->id)->orderByDesc('invoice_date')->orderByDesc('id')->limit(50)->get()->map(fn (Invoice $i) => [
                     'id' => $i->id, 'number' => $i->number, 'date' => $i->invoice_date->toDateString(), 'status' => $i->status, 'total' => (float) $i->total,
                     'patient_share' => (float) $i->patient_share, 'insurer_share' => (float) $i->insurer_share, 'currency' => $i->currency,
+                    'due' => $pinned && $i->isIssued() ? $i->due() : null, 'elsewhere' => $elsewhere($i->branch_id),
                 ])->values() : [],
             'upcoming'    => Appointment::query()->with(['doctor:id,name', 'service:id,name,name_ar'])
                 ->where('patient_id', $patient->id)->whereIn('status', ['booked', 'arrived'])->where('ends_at', '>=', now())
                 ->orderBy('starts_at')->limit(3)->get()->map(fn (Appointment $a) => [
                     'id' => $a->id, 'date' => $a->starts_at->toDateString(), 'time' => $a->starts_at->format('H:i'), 'duration' => $a->duration_minutes,
                     'status' => $a->status, 'doctor' => $a->doctor?->name, 'service' => $a->service ? ['name' => $a->service->name, 'name_ar' => $a->service->name_ar] : null,
+                    'elsewhere' => $elsewhere($a->branch_id),
                 ])->values(),
             'summary'     => [
                 'visits' => Visit::query()->where('patient_id', $patient->id)->where('status', 'finished')->count(),
@@ -205,9 +216,9 @@ class PatientController extends Controller
             ],
             'tests'       => $clinical ? \App\Models\Investigation::query()->where('patient_id', $patient->id)->orderByDesc('id')->limit(15)->get()->map(fn (\App\Models\Investigation $i) => [
                 'id' => $i->id, 'number' => $i->number, 'kind' => $i->kind, 'name' => $i->name, 'name_ar' => $i->name_ar, 'status' => $i->status, 'date' => $i->requested_at->toDateString(),
-                'abnormal' => (bool) $i->has_abnormal, 'can_open' => Navigation::allows($user, $i->kind === 'rad' ? 'radiology' : 'lab'),
+                'abnormal' => (bool) $i->has_abnormal, 'can_open' => Navigation::allows($user, $i->kind === 'rad' ? 'radiology' : 'lab'), 'elsewhere' => $elsewhere($i->branch_id),
             ])->values() : [],
-            'history'     => $clinical ? $this->history($patient) : null,
+            'history'     => $clinical ? $this->history($patient, $elsewhere) : null,
             'documents'   => $clinical ? $patient->documents->map(fn (PatientDocument $d) => [
                 'id' => $d->id, 'name' => $d->name, 'size' => (int) $d->size, 'mime' => $d->mime, 'date' => $d->created_at->toDateString(),
             ])->values() : [],
@@ -228,8 +239,8 @@ class PatientController extends Controller
             'payer_type'    => ['required', Rule::in(Patient::PAYERS)],
             'insurer_id'    => ['nullable', $this->insurerRule($user->company_id), Rule::requiredIf(fn () => in_array($request->input('payer_type'), ['insurance', 'corporate'], true))],
             'member_number' => ['nullable', 'string', 'max:60'],
-            'card_expiry'   => ['nullable', 'date'],
-            'starts_on'     => ['required', 'date', 'before_or_equal:today'],
+            'card_expiry'   => ['nullable', 'date', new Day],
+            'starts_on'     => ['required', 'date', new Day, 'before_or_equal:today'],
             'note'          => ['nullable', 'string', 'max:255'],
             'correction'    => ['nullable', 'boolean'],
         ]);
@@ -341,7 +352,7 @@ class PatientController extends Controller
     // ── helpers ─────────────────────────────────────────────────────────
 
     /** The visits of a patient, newest first: the timeline, the recent visits, the blood-pressure trend and recent medicines. */
-    private function history(Patient $patient): array
+    private function history(Patient $patient, \Closure $elsewhere): array
     {
         $visits = Visit::query()->with(['doctor:id,name', 'diagnoses', 'prescriptions', 'vitals', 'services'])
             ->where('patient_id', $patient->id)->orderByDesc('visit_date')->orderByDesc('id')->limit(60)->get();
@@ -353,6 +364,7 @@ class PatientController extends Controller
             'drugs' => $v->prescriptions->pluck('drug')->values()->all(),
             'services' => $v->services->count(),
             'bp' => $v->vitals && $v->vitals->bp_systolic ? $v->vitals->bp_systolic.'/'.$v->vitals->bp_diastolic : null,
+            'elsewhere' => $elsewhere($v->branch_id),
         ])->values()->all();
 
         $trend = VisitVital::query()->where('patient_id', $patient->id)->whereNotNull('bp_systolic')->whereNotNull('bp_diastolic')
@@ -364,6 +376,12 @@ class PatientController extends Controller
         )->values()->all();
 
         return ['visits' => $rows, 'bp_trend' => $trend, 'medications' => $recent];
+    }
+
+    /** @return array<int, array{name: string, name_ar: ?string}> */
+    private function branchNames(): array
+    {
+        return \App\Models\Branch::query()->get(['id', 'name', 'name_ar'])->mapWithKeys(fn ($b) => [$b->id => $b->only(['name', 'name_ar'])])->all();
     }
 
     /** The insurers that can be chosen (switched on, this organization's). */
@@ -456,7 +474,7 @@ class PatientController extends Controller
             'name'    => ['nullable', 'string', 'max:150', 'required_without:name_ar'],
             'name_ar' => ['nullable', 'string', 'max:150', 'required_without:name'],
             'gender'  => ['required', Rule::in(['M', 'F'])],
-            'date_of_birth' => ['nullable', 'date', 'before_or_equal:today'],
+            'date_of_birth' => ['nullable', 'date', new Day, 'before_or_equal:today'],
             'phone'   => ['required', 'string', 'max:40'],
             'email'   => ['nullable', 'email', 'max:255'],
             'national_id' => ['nullable', 'string', 'max:40'],
@@ -466,7 +484,7 @@ class PatientController extends Controller
             'payer_type'    => ['nullable', Rule::in(Patient::PAYERS)],
             'insurer_id'    => ['nullable', $this->insurerRule($user->company_id), Rule::requiredIf(fn () => ! $patient && $insurance && in_array($request->input('payer_type'), ['insurance', 'corporate'], true))],
             'member_number' => ['nullable', 'string', 'max:60'],
-            'card_expiry'   => ['nullable', 'date'],
+            'card_expiry'   => ['nullable', 'date', new Day],
 
             'blood_group'        => ['nullable', Rule::in(Patient::BLOOD)],
             'allergies'          => ['nullable', 'string', 'max:2000'],

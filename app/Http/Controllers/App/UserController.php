@@ -179,6 +179,9 @@ class UserController extends Controller
             $user->password = $data['password'];
         }
         $user->save();
+        if ($user->is(auth()->user())) {
+            auth()->setUser($user);                 // a new password signs the other devices out, not this one
+        }
 
         if ($doctor) {
             $this->saveDoctor($user, $doctor);
@@ -298,7 +301,7 @@ class UserController extends Controller
     /** Rules for the doctor part of the form; it only matters when the role is Doctor. */
     private function doctorRules(Request $request): array
     {
-        if (! $this->practises((string) $request->input('role'), (bool) $request->input('sees_patients'))) {
+        if (! $this->practises(is_string($request->input('role')) ? $request->input('role') : '', (bool) $request->input('sees_patients'))) {
             return [];
         }
 

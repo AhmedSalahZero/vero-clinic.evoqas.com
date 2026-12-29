@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Rules\Day;
 use App\Services\UserInvitations;
 use App\Support\PasswordRules;
 use Illuminate\Foundation\Http\FormRequest;
@@ -28,7 +29,7 @@ class StoreCompanyRequest extends FormRequest
             // The commercial terms: how many users, what one user costs per month, until when.
             'max_users'            => ['required', 'integer', 'min:1', 'max:100000'],
             'price_per_user'       => ['required', 'numeric', 'min:0', 'max:9999999'],
-            'subscription_ends_at' => ['required', 'date', 'after_or_equal:today'],
+            'subscription_ends_at' => ['required', 'date', new Day, 'after_or_equal:today'],
 
             // The Organization Admin. The password is typed here only while e-mail
             // verification is off; once it is on, the admin gets an invitation instead.

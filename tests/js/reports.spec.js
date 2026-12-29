@@ -74,6 +74,23 @@ describe('a block of figures', () => {
     });
 });
 
+describe('a figure below zero', () => {
+    it('keeps its minus sign in the tiles and in the tables', async () => {
+        const el = await mount(Block, { block: { type: 'kpis', key: 'summary', items: [kpi('variance', -44.5, null, 'money')] } });
+        expect(el.querySelector('[data-kpi="variance"] .v').textContent).toBe('-44.5');
+        reset();
+        const rows = await mount(Block, { block: { type: 'table', key: 'shift_table', columns: [{ key: 'variance', type: 'money' }], rows: [{ variance: -50 }, { variance: 5.5 }] } });
+        expect([...rows.querySelectorAll('[data-row] td')].map((x) => x.textContent)).toEqual(['-50', '5.5']);
+    });
+    it('a tile in Arabic follows the page and the unit comes after the number', async () => {
+        ctx.locale = 'ar';
+        const el = await mount(Block, { block: { type: 'kpis', key: 'summary', items: [kpi('days_to_collect', 9.4, null, 'days')] } });
+        const v = el.querySelector('[data-kpi="days_to_collect"] .v');
+        expect(v.getAttribute('dir')).toBeNull();
+        expect(v.querySelector('bdi').textContent).toBe(`9.4 ${ui.ar.an_u_days}`);
+    });
+});
+
 describe('a table', () => {
     const table = (rows) => ({ type: 'table', key: 'by_doctor', columns: [{ key: 'name', type: 'name' }, { key: 'invoices', type: 'number' }, { key: 'revenue', type: 'money' }, { key: 'delta', type: 'percent' }], rows });
 
@@ -148,7 +165,7 @@ const report = (tab = 'revenue') => ({ tab, from: '2026-11-01', to: '2026-11-02'
     { type: 'table', key: 'by_line', columns: [{ key: 'name', type: 'name' }, { key: 'amount', type: 'money' }], rows: [{ name: 'Consultation revenue', name_ar: 'إيراد الكشوفات', amount: 1600 }] },
     { type: 'donut', key: 'payers', kind: 'money', items: [{ key: 'patient', value: 2000 }, { key: 'insurer', value: 0 }] },
 ] });
-const page = (over = {}) => ({ report: report(), tabs: ['revenue', 'visits', 'patients'], filters: { from: '2026-11-01', to: '2026-11-02', branch: '' }, branches: [{ id: 1, name: 'Maadi', name_ar: 'المعادي' }, { id: 2, name: 'Heliopolis', name_ar: 'مصر الجديدة' }], today: '2026-11-02', currency: 'EGP', ...over });
+const page = (over = {}) => ({ report: report(), tabs: ['revenue', 'visits', 'patients'], filters: { from: '2026-11-01', to: '2026-11-02', branch: '' }, branch_list: [{ id: 1, name: 'Maadi', name_ar: 'المعادي' }, { id: 2, name: 'Heliopolis', name_ar: 'مصر الجديدة' }], today: '2026-11-02', currency: 'EGP', ...over });
 
 describe('an analysis report', () => {
     it.each(['en', 'ar'])('opens in %s with its blocks and no raw keys', async (lang) => {
@@ -188,7 +205,7 @@ describe('an analysis report', () => {
         expect(el.querySelector('[data-vs]').textContent).toContain('2026-10-30');
     });
     it('one branch means no branch picker, and print asks the browser', async () => {
-        const el = await mount(Analysis, page({ branches: [] }));
+        const el = await mount(Analysis, page({ branch_list: [] }));
         expect(el.querySelector('[name="branch"]')).toBeFalsy();
         const spy = vi.spyOn(window, 'print').mockImplementation(() => {});
         await click(el.querySelector('[data-act="print"]'));

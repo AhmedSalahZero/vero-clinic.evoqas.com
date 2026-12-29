@@ -111,7 +111,7 @@ watch(() => props.claim.status, () => { errors.value = {}; });
             </Card>
 
             <Card :title="t('cl_payments')" acc="green" pad0>
-                <table class="tbl dense"><thead><tr><th>{{ t('cs_col_receipt') }}</th><th>{{ t('cl_pay_method') }}</th><th class="num">{{ t('cl_pay_gross') }}</th><th class="num">{{ t('cl_withheld') }}</th><th class="num">{{ t('cl_pay_net') }}</th><th></th></tr></thead>
+                <div class="tw"><table class="tbl dense"><thead><tr><th>{{ t('cs_col_receipt') }}</th><th>{{ t('cl_pay_method') }}</th><th class="num">{{ t('cl_pay_gross') }}</th><th class="num">{{ t('cl_withheld') }}</th><th class="num">{{ t('cl_pay_net') }}</th><th></th></tr></thead>
                     <tbody>
                         <tr v-for="p in payments" :key="p.id" :class="{ 'is-off': p.status === 'voided' }">
                             <td><b dir="ltr" style="white-space:nowrap">{{ p.number }}</b><span v-if="p.status === 'voided'" class="bd bad nodot" style="margin-inline-start:6px">{{ t('py_voided') }}</span><div class="xs mute" dir="ltr">{{ p.received_on }}<template v-if="p.reference"> · {{ p.reference }}</template></div></td>
@@ -120,19 +120,19 @@ watch(() => props.claim.status, () => { errors.value = {}; });
                             <td class="num"><button v-if="can.void && p.status === 'posted'" type="button" class="btn ghost xs" @click="voiding = p">{{ t('cl_void') }}</button></td>
                         </tr>
                         <tr v-if="!payments.length"><td colspan="6" class="mute" style="text-align:center;padding:20px">{{ t('cl_no_payments') }}</td></tr>
-                    </tbody></table>
+                    </tbody></table></div>
             </Card>
 
             <Card v-if="writeoffs.length" :title="t('cl_writeoffs')" acc="red" pad0>
-                <table class="tbl dense"><tbody><tr v-for="w in writeoffs" :key="w.id"><td><b dir="ltr">{{ w.invoice }}</b><div class="xs mute">{{ w.reason }} · {{ w.by }} · <span dir="ltr">{{ w.date }}</span></div></td><td class="num neg" dir="ltr">{{ money(w.amount) }}</td></tr></tbody></table>
+                <div class="tw"><table class="tbl dense"><tbody><tr v-for="w in writeoffs" :key="w.id"><td><b dir="ltr">{{ w.invoice }}</b><div class="xs mute">{{ w.reason }} · {{ w.by }} · <span dir="ltr">{{ w.date }}</span></div></td><td class="num neg" dir="ltr">{{ money(w.amount) }}</td></tr></tbody></table></div>
             </Card>
 
             <Card :title="t('cl_entries')" acc="violet">
                 <div v-for="e in entries" :key="e.id" class="jv">
                     <div class="row" style="gap:6px;flex-wrap:wrap"><b dir="ltr">{{ e.number }}</b><span class="xs mute" dir="ltr">{{ e.date }}</span><span v-if="e.reverses" class="bd warn nodot">{{ t('inv_entry_reversal') }}</span></div>
                     <div class="xs mute">{{ e.memo }}</div>
-                    <table class="tbl dense"><thead><tr><th>{{ t('inv_account') }}</th><th class="num">{{ t('inv_debit') }}</th><th class="num">{{ t('inv_credit') }}</th></tr></thead>
-                        <tbody><tr v-for="(l, k) in e.lines" :key="k"><td><span class="xs mute" dir="ltr">{{ l.code }}</span> {{ nm(l) }}</td><td class="num" dir="ltr">{{ l.debit ? money(l.debit) : '' }}</td><td class="num" dir="ltr">{{ l.credit ? money(l.credit) : '' }}</td></tr></tbody></table>
+                    <div class="tw"><table class="tbl dense"><thead><tr><th>{{ t('inv_account') }}</th><th class="num">{{ t('inv_debit') }}</th><th class="num">{{ t('inv_credit') }}</th></tr></thead>
+                        <tbody><tr v-for="(l, k) in e.lines" :key="k"><td><span class="xs mute" dir="ltr">{{ l.code }}</span> {{ nm(l) }}</td><td class="num" dir="ltr">{{ l.debit ? money(l.debit) : '' }}</td><td class="num" dir="ltr">{{ l.credit ? money(l.credit) : '' }}</td></tr></tbody></table></div>
                 </div>
                 <div v-if="!entries.length" class="small mute">{{ t('cl_entries_none') }}</div>
             </Card>
@@ -180,10 +180,10 @@ watch(() => props.claim.status, () => { errors.value = {}; });
             <div class="mh"><h3>{{ t('cl_respond') }}</h3><span class="sp"></span><button class="ib" type="button" :aria-label="t('close')" @click="answering = false"><Icon name="x" /></button></div>
             <div class="mc">
                 <p class="small mute" style="margin-bottom:10px">{{ t('cl_respond_help') }}</p>
-                <table class="tbl dense"><thead><tr><th>{{ t('cl_inv_col') }}</th><th class="num">{{ t('cl_claimed') }}</th><th>{{ t('cl_approved_amount') }}</th><th>{{ t('cl_reason_why') }}</th></tr></thead>
+                <div class="tw"><table class="tbl dense"><thead><tr><th>{{ t('cl_inv_col') }}</th><th class="num">{{ t('cl_claimed') }}</th><th>{{ t('cl_approved_amount') }}</th><th>{{ t('cl_reason_why') }}</th></tr></thead>
                     <tbody><tr v-for="l in openLines" :key="l.id"><td dir="ltr" style="text-align:start">{{ l.invoice.number }}</td><td class="num" dir="ltr">{{ money(l.claimed) }}</td>
                         <td><input v-model="answers[l.id].approved" class="inp sm" type="number" min="0" :max="l.claimed" step="0.01" dir="ltr" style="width:120px"></td>
-                        <td><input v-if="Number(answers[l.id].approved) < l.claimed" v-model="answers[l.id].reason" class="inp sm" :placeholder="t('cl_reason_why')"></td></tr></tbody></table>
+                        <td><input v-if="Number(answers[l.id].approved) < l.claimed" v-model="answers[l.id].reason" class="inp sm" :placeholder="t('cl_reason_why')"></td></tr></tbody></table></div>
             </div>
             <div class="mf"><button class="btn line" type="button" @click="answering = false">{{ t('cancel') }}</button><button class="btn" type="submit">{{ t('cl_respond') }}</button></div>
         </form>
@@ -235,8 +235,8 @@ watch(() => props.claim.status, () => { errors.value = {}; });
             <div class="mh"><h3>{{ t('cl_add_invoices') }}</h3><span class="sp"></span><button class="ib" type="button" :aria-label="t('close')" @click="adding = false"><Icon name="x" /></button></div>
             <div class="mc">
                 <div v-if="!waiting.length" class="note"><Icon name="info" size="sm" /><span>{{ t('cl_no_claimable') }}</span></div>
-                <table v-else class="tbl dense"><thead><tr><th style="width:36px"></th><th>{{ t('cl_inv_col') }}</th><th>{{ t('inv_col_patient') }}</th><th class="num">{{ t('cl_due') }}</th></tr></thead>
-                    <tbody><tr v-for="i in waiting" :key="i.id"><td><input v-model="chosen[i.id]" type="checkbox"></td><td dir="ltr" style="text-align:start">{{ i.number }}</td><td>{{ pn(i.patient) }}</td><td class="num" dir="ltr">{{ money(i.due) }}</td></tr></tbody></table>
+                <div v-else class="tw"><table class="tbl dense"><thead><tr><th style="width:36px"></th><th>{{ t('cl_inv_col') }}</th><th>{{ t('inv_col_patient') }}</th><th class="num">{{ t('cl_due') }}</th></tr></thead>
+                    <tbody><tr v-for="i in waiting" :key="i.id"><td><input v-model="chosen[i.id]" type="checkbox"></td><td dir="ltr" style="text-align:start">{{ i.number }}</td><td>{{ pn(i.patient) }}</td><td class="num" dir="ltr">{{ money(i.due) }}</td></tr></tbody></table></div>
             </div>
             <div class="mf"><button class="btn line" type="button" @click="adding = false">{{ t('cancel') }}</button><button class="btn" type="submit" :disabled="!addIds.length">{{ t('cl_add_invoices') }}</button></div>
         </form>

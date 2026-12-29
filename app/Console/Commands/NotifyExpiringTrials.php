@@ -67,11 +67,13 @@ class NotifyExpiringTrials extends Command
             }
 
             $daysLeft = $company->daysUntilExpiry();
+            $sent     = false;
 
             foreach ($admins as $admin) {
                 try {
-                    $admin->notify(new TrialEndingNotification($company, $daysLeft));
+                    $admin->notifyNow(new TrialEndingNotification($company, $daysLeft));
                     $emailed++;
+                    $sent = true;
                 } catch (\Throwable $e) {
                     // One bad address must not stop the whole run.
                     Log::error('Subscription reminder failed', [
@@ -82,7 +84,10 @@ class NotifyExpiringTrials extends Command
                 }
             }
 
-            $company->forceFill(['expiry_notified_at' => now()])->save();
+            // nobody could be written to: try again tomorrow
+            if ($sent) {
+                $company->forceFill(['expiry_notified_at' => now()])->save();
+            }
         }
 
         $this->info("Subscription reminders: emailed {$emailed} admin(s) across {$companies->count()} company(ies).");

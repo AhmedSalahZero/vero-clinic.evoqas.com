@@ -25,7 +25,7 @@ export async function inertiaMock() {
         Head: vue.defineComponent({ setup: () => () => null }),
         Link: link,
         router: { post: record('post'), patch: record('patch'), put: record('put'), delete: record('delete'), get: record('get'), visit: record('visit'), on() {}, reload: (options) => { ctx.calls.push({ method: 'reload', url: '', data: {}, options }); } },
-        usePage: () => ({ url: '/', props: { locale: ctx.locale, dir: ctx.locale === 'ar' ? 'rtl' : 'ltr', ui: ui[ctx.locale], nav: [], auth: { user: owner }, branches: { list: [{ id: 1, name: 'Main' }] }, flash: {}, errors: ctx.errors, ...ctx.page } }),
+        usePage: () => ({ url: ctx.url ?? '/', props: { locale: ctx.locale, dir: ctx.locale === 'ar' ? 'rtl' : 'ltr', ui: ui[ctx.locale], nav: [], auth: { user: owner }, branches: { list: [{ id: 1, name: 'Main' }] }, flash: {}, errors: ctx.errors, ...ctx.page } }),
         useForm: (data) => {
             const start = JSON.parse(JSON.stringify(data));
             const out = () => (shape ? shape(snapshot(form)) : snapshot(form));

@@ -12,7 +12,7 @@ import { money } from '@/lib/format';
 const props = defineProps({ entries: Object, filters: Object, kinds: Array, tabs: Array, currency: String });
 const { t } = useT();
 const f = reactive({ ...props.filters });
-const apply = () => router.get('/auditor/journal', { from: f.from || undefined, to: f.to || undefined, q: f.q || undefined, kind: f.kind || undefined }, { preserveState: true, replace: true });
+const apply = () => router.get('/auditor/journal', { from: f.from || undefined, to: f.to || undefined, q: f.q || undefined, kind: f.kind || undefined }, { preserveScroll: true, preserveState: true, replace: true });
 </script>
 
 <template>

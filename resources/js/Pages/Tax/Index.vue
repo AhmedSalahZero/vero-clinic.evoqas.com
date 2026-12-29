@@ -12,7 +12,7 @@ const props = defineProps({
 const { t } = useT();
 
 const q = (over = {}) => ({ tab: props.tab, month: props.month, ...over });
-const go = (over) => router.get('/tax', q(over), { preserveState: false, replace: true });
+const go = (over) => router.get('/tax', q(over), { preserveScroll: true, preserveState: false, replace: true });
 const shift = (n) => { const [y, m] = props.month.split('-').map(Number); const d = new Date(y, m - 1 + n, 1); go({ month: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}` }); };
 const position = computed(() => props.vat?.position ?? 0);
 

@@ -47,6 +47,7 @@ class EnsureMember
 
             $request->session()->invalidate();
             $request->session()->regenerateToken();
+            \Inertia\Inertia::clearHistory();
 
             return redirect()->route('login')
                 ->withErrors([

@@ -4,6 +4,7 @@ import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import PageHeader from '@/Components/PageHeader.vue';
 import Card from '@/Components/Card.vue';
 import Icon from '@/Components/Icon.vue';
+import CreditSources from '@/Components/CreditSources.vue';
 import { useT } from '@/composables/useT';
 import { money } from '@/lib/format';
 
@@ -137,9 +138,9 @@ const accountTotal = (e, side) => e.lines.reduce((s, l) => s + l[side], 0);
 
 <template>
     <Head :title="`${t('inv_invoice')} ${inv.number ?? ''}`" />
-    <PageHeader class="no-print" :title="inv.number ?? t('inv_no_number')" :subtitle="`${pn(inv.patient)} · ${inv.invoice_date}`">
+    <PageHeader class="no-print" :title="inv.number ?? t('inv_no_number')" :subtitle="`${inv.patient ? pn(inv.patient) : nm(inv.insurer)} · ${inv.invoice_date}`">
         <Link href="/invoices" class="btn ghost">{{ t('inv_back') }}</Link>
-        <Link :href="`/patients/${inv.patient.id}`" class="btn line">{{ pn(inv.patient) }}</Link>
+        <Link v-if="inv.patient" :href="`/patients/${inv.patient.id}`" class="btn line">{{ pn(inv.patient) }}</Link>
         <button type="button" class="btn line" @click="print"><Icon name="print" size="sm" />{{ t('inv_print') }}</button>
     </PageHeader>
 
@@ -216,16 +217,16 @@ const accountTotal = (e, side) => e.lines.reduce((s, l) => s + l[side], 0);
                         <div v-if="inv.status !== 'issued'" class="small b">{{ t('inv_status_' + inv.status) }}</div></div>
                 </div>
                 <div class="small" style="margin-top:14px;display:flex;gap:30px;flex-wrap:wrap">
-                    <div>{{ t('inv_bill_to') }}<br><b>{{ pn(inv.patient) }}</b><br><span dir="ltr">{{ inv.patient.code }}</span></div>
+                    <div v-if="inv.patient">{{ t('inv_bill_to') }}<br><b>{{ pn(inv.patient) }}</b><br><span dir="ltr">{{ inv.patient.code }}</span></div>
                     <div v-if="inv.doctor">{{ t('inv_doctor') }}<br><b>{{ inv.doctor.name }}</b></div>
                     <div>{{ t('inv_payer') }}<br><b>{{ inv.insurer ? nm(inv.insurer) : t('inv_self_pay') }}</b><template v-if="inv.copay_percent !== null"><br><span dir="ltr">{{ t('inv_copay', { n: inv.copay_percent }) }}</span></template></div>
                 </div>
-                <table class="mt">
+                <div class="tw-paper"><table class="mt">
                     <thead><tr><th>{{ t('inv_service') }}</th><th class="num">{{ t('inv_qty') }}</th><th class="num">{{ t('inv_price') }}</th><th class="num">{{ t('inv_line_total') }}</th></tr></thead>
                     <tbody>
                         <tr v-for="(l, i) in rows" :key="'p' + i"><td>{{ nm(l) }}<span v-if="l.package_id" class="xs"> · {{ t('inv_pkg_sessions', { n: l.package_sessions }) }}</span><span v-else-if="insured && !l.covered" class="xs"> ({{ t('inv_patient_pays') }})</span></td><td class="num">{{ l.quantity }}</td><td class="num" dir="ltr">{{ money(l.unit_price) }}</td><td class="num" dir="ltr">{{ money(lineTotal(l)) }}</td></tr>
                     </tbody>
-                </table>
+                </table></div>
                 <div class="tots" dir="ltr">
                     <div><span>{{ t('inv_subtotal') }}</span><span>{{ money(inv.subtotal) }}</span></div>
                     <div v-if="inv.discount_amount > 0"><span>{{ t('inv_discount_row') }}</span><span>− {{ money(inv.discount_amount) }}</span></div>
@@ -285,7 +286,7 @@ const accountTotal = (e, side) => e.lines.reduce((s, l) => s + l[side], 0);
                 </div>
                 <div v-if="!billing.payments.length" class="small mute" style="margin-top:10px">{{ t('py_none') }}</div>
                 <div v-if="billing.credit_notes.length" style="margin-top:12px"><div class="xs mute">{{ t('cn_list') }}</div>
-                    <div v-for="c in billing.credit_notes" :key="c.id" class="payrow"><div class="row" style="gap:6px"><Link :href="`/credit-notes/${c.id}`" class="b" dir="ltr">{{ c.number }}</Link><span class="sp"></span><b dir="ltr">− {{ money(c.total) }}</b></div><div class="xs mute">{{ c.reason }}</div></div></div>
+                    <div v-for="c in billing.credit_notes" :key="c.id" class="payrow"><div class="row" style="gap:6px"><component :is="c.can_open !== false ? Link : 'span'" :href="c.can_open !== false ? `/credit-notes/${c.id}` : undefined" class="b" dir="ltr">{{ c.number }}</component><span class="sp"></span><b dir="ltr">− {{ money(c.total) }}</b></div><div class="xs mute">{{ c.reason }}</div></div></div>
             </Card>
 
             <Card v-if="billing.insurer && inv.status === 'issued'" :title="t('inv_insurer_card')" acc="blue">
@@ -307,11 +308,11 @@ const accountTotal = (e, side) => e.lines.reduce((s, l) => s + l[side], 0);
                 <div class="small mute" style="margin-bottom:8px">{{ t('inv_entry_auto') }}</div>
                 <div v-for="e in entries" :key="e.id" class="jv">
                     <div class="row" style="gap:6px;flex-wrap:wrap"><b dir="ltr">{{ e.number }}</b><span class="xs mute" dir="ltr">{{ e.date }}</span><span v-if="e.reverses" class="bd warn nodot">{{ t('inv_entry_reversal') }}</span></div>
-                    <table class="tbl dense"><thead><tr><th>{{ t('inv_account') }}</th><th class="num">{{ t('inv_debit') }}</th><th class="num">{{ t('inv_credit') }}</th></tr></thead>
+                    <div class="tw"><table class="tbl dense"><thead><tr><th>{{ t('inv_account') }}</th><th class="num">{{ t('inv_debit') }}</th><th class="num">{{ t('inv_credit') }}</th></tr></thead>
                         <tbody>
                             <tr v-for="(l, k) in e.lines" :key="k"><td><span class="xs mute" dir="ltr">{{ l.code }}</span> {{ nm(l) }}</td><td class="num" dir="ltr">{{ l.debit ? money(l.debit) : '' }}</td><td class="num" dir="ltr">{{ l.credit ? money(l.credit) : '' }}</td></tr>
                             <tr class="b"><td></td><td class="num" dir="ltr">{{ money(accountTotal(e, 'debit')) }}</td><td class="num" dir="ltr">{{ money(accountTotal(e, 'credit')) }}</td></tr>
-                        </tbody></table>
+                        </tbody></table></div>
                 </div>
                 <div v-if="!entries.length" class="small mute">{{ t('inv_entry_none') }}</div>
             </Card>
@@ -344,6 +345,7 @@ const accountTotal = (e, side) => e.lines.reduce((s, l) => s + l[side], 0);
                     <div v-if="billing.patient_credit > 0" class="fld"><label>{{ t('py_use_credit') }} ({{ money(billing.patient_credit) }})</label><input v-model="pf.credit_amount" class="inp" type="number" min="0" step="0.01" dir="ltr">
                         <div class="hint">{{ t('py_credit_hint') }}</div><div v-if="pf.errors.credit_amount" class="err">{{ pf.errors.credit_amount }}</div></div>
                 </div>
+                <CreditSources :sources="billing.credit_sources" />
                 <div v-if="pf.errors.shift" class="err" style="margin-top:8px">{{ pf.errors.shift }}</div>
             </div>
             <div class="mf"><button class="btn line" type="button" @click="paying = false">{{ t('cancel') }}</button><button class="btn green" type="submit" :disabled="pf.processing"><Icon name="check" size="sm" />{{ t('py_record') }}</button></div>
@@ -365,9 +367,9 @@ const accountTotal = (e, side) => e.lines.reduce((s, l) => s + l[side], 0);
             <div class="mh"><h3>{{ t('cn_new') }}</h3><span class="sp"></span><button class="ib" type="button" :aria-label="t('close')" @click="crediting = false"><Icon name="x" /></button></div>
             <div class="mc">
                 <div class="b mb">{{ t('cn_pick') }}</div>
-                <table class="tbl dense"><thead><tr><th>{{ t('inv_service') }}</th><th class="num">{{ t('inv_qty') }}</th><th class="num">{{ t('cn_qty') }}</th></tr></thead>
+                <div class="tw"><table class="tbl dense"><thead><tr><th>{{ t('inv_service') }}</th><th class="num">{{ t('inv_qty') }}</th><th class="num">{{ t('cn_qty') }}</th></tr></thead>
                     <tbody><tr v-for="l in creditRows" :key="l.id"><td>{{ nm(l) }}</td><td class="num">{{ l.quantity }}<span class="xs mute"> ({{ t('cn_left', { n: l.left }) }})</span></td>
-                        <td class="num"><input v-model.number="creditQty[l.id]" class="inp sm qty" type="number" min="0" :max="l.left" :disabled="l.left === 0"></td></tr></tbody></table>
+                        <td class="num"><input v-model.number="creditQty[l.id]" class="inp sm qty" type="number" min="0" :max="l.left" :disabled="l.left === 0"></td></tr></tbody></table></div>
                 <div class="row mt"><b>{{ t('cn_total') }}</b><span class="sp"></span><b dir="ltr">{{ money(estimate) }} {{ currencies.main }}</b></div>
                 <div class="form mt">
                     <div class="fld full"><label>{{ t('cn_reason') }}</label><input v-model="cf.reason" class="inp"><div v-if="cf.errors.reason" class="err">{{ cf.errors.reason }}</div></div>

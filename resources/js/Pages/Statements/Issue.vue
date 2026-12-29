@@ -3,7 +3,7 @@ import { Head, Link, useForm } from '@inertiajs/vue3';
 import PageHeader from '@/Components/PageHeader.vue';
 import { useT } from '@/composables/useT';
 
-const props = defineProps({ issued: Array, branches: Array, defaults: Object, today: String });
+const props = defineProps({ issued: Array, branch_list: Array, defaults: Object, today: String });
 const { t, nm } = useT();
 
 const q = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
@@ -22,8 +22,8 @@ const err = () => form.errors.from || form.errors.to || form.errors.branch_id;
         <div class="toolbar">
             <div class="fld"><label>{{ t('st_from') }}</label><input v-model="form.from" class="inp" type="date" dir="ltr" :max="today" data-test="st-i-from"></div>
             <div class="fld"><label>{{ t('st_to') }}</label><input v-model="form.to" class="inp" type="date" dir="ltr" :max="today" data-test="st-i-to"></div>
-            <div v-if="branches.length > 1" class="fld"><label>{{ t('st_branch') }}</label>
-                <select v-model="form.branch_id" class="inp" data-test="st-i-branch"><option value="">{{ t('st_all_branches') }}</option><option v-for="b in branches" :key="b.id" :value="b.id">{{ nm(b) }}</option></select>
+            <div v-if="branch_list.length > 1" class="fld"><label>{{ t('st_branch') }}</label>
+                <select v-model="form.branch_id" class="inp" data-test="st-i-branch"><option value="">{{ t('st_all_branches') }}</option><option v-for="b in branch_list" :key="b.id" :value="b.id">{{ nm(b) }}</option></select>
             </div>
             <div class="fld"><label>{{ t('st_compare') }}</label><button type="button" class="sw" :class="{ on: form.compare }" role="switch" :aria-checked="form.compare" :aria-label="t('st_compare')" data-test="st-i-compare" @click="form.compare = !form.compare"></button></div>
             <button class="btn" type="submit" :disabled="form.processing || !form.from || !form.to" data-test="st-i-submit">{{ t('st_issue_btn') }}</button>

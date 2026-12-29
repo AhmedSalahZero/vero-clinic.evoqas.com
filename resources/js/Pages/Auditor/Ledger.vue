@@ -10,7 +10,7 @@ import { money } from '@/lib/format';
 const props = defineProps({ rows: Array, filters: Object, tabs: Array, currency: String });
 const { t, nm } = useT();
 const f = reactive({ ...props.filters });
-const apply = () => router.get('/auditor/ledger', { from: f.from || undefined, to: f.to || undefined }, { preserveState: true, replace: true });
+const apply = () => router.get('/auditor/ledger', { from: f.from || undefined, to: f.to || undefined }, { preserveScroll: true, preserveState: true, replace: true });
 const qs = () => `?from=${props.filters.from}&to=${props.filters.to}`;
 </script>
 

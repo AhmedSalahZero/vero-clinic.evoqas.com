@@ -13,7 +13,7 @@ const print = () => window.print();
 <template>
     <Head :title="`${t('py_receipt_title')} ${payment.number}`" />
     <PageHeader class="no-print" :title="payment.number" :subtitle="`${pn(patient)} · ${payment.paid_at}`">
-        <Link v-if="invoice" :href="`/invoices/${invoice.id}`" class="btn ghost">{{ invoice.number }}</Link>
+        <Link v-if="invoice && invoice.can_open !== false" :href="`/invoices/${invoice.id}`" class="btn ghost">{{ invoice.number }}</Link>
         <button type="button" class="btn" @click="print"><Icon name="print" size="sm" />{{ t('py_print_receipt') }}</button>
     </PageHeader>
 

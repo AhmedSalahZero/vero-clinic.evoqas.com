@@ -1,1 +1,0 @@
-import{o as s,c as a,b as e,t as o,d as i,G as n}from"./app-DBLNaPep.js";const c={class:"ph"},r={key:0},d={class:"acts"},m={__name:"PageHeader",props:{title:String,subtitle:String},setup(t){return(l,u)=>(s(),a("div",c,[e("div",null,[e("h1",null,o(t.title),1),t.subtitle?(s(),a("p",r,o(t.subtitle),1)):i("",!0)]),e("div",d,[n(l.$slots,"default")])]))}};export{m as _};

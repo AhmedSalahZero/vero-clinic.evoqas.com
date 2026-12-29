@@ -42,7 +42,7 @@ class ReportsController extends Controller
             'report'   => $report,
             'tabs'     => AnalysisService::tabsFor($user),
             'filters'  => ['from' => $from, 'to' => $to, 'branch' => $branch ?: ''],
-            'branches' => $user->role === 'doctor' || $user->branch_id ? [] : Branch::query()->orderBy('id')->get(['id', 'name', 'name_ar'])->all(),
+            'branch_list' => $user->role === 'doctor' || $user->branch_id ? [] : Branch::query()->orderBy('id')->get(['id', 'name', 'name_ar'])->all(),
             'today'    => today()->toDateString(),
             'currency' => $user->company->currency,
         ]);
@@ -86,7 +86,7 @@ class ReportsController extends Controller
 
         // a first sheet that says what this is
         array_unshift($sheets, ['name' => $t('an_cover'), 'rtl' => $arabic, 'widths' => [28, 40], 'rows' => [
-            [[$user->company->name, 't']], [[$t('an_tab_'.$report['tab']), 'b']], [],
+            [[$user->company->nameIn(app()->getLocale()), 't']], [[$t('an_tab_'.$report['tab']), 'b']], [],
             [$t('an_from'), $report['from']], [$t('an_to'), $report['to']], [$t('an_vs_label'), $report['prev']['from'].' → '.$report['prev']['to']],
             [$t('an_branch'), $branch ? (Branch::query()->whereKey($branch)->value($arabic ? 'name_ar' : 'name') ?: Branch::query()->whereKey($branch)->value('name')) : $t('an_all_branches')],
         ]]);

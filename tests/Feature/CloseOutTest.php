@@ -98,6 +98,15 @@ class CloseOutTest extends TestCase
         $this->assertEqualsWithDelta(0, AgingService::report($this->company->id, 'patients')['total'], 0.001);
     }
 
+    public function test_the_opening_balance_of_an_insurer_opens_like_any_invoice(): void
+    {
+        [$insurer] = $this->openWithParties();
+        $inv = Invoice::query()->where('insurer_id', $insurer->id)->firstOrFail();
+
+        $this->get("/invoices/{$inv->id}")->assertOk()->assertInertia(fn (\Inertia\Testing\AssertableInertia $p) => $p->component('Invoices/Show')
+            ->where('invoice.patient', null)->where('invoice.insurer.name', 'MedNet')->where('billing.insurer.due', 800)->where('billing.patient_credit', 0)->where('billing.can_collect', false));
+    }
+
     public function test_what_a_supplier_was_owed_is_a_bill_that_can_be_paid_but_not_cancelled(): void
     {
         [, $supplier] = $this->openWithParties();

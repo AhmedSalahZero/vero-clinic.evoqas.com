@@ -9,6 +9,7 @@ use App\Models\LeaveRequest;
 use App\Models\User;
 use App\Support\LeaveMath;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -67,22 +68,36 @@ class LeaveService
     /** Approved working days of this kind inside a calendar year. */
     public static function used(Employee $employee, string $type, int $year, Company $company, ?int $exceptId = null): int
     {
+        $rows = LeaveRequest::query()->where('employee_id', $employee->id)->where('type', $type)->where('status', 'approved')
+            ->when($exceptId, fn ($q) => $q->whereKeyNot($exceptId))
+            ->whereDate('starts_on', '<=', "{$year}-12-31")->whereDate('ends_on', '>=', "{$year}-01-01")->get();
+
+        return self::days($rows, $year, $company);
+    }
+
+    /** Working days of these requests inside a calendar year. */
+    private static function days(Collection $rows, int $year, Company $company): int
+    {
         $p = self::policy($company);
 
-        return (int) LeaveRequest::query()->where('employee_id', $employee->id)->where('type', $type)->where('status', 'approved')
-            ->when($exceptId, fn ($q) => $q->whereKeyNot($exceptId))
-            ->whereDate('starts_on', '<=', "{$year}-12-31")->whereDate('ends_on', '>=', "{$year}-01-01")->get()
-            ->sum(fn (LeaveRequest $l) => LeaveMath::daysInYear($l->starts_on->toDateString(), $l->ends_on->toDateString(), $year, $p['weekly_off'], self::holidayDates($p)));
+        return (int) $rows->sum(fn (LeaveRequest $l) => LeaveMath::daysInYear($l->starts_on->toDateString(), $l->ends_on->toDateString(), $year, $p['weekly_off'], self::holidayDates($p)));
+    }
+
+    /** Every approved leave of a year, by employee: for a list of people, so that balances() does not ask for each of them. */
+    public static function approvedOf(int $year): Collection
+    {
+        return LeaveRequest::query()->whereIn('type', ['annual', 'casual'])->where('status', 'approved')
+            ->whereDate('starts_on', '<=', "{$year}-12-31")->whereDate('ends_on', '>=', "{$year}-01-01")->get()->groupBy('employee_id');
     }
 
     /** @return array<string, array{entitled: int, used: int, left: int}> annual and casual, for a year */
-    public static function balances(Employee $employee, int $year, Company $company): array
+    public static function balances(Employee $employee, int $year, Company $company, ?Collection $approved = null): array
     {
         $out = [];
 
         foreach (['annual', 'casual'] as $type) {
             $entitled = (int) self::entitlement($employee, $type, $company);
-            $used     = self::used($employee, $type, $year, $company);
+            $used     = $approved ? self::days($approved->get($employee->id, collect())->where('type', $type), $year, $company) : self::used($employee, $type, $year, $company);
             $out[$type] = ['entitled' => $entitled, 'used' => $used, 'left' => LeaveMath::remaining($entitled, $used)];
         }
 

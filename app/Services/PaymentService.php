@@ -12,10 +12,10 @@ use App\Models\Payment;
 use App\Models\User;
 use App\Support\Branches;
 use App\Support\Numbering;
+use App\Support\OneAtATime;
 use App\Support\PaymentMath;
 use App\Support\RefundLimits;
 use App\Support\ShiftMath;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -38,14 +38,12 @@ class PaymentService
 
     public static function openShift(User $by, float $float, ?int $branchId = null): CashierShift
     {
-        if (self::openShiftOf($by)) {
-            throw ValidationException::withMessages(['shift' => __('ui.bl_shift_open')]);
-        }
-
         $branch = $branchId ?: (Branches::current() ?: ($by->branch_id ?: Branch::query()->orderBy('id')->value('id')));
 
-        return DB::transaction(function () use ($by, $float, $branch) {
-            Company::query()->whereKey($by->company_id)->lockForUpdate()->first();
+        return OneAtATime::run($by->company_id, function () use ($by, $float, $branch) {
+            if (self::openShiftOf($by)) {
+                throw ValidationException::withMessages(['shift' => __('ui.bl_shift_open')]);
+            }
 
             $now = now();
             $ym  = Numbering::ym($now->year, $now->month);
@@ -87,10 +85,9 @@ class PaymentService
     /** Count the drawer and close the shift. A difference is posted to Cash over/short and alerts the managers. */
     public static function closeShift(CashierShift $shift, User $by, array $counts, ?float $counted = null, ?string $notes = null): CashierShift
     {
-        abort_unless($shift->isOpen(), 422, __('ui.bl_shift_closed'));
-
-        return DB::transaction(function () use ($shift, $by, $counts, $counted, $notes) {
+        return OneAtATime::run($shift->company_id, function () use ($shift, $by, $counts, $counted, $notes) {
             $shift = CashierShift::query()->whereKey($shift->id)->lockForUpdate()->firstOrFail();
+            abort_unless($shift->isOpen(), 422, __('ui.bl_shift_closed'));
 
             $totals   = self::totals($shift);
             $counted  = $counts ? ShiftMath::counted($counts) : round((float) $counted, 2);
@@ -123,7 +120,7 @@ class PaymentService
     /** The patient pays (all or part of) what he owes on an issued invoice; he may also use his credit. */
     public static function collect(Invoice $invoice, User $by, array $d): Payment
     {
-        return DB::transaction(function () use ($invoice, $by, $d) {
+        return OneAtATime::run($invoice->company_id, function () use ($invoice, $by, $d) {
             $invoice = Invoice::query()->whereKey($invoice->id)->lockForUpdate()->firstOrFail();
             abort_unless($invoice->isIssued(), 422, __('ui.bl_pay_not_issued'));
 
@@ -196,7 +193,7 @@ class PaymentService
     /** Money paid ahead, not against any invoice: it becomes the patient's credit. */
     public static function advance(Patient $patient, User $by, array $d): Payment
     {
-        return DB::transaction(function () use ($patient, $by, $d) {
+        return OneAtATime::run($patient->company_id, function () use ($patient, $by, $d) {
             $company = Company::query()->findOrFail($patient->company_id);
             $shift   = self::requireShift($by);
             $method  = (string) ($d['method'] ?? '');
@@ -227,7 +224,7 @@ class PaymentService
     /** Give back credit the patient does not want to use. */
     public static function refundCredit(Patient $patient, User $by, array $d): Payment
     {
-        return DB::transaction(function () use ($patient, $by, $d) {
+        return OneAtATime::run($patient->company_id, function () use ($patient, $by, $d) {
             $company = Company::query()->findOrFail($patient->company_id);
             $amount  = round((float) ($d['amount'] ?? 0), 2);
             $method  = (string) ($d['method'] ?? 'cash');
@@ -258,23 +255,30 @@ class PaymentService
     /** Undo a payment or an advance — only while its shift is still open. The entry is reversed automatically. */
     public static function void(Payment $payment, User $by, string $reason): Payment
     {
-        abort_unless($payment->status === 'posted' && in_array($payment->type, ['payment', 'advance'], true), 422, __('ui.bl_cannot_void'));
-
-        $shift = $payment->shift;
-        abort_unless($shift && $shift->isOpen(), 422, __('ui.bl_void_shift_closed'));
-        abort_unless($shift->cashier_id === $by->id || in_array($by->role, ['owner', 'branch_manager', 'accountant'], true), 403, __('errors.forbidden'));
-
-        return DB::transaction(function () use ($payment, $by, $reason) {
+        return OneAtATime::run($payment->company_id, function () use ($payment, $by, $reason) {
             $payment = Payment::query()->whereKey($payment->id)->lockForUpdate()->firstOrFail();
+            abort_unless($payment->status === 'posted' && in_array($payment->type, ['payment', 'advance'], true), 422, __('ui.bl_cannot_void'));
+
+            $shift = $payment->shift;
+            abort_unless($shift && $shift->isOpen(), 422, __('ui.bl_void_shift_closed'));
+            abort_unless($shift->cashier_id === $by->id || in_array($by->role, ['owner', 'branch_manager', 'accountant'], true), 403, __('errors.forbidden'));
 
             if ($payment->type === 'advance' && PatientCredit::balance($payment->patient_id) < (float) $payment->amount - 0.004) {
                 throw ValidationException::withMessages(['payment' => __('ui.bl_advance_used')]);
             }
 
+            $invoice = $payment->type === 'payment' && $payment->invoice_id ? Invoice::query()->whereKey($payment->invoice_id)->lockForUpdate()->firstOrFail() : null;
+
+            // a credit note already gave this money back, in cash or as credit: undoing the receipt would give it back a second time
+            if ($invoice && (float) $invoice->paid_amount < (float) $payment->cleared - 0.004) {
+                throw ValidationException::withMessages(['payment' => __('ui.bl_void_given_back')]);
+            }
+
+            self::assertMoneyIsEnough($payment->method, (float) $payment->amount, $shift, 'payment');
+
             JournalService::reverse(\App\Models\JournalEntry::withoutGlobalScopes()->findOrFail($payment->journal_entry_id), "Receipt {$payment->number} voided: {$reason}", $by->id, null, 'payment');
 
-            if ($payment->type === 'payment' && $payment->invoice_id) {
-                $invoice = Invoice::query()->whereKey($payment->invoice_id)->lockForUpdate()->firstOrFail();
+            if ($invoice) {
                 $invoice->paid_amount = round(max(0, (float) $invoice->paid_amount - (float) $payment->cleared), 2);
                 $invoice->save();
             }
@@ -299,7 +303,7 @@ class PaymentService
         CashBalance::assertEnough($amount, CashBalance::ledger($shift->company_id, $shift->branch_id), self::totals($shift)['expected'], $field);
     }
 
-    /** Take a numbered receipt and post its entry. Call inside a transaction. */
+    /** Take a numbered receipt and post its entry. Call inside OneAtATime::run. */
     public static function record(array $attrs, array $lines, User $by, string $field = 'amount'): Payment
     {
         Company::query()->whereKey($attrs['company_id'])->lockForUpdate()->first();

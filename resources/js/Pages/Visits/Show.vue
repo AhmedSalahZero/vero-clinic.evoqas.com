@@ -9,11 +9,12 @@ import { money } from '@/lib/format';
 const props = defineProps({
     visit: Object, patient: Object, vitals: Object, diagnoses: Array, prescriptions: Array, alerts: [Object, Array], services: Array, orders: Array,
     catalog: Array, previous: Object, features: Object, currency: String, clinic: Object, follow_up_choices: Array, sick_leave_choices: Array,
-    tab: { type: String, default: 'c' },
+    tab: { type: String, default: 'c' }, can_edit: { type: Boolean, default: true },   // false: a visit of another branch, to read only
 });
 const { t, tt, nm, pn } = useT();
 
-const readonly = computed(() => props.visit.status === 'finished');
+const finished = computed(() => props.visit.status === 'finished');
+const readonly = computed(() => finished.value || !props.can_edit);
 const tab = ref(props.tab);
 const TABS = [['c', 'vs_tab_c'], ['o', 'vs_tab_o'], ['r', 'vs_tab_r'], ['b', 'vs_tab_b']];
 const COLORS = ['var(--c1)', 'var(--c2)', 'var(--c3)', 'var(--c4)', 'var(--c5)', 'var(--c6)', 'var(--c7)', 'var(--c8)'];
@@ -157,13 +158,14 @@ const finishError = computed(() => page.props?.errors?.visit);
         </div>
         <div class="meta">
             <div>{{ t('vs_doctor') }}<b>{{ visit.doctor.name }}</b></div>
-            <div>{{ t('vs_visit') }}<b><span class="bd nodot" :class="readonly ? 'ok' : 'vio'">{{ readonly ? t('vs_status_finished') : t('vs_status_open') }}</span></b></div>
+            <div>{{ t('vs_visit') }}<b><span class="bd nodot" :class="finished ? 'ok' : 'vio'">{{ finished ? t('vs_status_finished') : t('vs_status_open') }}</span></b></div>
         </div>
     </div>
 
     <div class="split">
         <div style="min-width:0">
-            <div v-if="readonly" class="note" role="status"><Icon name="lock" size="sm" /><span>{{ t('vs_finished_note') }}</span>
+            <div v-if="!can_edit" class="note" role="status" data-other-branch><Icon name="lock" size="sm" /><span>{{ t('vs_read_only_branch', { branch: nm(clinic.branch ?? {}) }) }}</span></div>
+            <div v-else-if="finished" class="note" role="status"><Icon name="lock" size="sm" /><span>{{ t('vs_finished_note') }}</span>
                 <button type="button" class="btn line sm" style="margin-inline-start:auto" @click="reopen">{{ t('vs_reopen') }}</button></div>
 
             <div class="tabs"><button v-for="[k, key] in TABS" :key="k" type="button" :class="{ on: tab === k }" @click="tab = k">{{ t(key) }}</button></div>
@@ -183,8 +185,8 @@ const finishError = computed(() => page.props?.errors?.visit);
                                 <button v-if="!readonly" type="button" class="chipx" :aria-label="t('vs_remove')" @click="removeDx(d)"><Icon name="x" size="sm" /></button></span>
                         </div>
                         <div v-if="!readonly" class="dxbox">
-                            <div class="row" style="gap:8px">
-                                <div class="sch" style="flex:1"><input v-model="dxText" class="inp" :placeholder="t('vs_dx_ph')" autocomplete="off" @input="dxOpen = true; dxSearch()" @focus="dxOpen = true; dxSearch()" @keydown.enter.prevent="addDx(dxText, dxCode)"></div>
+                            <div class="row wrap" style="gap:8px">
+                                <div class="sch" style="flex:1 1 220px"><input v-model="dxText" class="inp" :placeholder="t('vs_dx_ph')" autocomplete="off" @input="dxOpen = true; dxSearch()" @focus="dxOpen = true; dxSearch()" @keydown.enter.prevent="addDx(dxText, dxCode)"></div>
                                 <input v-model="dxCode" class="inp" style="max-width:130px" dir="ltr" :placeholder="t('vs_dx_code')" maxlength="20" @keydown.enter.prevent="addDx(dxText, dxCode)">
                                 <button type="button" class="btn soft sm" @click="addDx(dxText, dxCode)"><Icon name="plus" size="sm" />{{ t('vs_dx_add') }}</button>
                             </div>
@@ -329,13 +331,13 @@ const finishError = computed(() => page.props?.errors?.visit);
                     </div>
                     <div class="small" style="margin-top:14px">{{ t('pt_col_patient') }}: <b>{{ pn(patient) }}</b> · <span dir="ltr">{{ patient.code }}</span> · <span dir="ltr">{{ today }}</span></div>
                     <div v-if="patient.allergies" class="small" style="margin-top:4px"><b>{{ t('pt_card_allergies') }}:</b> {{ patient.allergies }}</div>
-                    <table class="mt">
+                    <div class="tw-paper"><table class="mt">
                         <thead><tr><th>{{ t('vs_rx_drug') }}</th><th>{{ t('vs_rx_dose') }}</th><th>{{ t('vs_rx_freq') }}</th><th>{{ t('vs_rx_dur') }}</th></tr></thead>
                         <tbody>
                             <tr v-for="(r, i) in rx.filter((x) => x.drug.trim())" :key="i"><td><b>{{ r.drug }}</b></td><td>{{ r.dose }}</td><td>{{ r.frequency }}</td><td>{{ r.duration }}</td></tr>
                             <tr v-if="!rx.some((x) => x.drug.trim())"><td colspan="4" class="mute">{{ t('vs_rx_empty') }}</td></tr>
                         </tbody>
-                    </table>
+                    </table></div>
                     <div v-if="notes.follow_up_days" class="small" style="margin-top:14px">{{ t('vs_followup') }}: <b>{{ t('vs_follow_n', { n: notes.follow_up_days }) }}</b></div>
                 </div>
             </div>

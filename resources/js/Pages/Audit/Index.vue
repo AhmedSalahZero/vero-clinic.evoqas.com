@@ -11,7 +11,7 @@ const { t, nm } = useT();
 
 const f = reactive({ ...props.filters });
 const base = props.platform ? '/platform/activity' : '/audit-log';
-const apply = () => router.get(base, Object.fromEntries(Object.entries(f).filter(([, v]) => v)), { preserveState: true, replace: true });
+const apply = () => router.get(base, Object.fromEntries(Object.entries(f).filter(([, v]) => v)), { preserveScroll: true, preserveState: true, replace: true });
 const clear = () => { Object.keys(f).forEach((k) => (f[k] = '')); apply(); };
 
 // Known events are translated; anything else falls back to the plain line the server stored.

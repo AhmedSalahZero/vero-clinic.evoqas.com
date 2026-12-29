@@ -64,7 +64,7 @@ const spec = (d) => (d.specialty ? nm(d, 'specialty') : '');
         </div>
 
         <Card :title="t('dc_recent')" acc="blue" pad0 style="margin-top:16px">
-            <table class="tbl">
+            <div class="tw"><table class="tbl">
                 <thead><tr><th>{{ t('dc_col_statement') }}</th><th>{{ t('dc_col_doctor') }}</th><th>{{ t('dc_col_upto') }}</th><th class="num">{{ t('dc_col_total') }}</th><th></th></tr></thead>
                 <tbody>
                     <tr v-for="s in recent" :key="s.id" data-statement>
@@ -76,7 +76,7 @@ const spec = (d) => (d.specialty ? nm(d, 'specialty') : '');
                     </tr>
                     <tr v-if="!recent.length"><td colspan="5" class="mute" style="text-align:center;padding:24px">{{ t('dc_none') }}</td></tr>
                 </tbody>
-            </table>
+            </table></div>
         </Card>
     </template>
 

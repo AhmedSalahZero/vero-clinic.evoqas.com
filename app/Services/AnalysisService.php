@@ -19,6 +19,7 @@ use App\Models\QueueEntry;
 use App\Models\User;
 use App\Models\Visit;
 use App\Support\AnalysisMath;
+use App\Support\Branches;
 use App\Support\DashboardMath;
 use Illuminate\Support\Facades\DB;
 
@@ -135,22 +136,22 @@ class AnalysisService
         $rows = DB::table('invoice_lines as l')->join('invoices as i', 'i.id', '=', 'l.invoice_id')->where('i.company_id', $c['cid'])->where('i.status', 'issued')->whereBetween('i.invoice_date', [$c['from'], $c['to']])
             ->when($c['branch'], fn ($q) => $q->where('i.branch_id', $c['branch']))->when($c['only'], fn ($q) => $q->where('i.doctor_id', $c['only']))
             ->groupBy('l.name', 'l.name_ar')->selectRaw('l.name as name, l.name_ar as name_ar, coalesce(sum(l.quantity), 0) as qty, coalesce(sum(l.amount - coalesce(l.discount, 0)), 0) as revenue')
-            ->orderByDesc('revenue')->limit(15)->get()->map(fn ($r) => ['name' => $r->name, 'name_ar' => $r->name_ar, 'qty' => (float) $r->qty, 'revenue' => round((float) $r->revenue, 2)])->all();
+            ->orderByDesc('revenue')->orderBy('name')->limit(15)->get()->map(fn ($r) => ['name' => $r->name, 'name_ar' => $r->name_ar, 'qty' => (float) $r->qty, 'revenue' => round((float) $r->revenue, 2)])->all();
         $blocks[] = self::table('by_service', [['name', 'name'], ['qty', 'number'], ['revenue', 'money']], $rows);
 
         // by branch
         if (! $c['branch'] && ! $c['only'] && Branch::query()->count() > 1) {
-            $rows = DB::table('invoices as i')->leftJoin('branches as b', 'b.id', '=', 'i.branch_id')->where('i.company_id', $c['cid'])->where('i.status', 'issued')->whereBetween('i.invoice_date', [$c['from'], $c['to']])
-                ->groupBy('i.branch_id', 'b.name', 'b.name_ar')->selectRaw('b.name as name, b.name_ar as name_ar, count(*) as invoices, coalesce(sum(coalesce(i.subtotal, 0) - coalesce(i.discount_amount, 0)), 0) as revenue')->orderByDesc('revenue')->get()
+            $rows = DB::table('invoices as i')->leftJoin('branches as b', 'b.id', '=', 'i.branch_id')->where('i.company_id', $c['cid'])->where('i.status', 'issued')->where('i.is_opening', false)->whereBetween('i.invoice_date', [$c['from'], $c['to']])
+                ->groupBy('i.branch_id', 'b.name', 'b.name_ar')->selectRaw('b.name as name, b.name_ar as name_ar, count(*) as invoices, coalesce(sum(coalesce(i.subtotal, 0) - coalesce(i.discount_amount, 0)), 0) as revenue')->orderByDesc('revenue')->orderBy('name')->get()
                 ->map(fn ($r) => ['name' => $r->name ?? '—', 'name_ar' => $r->name_ar, 'invoices' => (int) $r->invoices, 'revenue' => round((float) $r->revenue, 2)])->all();
             $blocks[] = self::table('by_branch', [['name', 'name'], ['invoices', 'number'], ['revenue', 'money']], $rows);
         }
 
         // by insurer
         if ($c['user']->company->hasFeature('insurance') && ! $c['only']) {
-            $rows = DB::table('invoices as i')->join('insurers as n', 'n.id', '=', 'i.insurer_id')->where('i.company_id', $c['cid'])->where('i.status', 'issued')->whereBetween('i.invoice_date', [$c['from'], $c['to']])
+            $rows = DB::table('invoices as i')->join('insurers as n', 'n.id', '=', 'i.insurer_id')->where('i.company_id', $c['cid'])->where('i.status', 'issued')->where('i.is_opening', false)->whereBetween('i.invoice_date', [$c['from'], $c['to']])
                 ->when($c['branch'], fn ($q) => $q->where('i.branch_id', $c['branch']))->groupBy('i.insurer_id', 'n.name', 'n.name_ar')
-                ->selectRaw('n.name as name, n.name_ar as name_ar, count(*) as invoices, coalesce(sum(i.insurer_share), 0) as share')->orderByDesc('share')->get()
+                ->selectRaw('n.name as name, n.name_ar as name_ar, count(*) as invoices, coalesce(sum(i.insurer_share), 0) as share')->orderByDesc('share')->orderBy('name')->get()
                 ->map(fn ($r) => ['name' => $r->name, 'name_ar' => $r->name_ar, 'invoices' => (int) $r->invoices, 'share' => round((float) $r->share, 2)])->all();
             $blocks[] = self::table('by_insurer', [['name', 'name'], ['invoices', 'number'], ['share', 'money']], $rows);
         }
@@ -181,7 +182,7 @@ class AnalysisService
         $blocks[] = ['type' => 'bars', 'key' => $byDay ? 'visits_day' : 'visits_month', 'kind' => 'number', 'labels' => $keys, 'stacked' => false, 'series' => [['key' => 'visits', 'data' => array_map(fn ($k) => (int) ($rows[$k] ?? 0), $keys)]]];
 
         // new and returning patients, by month
-        $first = DB::table('visits')->where('company_id', $c['cid'])->where('status', 'finished')->groupBy('patient_id')->selectRaw('patient_id, min(visit_date) as first_date');
+        $first = DB::table('visits')->where('company_id', $c['cid'])->where('status', 'finished')->when(Branches::pinned(), fn ($q, $b) => $q->where('branch_id', $b))->groupBy('patient_id')->selectRaw('patient_id, min(visit_date) as first_date');
         $pairs = self::visitQuery($c, $c['from'], $c['to'])->joinSub($first, 'f', 'f.patient_id', '=', 'visits.patient_id')->selectRaw('substr(visits.visit_date, 1, 7) as m, visits.patient_id as p, substr(f.first_date, 1, 7) as fm')->distinct()->get();
         $months = AnalysisMath::monthsIn($c['from'], $c['to']);
         $new = $ret = [];
@@ -260,9 +261,9 @@ class AnalysisService
         $blocks[] = self::table('retention', [['label', 'retention'], ['value', 'mixed']], self::retentionRows($c));
 
         // who spends the most, and who owes the most
-        $rows = DB::table('invoices as i')->join('patients as p', 'p.id', '=', 'i.patient_id')->where('i.company_id', $c['cid'])->where('i.status', 'issued')->whereBetween('i.invoice_date', [$c['from'], $c['to']])
+        $rows = DB::table('invoices as i')->join('patients as p', 'p.id', '=', 'i.patient_id')->where('i.company_id', $c['cid'])->where('i.status', 'issued')->where('i.is_opening', false)->whereBetween('i.invoice_date', [$c['from'], $c['to']])
             ->when($c['branch'], fn ($q) => $q->where('i.branch_id', $c['branch']))->groupBy('i.patient_id', 'p.name', 'p.name_ar', 'p.code')
-            ->selectRaw('p.name as name, p.name_ar as name_ar, p.code as code, count(*) as invoices, coalesce(sum(coalesce(i.subtotal, 0) - coalesce(i.discount_amount, 0)), 0) as spend')->orderByDesc('spend')->limit(10)->get()
+            ->selectRaw('p.name as name, p.name_ar as name_ar, p.code as code, count(*) as invoices, coalesce(sum(coalesce(i.subtotal, 0) - coalesce(i.discount_amount, 0)), 0) as spend')->orderByDesc('spend')->orderBy('name')->limit(10)->get()
             ->map(fn ($r) => ['name' => $r->name, 'name_ar' => $r->name_ar, 'code' => $r->code, 'invoices' => (int) $r->invoices, 'spend' => round((float) $r->spend, 2)])->all();
         $blocks[] = self::table('top_spenders', [['name', 'name'], ['code', 'text'], ['invoices', 'number'], ['spend', 'money']], $rows);
         $blocks[] = self::table('top_owing', [['name', 'name'], ['code', 'text'], ['invoices', 'number'], ['owed', 'money']], array_slice($owed, 0, 10));
@@ -278,11 +279,11 @@ class AnalysisService
         $visits = self::visitQuery($c, $c['from'], $c['to'])->selectRaw('doctor_id, count(*) as n')->groupBy('doctor_id')->pluck('n', 'doctor_id');
         $appts  = Appointment::query()->whereBetween('starts_at', [$c['from'].' 00:00:00', $c['to'].' 23:59:59'])->whereIn('status', ['done', 'noshow'])->when($c['branch'], fn ($q) => $q->where('branch_id', $c['branch']))
             ->when($c['only'], fn ($q) => $q->where('doctor_id', $c['only']))->selectRaw('doctor_id, status, count(*) as n')->groupBy('doctor_id', 'status')->get()->groupBy('doctor_id');
-        $earned = CommissionStatement::query()->where('status', 'accrued')->whereBetween('period_end', [$c['from'], $c['to']])->selectRaw('user_id, coalesce(sum(total), 0) as t')->groupBy('user_id')->pluck('t', 'user_id');
+        $earned = CommissionStatement::query()->inMyBranch()->where('status', 'accrued')->whereBetween('period_end', [$c['from'], $c['to']])->selectRaw('user_id, coalesce(sum(total), 0) as t')->groupBy('user_id')->pluck('t', 'user_id');
         $util   = collect(AnalysisMath::days($c['from'], $c['to']) <= 93 ? self::utilization($c) : [])->keyBy('id');
 
         $rows = [];
-        foreach (CommissionService::doctors()->when($c['only'], fn ($q) => $q->whereKey($c['only']))->get() as $d) {
+        foreach (self::doctorsOf($c) as $d) {
             $r = $rev[$d->id]['revenue'] ?? 0.0;
             $v = (int) ($visits[$d->id] ?? 0);
             $a = ($appts[$d->id] ?? collect())->pluck('n', 'status');
@@ -308,7 +309,7 @@ class AnalysisService
 
     private static function insurance(array $c): array
     {
-        $claims = fn (string $f, string $t) => Claim::query()->whereNotNull('submitted_on')->whereBetween('submitted_on', [$f, $t])->whereNotIn('status', ['draft', 'cancelled']);
+        $claims = fn (string $f, string $t) => Claim::query()->inMyBranch()->whereNotNull('submitted_on')->whereBetween('submitted_on', [$f, $t])->whereNotIn('status', ['draft', 'cancelled']);
         $sum    = function (string $f, string $t) use ($claims) {
             $r = $claims($f, $t)->selectRaw("coalesce(sum(claimed_amount), 0) as claimed, coalesce(sum(paid_amount), 0) as paid, coalesce(sum(case when responded_on is not null then claimed_amount - coalesce(approved_amount, 0) else 0 end), 0) as rejected, coalesce(sum(case when responded_on is not null then claimed_amount else 0 end), 0) as answered")->first();
 
@@ -340,7 +341,7 @@ class AnalysisService
             'series' => [['key' => 'claimed', 'data' => array_column($rows, 'claimed')], ['key' => 'paid', 'data' => array_column($rows, 'paid')], ['key' => 'rejected', 'data' => array_column($rows, 'rejected')]]];
 
         // why claims are rejected
-        $why = ClaimInvoice::query()->whereIn('claim_id', $claims($c['from'], $c['to'])->select('id'))->where('state', 'rejected')->selectRaw('reason, count(*) as n')->groupBy('reason')->orderByDesc('n')->limit(8)->get()
+        $why = ClaimInvoice::query()->whereIn('claim_id', $claims($c['from'], $c['to'])->select('id'))->where('state', 'rejected')->selectRaw('reason, count(*) as n')->groupBy('reason')->orderByDesc('n')->orderBy('reason')->limit(8)->get()
             ->map(fn ($r) => ['label' => $r->reason ?: null, 'key' => $r->reason ? null : 'no_reason', 'value' => (int) $r->n])->all();
         $blocks[] = ['type' => 'donut', 'key' => 'reject_reasons', 'kind' => 'number', 'items' => $why];
 
@@ -388,7 +389,7 @@ class AnalysisService
 
     private static function cash(array $c): array
     {
-        $pay = fn (string $f, string $t) => Payment::query()->where('status', 'posted')->whereBetween('paid_at', [$f.' 00:00:00', $t.' 23:59:59'])->when($c['branch'], fn ($q) => $q->where('branch_id', $c['branch']));
+        $pay = fn (string $f, string $t) => Payment::query()->where('status', 'posted')->where('is_opening', false)->whereBetween('paid_at', [$f.' 00:00:00', $t.' 23:59:59'])->when($c['branch'], fn ($q) => $q->where('branch_id', $c['branch']));
         $took = fn (string $f, string $t) => round((float) $pay($f, $t)->whereIn('type', ['payment', 'advance'])->sum('amount'), 2);
         $shifts = CashierShift::query()->with('cashier:id,name')->whereBetween('opened_at', [$c['from'].' 00:00:00', $c['to'].' 23:59:59'])->when($c['branch'], fn ($q) => $q->where('branch_id', $c['branch']))->orderBy('opened_at')->get();
 
@@ -425,7 +426,7 @@ class AnalysisService
         $lines = DB::table('payroll_lines')->whereIn('run_id', $runs->pluck('id'))->where('excluded', false)->when($c['branch'], fn ($q) => $q->where('branch_id', $c['branch']));
         $cost  = round((float) (clone $lines)->selectRaw('coalesce(sum(gross + employer_insurance), 0) as t')->value('t'), 2);
         $rev   = StatementService::income($c['cid'], $c['from'], $c['to'], $c['branch'])['net_revenue'];
-        $comm  = round((float) CommissionStatement::query()->where('status', 'accrued')->whereBetween('period_end', [$c['from'], $c['to']])->sum('total'), 2);
+        $comm  = round((float) CommissionStatement::query()->inMyBranch()->where('status', 'accrued')->whereBetween('period_end', [$c['from'], $c['to']])->sum('total'), 2);
 
         $blocks = [self::kpis('summary', [
             self::kpi('headcount', Employee::query()->where('status', 'active')->when($c['branch'], fn ($q) => $q->where('branch_id', $c['branch']))->count(), null, 'number'),
@@ -440,7 +441,7 @@ class AnalysisService
         $revs = array_map(fn ($m) => StatementService::income($c['cid'], max($m.'-01', $c['from']), min(date('Y-m-t', strtotime($m.'-01')), $c['to']), $c['branch'])['net_revenue'], $months);
         $blocks[] = ['type' => 'trend', 'key' => 'payroll_vs_revenue', 'kind' => 'money', 'labels' => $months, 'series' => [['key' => 'revenue', 'data' => $revs], ['key' => 'payroll', 'data' => array_map(fn ($m) => round((float) ($byMonth[$m] ?? 0), 2), $months)]]];
 
-        $rows = (clone $lines)->groupBy('department')->selectRaw('department, count(distinct employee_id) as people, coalesce(sum(gross), 0) as gross, coalesce(sum(gross + employer_insurance), 0) as cost')->orderByDesc('cost')->get()
+        $rows = (clone $lines)->groupBy('department')->selectRaw('department, count(distinct employee_id) as people, coalesce(sum(gross), 0) as gross, coalesce(sum(gross + employer_insurance), 0) as cost')->orderByDesc('cost')->orderBy('department')->get()
             ->map(fn ($r) => ['department' => $r->department, 'people' => (int) $r->people, 'gross' => round((float) $r->gross, 2), 'cost' => round((float) $r->cost, 2)])->all();
         $blocks[] = self::table('by_department', [['department', 'department'], ['people', 'number'], ['gross', 'money'], ['cost', 'money']], $rows);
 
@@ -538,9 +539,10 @@ class AnalysisService
         return $out;
     }
 
+    /** The sales of a stretch. What was owed on day one (is_opening) was sold before the system: it is not a sale here, in any figure of these reports. */
     private static function invoiceQuery(array $c, string $from, string $to)
     {
-        return Invoice::query()->where('status', 'issued')->whereBetween('invoice_date', [$from, $to])->when($c['branch'], fn ($q) => $q->where('branch_id', $c['branch']))->when($c['only'], fn ($q) => $q->where('doctor_id', $c['only']));
+        return Invoice::query()->where('status', 'issued')->where('is_opening', false)->whereBetween('invoice_date', [$from, $to])->when($c['branch'], fn ($q) => $q->where('branch_id', $c['branch']))->when($c['only'], fn ($q) => $q->where('doctor_id', $c['only']));
     }
 
     private static function invoiceStats(array $c, string $from, string $to): array
@@ -586,6 +588,24 @@ class AnalysisService
             ->whereNotNull('arrived_at')->get(['arrived_at', 'vitals_at', 'consult_at'])->map(fn ($q) => [$q->arrived_at?->toDateTimeString(), ($q->vitals_at ?? $q->consult_at)?->toDateTimeString()])->all());
     }
 
+    /**
+     * The people who see patients. For a pinned person: the ones of their branch, and anyone else who invoiced, saw or was booked for
+     * somebody there in this stretch, so the total still holds all the revenue of the branch.
+     */
+    private static function doctorsOf(array $c)
+    {
+        $doctors = CommissionService::doctors()->with('doctorProfile.leaves')->when($c['only'], fn ($q) => $q->whereKey($c['only']));
+
+        if ($branch = Branches::pinned()) {
+            $here = Invoice::query()->where('branch_id', $branch)->where('status', 'issued')->whereBetween('invoice_date', [$c['from'], $c['to']])->whereNotNull('doctor_id')->distinct()->pluck('doctor_id')
+                ->concat(Visit::query()->where('branch_id', $branch)->whereBetween('visit_date', [$c['from'], $c['to']])->distinct()->pluck('doctor_id'))
+                ->concat(Appointment::query()->where('branch_id', $branch)->whereBetween('starts_at', [$c['from'].' 00:00:00', $c['to'].' 23:59:59'])->distinct()->pluck('doctor_id'))->unique()->all();
+            $doctors->where(fn ($q) => $q->where('branch_id', $branch)->orWhereIn('id', $here));
+        }
+
+        return $doctors->get();
+    }
+
     /** Booked minutes against working minutes, per person who sees patients, over the stretch. */
     private static function utilization(array $c): array
     {
@@ -593,7 +613,7 @@ class AnalysisService
         $booked = Appointment::query()->whereBetween('starts_at', [$c['from'].' 00:00:00', $c['to'].' 23:59:59'])->whereNotIn('status', ['cancelled', 'noshow'])->when($c['branch'], fn ($q) => $q->where('branch_id', $c['branch']))
             ->selectRaw('doctor_id, coalesce(sum(duration_minutes), 0) as m')->groupBy('doctor_id')->pluck('m', 'doctor_id');
 
-        foreach (CommissionService::doctors()->when($c['only'], fn ($q) => $q->whereKey($c['only']))->get() as $d) {
+        foreach (self::doctorsOf($c) as $d) {
             $available = 0;
             for ($day = new \DateTimeImmutable($c['from']); $day <= new \DateTimeImmutable($c['to']); $day = $day->modify('+1 day')) {
                 $available += DashboardMath::stretchMinutes(AppointmentBooking::windowsFor($d, \Illuminate\Support\Carbon::parse($day->format('Y-m-d'))));
@@ -609,8 +629,9 @@ class AnalysisService
     private static function owed(array $c): array
     {
         return DB::table('invoices as i')->join('patients as p', 'p.id', '=', 'i.patient_id')->where('i.company_id', $c['cid'])->where('i.status', 'issued')->whereRaw('(i.patient_share - i.paid_amount - i.credited_amount) > 0.004')
-            ->when($c['branch'], fn ($q) => $q->where('i.branch_id', $c['branch']))->groupBy('i.patient_id', 'p.name', 'p.name_ar', 'p.code')
-            ->selectRaw('p.name as name, p.name_ar as name_ar, p.code as code, count(*) as invoices, coalesce(sum(i.patient_share - i.paid_amount - i.credited_amount), 0) as owed')->orderByDesc('owed')->get()
+            // a pinned person collects the opening debts too (no branch), as in the invoice list
+            ->when($c['branch'], fn ($q) => $q->where(fn ($w) => $w->where('i.branch_id', $c['branch'])->when(Branches::pinned(), fn ($o) => $o->orWhereNull('i.branch_id'))))->groupBy('i.patient_id', 'p.name', 'p.name_ar', 'p.code')
+            ->selectRaw('p.name as name, p.name_ar as name_ar, p.code as code, count(*) as invoices, coalesce(sum(i.patient_share - i.paid_amount - i.credited_amount), 0) as owed')->orderByDesc('owed')->orderBy('name')->get()
             ->map(fn ($r) => ['name' => $r->name, 'name_ar' => $r->name_ar, 'code' => $r->code, 'invoices' => (int) $r->invoices, 'owed' => round((float) $r->owed, 2)])->all();
     }
 
@@ -622,14 +643,14 @@ class AnalysisService
 
         $pairs = [];
         if ($first->isNotEmpty()) {
-            $all = DB::table('visits')->where('company_id', $c['cid'])->where('status', 'finished')->whereIn('patient_id', $first->keys())->orderBy('visit_date')->get(['patient_id', 'visit_date'])->groupBy('patient_id');
+            $all = DB::table('visits')->where('company_id', $c['cid'])->where('status', 'finished')->whereIn('patient_id', $first->keys())->when(Branches::pinned(), fn ($q, $b) => $q->where('branch_id', $b))->orderBy('visit_date')->get(['patient_id', 'visit_date'])->groupBy('patient_id');
             foreach ($first as $pid => $date) {
                 $next = $all[$pid]->first(fn ($v) => $v->visit_date > $date);
                 $pairs[$pid] = [$date, $next?->visit_date];
             }
         }
 
-        $lost = DB::table('visits')->where('company_id', $c['cid'])->where('status', 'finished')->groupBy('patient_id')->havingRaw('max(visit_date) < ?', [date('Y-m-d', strtotime($c['today'].' -365 days'))])->selectRaw('patient_id')->get()->count();
+        $lost = DB::table('visits')->where('company_id', $c['cid'])->where('status', 'finished')->when(Branches::pinned(), fn ($q, $b) => $q->where('branch_id', $b))->groupBy('patient_id')->havingRaw('max(visit_date) < ?', [date('Y-m-d', strtotime($c['today'].' -365 days'))])->selectRaw('patient_id')->get()->count();
         $v = self::visitQuery($c, $c['from'], $c['to']);
         $per = (clone $v)->distinct()->count('patient_id');
 

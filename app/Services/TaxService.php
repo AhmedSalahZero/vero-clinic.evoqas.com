@@ -8,6 +8,7 @@ use App\Models\TaxFiling;
 use App\Models\TaxPayment;
 use App\Models\User;
 use App\Support\Numbering;
+use App\Support\PackageMath;
 use App\Support\VatMath;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -76,17 +77,26 @@ class TaxService
         $bf = self::vatPosition($companyId, $start->copy()->subDay()->toDateString());
         $r  = VatMath::month($m['output'], $m['input'], $bf, $m['paid']);
 
-        $sales = DB::table('invoice_lines as il')->join('invoices as i', 'i.id', '=', 'il.invoice_id')->where('i.company_id', $companyId)->where('i.status', 'issued')
+        // an invoice cancelled in a later month was a sale of its own month, and is given back in the month it was cancelled: its VAT moves the same way
+        $sales = DB::table('invoice_lines as il')->join('invoices as i', 'i.id', '=', 'il.invoice_id')->where('i.company_id', $companyId)
+            ->where(fn ($q) => $q->where('i.status', 'issued')->orWhere(fn ($w) => $w->where('i.status', 'cancelled')->whereNotNull('i.issued_at')->where('i.cancelled_at', '>', $to.' 23:59:59')))
             ->where('i.is_opening', false)->whereBetween('i.invoice_date', [$from, $to])
             ->selectRaw('coalesce(sum(case when il.taxable then il.amount - il.discount else 0 end), 0) as taxable, coalesce(sum(case when il.taxable then 0 else il.amount - il.discount end), 0) as exempt')->first();
         $credits = DB::table('credit_notes')->where('company_id', $companyId)->whereBetween('credit_date', [$from, $to])
             ->selectRaw('coalesce(sum(subtotal - discount_amount), 0) as base, coalesce(sum(vat_amount), 0) as vat')->first();
+        $cancelled = DB::table('invoices')->where('company_id', $companyId)->where('status', 'cancelled')->whereNotNull('issued_at')->where('is_opening', false)
+            ->where('invoice_date', '<', $from)->whereBetween('cancelled_at', [$from.' 00:00:00', $to.' 23:59:59'])
+            ->selectRaw('coalesce(sum(subtotal - discount_amount), 0) as base, coalesce(sum(vat_amount), 0) as vat')->first();
+        // the sessions a cancelled package never gave
+        $packs = DB::table('patient_packages')->where('company_id', $companyId)->where('status', 'cancelled')->whereBetween('closed_at', [$from.' 00:00:00', $to.' 23:59:59'])->get(['value', 'discount', 'vat', 'recognized'])
+            ->map(fn ($p) => PackageMath::cancel((float) $p->value, (float) $p->discount, (float) $p->vat, (float) $p->recognized));
 
         return $r + [
             'year' => $year, 'month' => $month, 'from' => $from, 'to' => $to,
             'charged' => $m['charged'], 'given_back' => $m['given_back'],
             'taxable_sales' => round((float) $sales->taxable, 2), 'exempt_sales' => round((float) $sales->exempt, 2),
-            'credit_notes_base' => round((float) $credits->base, 2), 'credit_notes_vat' => round((float) $credits->vat, 2),
+            'credit_notes_base' => round((float) $credits->base + (float) $cancelled->base + $packs->sum(fn ($p) => $p['unused'] - $p['discount']), 2),
+            'credit_notes_vat' => round((float) $credits->vat + (float) $cancelled->vat + $packs->sum('vat'), 2),
         ];
     }
 

@@ -19,7 +19,7 @@ const confirmDelete = () => del.delete(`/platform/organizations/${doomed.value.i
 const nameMatches = () => doomed.value && del.confirm_name.trim() === doomed.value.name.trim();
 
 const enter = (c) => router.post(`/platform/organizations/${c.id}/enter`);
-const toggle = (c) => router.patch(`/platform/organizations/${c.id}/toggle-active`, {}, { preserveScroll: true });
+const toggle = (c) => router.patch(`/platform/organizations/${c.id}/toggle-active`, { on: !c.is_active }, { preserveScroll: true });
 const state = (c) => (!c.is_active ? ['bad', 'sub_suspended'] : c.lapsed ? ['bad', 'sub_lapsed'] : c.days_left !== null && c.days_left <= props.warn_days ? ['warn', 'sub_expiring'] : ['ok', 'sub_active']);
 </script>
 

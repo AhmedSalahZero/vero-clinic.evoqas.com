@@ -218,7 +218,7 @@ class AuditorController extends Controller
             $t = ListExport::t($request);
             $ar = ListExport::locale($request) === 'ar';
 
-            return ListExport::send($request, 'chart-of-accounts', $t('au_tab_coa'), [$t('au_col_code'), $t('au_col_name'), $t('au_col_type')], $accounts->map(fn ($a) => [$a['code'], $ar && $a['name_ar'] ? $a['name_ar'] : $a['name'], $a['type']])->all(), [], [12, 44, 14]);
+            return ListExport::send($request, 'chart-of-accounts', $t('au_tab_coa'), [$t('au_col_code'), $t('au_col_name'), $t('au_col_type')], $accounts->map(fn ($a) => [$a['code'], $ar && $a['name_ar'] ? $a['name_ar'] : $a['name'], $t('au_type_'.$a['type'])])->all(), [], [12, 44, 14]);
         }
 
         return Inertia::render('Auditor/Chart', $this->base() + ['accounts' => $accounts]);

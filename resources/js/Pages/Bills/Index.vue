@@ -15,7 +15,7 @@ const { t, nm } = useT();
 const tab = ref('bills');
 const f = reactive({ q: props.filters.q, status: props.filters.status, supplier: props.filters.supplier });
 let timer;
-const refresh = () => router.get('/bills', { q: f.q || undefined, status: f.status || undefined, supplier: f.supplier || undefined }, { preserveState: true, replace: true });
+const refresh = () => router.get('/bills', { q: f.q || undefined, status: f.status || undefined, supplier: f.supplier || undefined }, { preserveScroll: true, preserveState: true, replace: true });
 const typing = () => { clearTimeout(timer); timer = setTimeout(refresh, 300); };
 const pick = (s) => { f.status = s; refresh(); };
 const badge = (s) => ({ unpaid: 'warn', part: 'info', paid: 'ok', cancelled: 'mute' }[s] ?? 'mute');

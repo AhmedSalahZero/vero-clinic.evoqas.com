@@ -22,11 +22,11 @@ class InsurerController extends Controller
     {
         $today = today();
 
-        $insurers = Insurer::query()->withCount(['patients', 'contracts'])->orderByDesc('is_active')->orderBy('name')->get();
+        $insurers = Insurer::query()->withCount(['patients', 'contracts'])->with('contracts')->orderByDesc('is_active')->orderBy('name')->get();
 
         return Inertia::render('Insurers/Index', [
-            'insurers' => $insurers->map(function (Insurer $i) {
-                $contract = $i->contractOn(today());
+            'insurers' => $insurers->map(function (Insurer $i) use ($today) {
+                $contract = $i->contracts->first(fn (InsurerContract $c) => $c->is_active && $c->starts_on->lte($today) && ($c->ends_on === null || $c->ends_on->gte($today)));
 
                 return [
                     'id' => $i->id, 'name' => $i->name, 'name_ar' => $i->name_ar, 'type' => $i->type, 'is_active' => $i->is_active,

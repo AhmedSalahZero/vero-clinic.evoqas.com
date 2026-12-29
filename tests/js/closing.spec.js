@@ -145,7 +145,7 @@ describe('closing entries (auditor area)', () => {
 });
 
 describe('the adjustment entry form', () => {
-    const fp = () => ({ tabs: ['closing'], currency: 'EGP', today: '2026-11-03', branches: [{ id: 1, name: 'Main' }], accounts: [{ code: '5300', name: 'Rent' }, { code: '2150', name: 'Accrued expenses' }] });
+    const fp = () => ({ tabs: ['closing'], currency: 'EGP', today: '2026-11-03', branch_list: [{ id: 1, name: 'Main' }], accounts: [{ code: '5300', name: 'Rent' }, { code: '2150', name: 'Accrued expenses' }] });
     const fill = async (el) => {
         const lines = qa(el, 'ce-line');
         await pick(lines[0].querySelector('[data-test="ce-account"]'), '5300');

@@ -7,7 +7,7 @@ import AnalysisBlock from '@/Components/Reports/AnalysisBlock.vue';
 import { useT } from '@/composables/useT';
 
 // An analysis report: pick the stretch and the branch, read the figures and charts, download them as Excel or print the page.
-const props = defineProps({ report: Object, tabs: Array, filters: Object, branches: Array, today: String, currency: String });
+const props = defineProps({ report: Object, tabs: Array, filters: Object, branch_list: Array, today: String, currency: String });
 const { t, nm } = useT();
 
 const f = reactive({ from: props.filters.from, to: props.filters.to, branch: props.filters.branch });
@@ -43,8 +43,8 @@ const print = () => window.print();
         <div class="row wrap" style="gap:10px;align-items:flex-end">
             <div class="fld"><label>{{ t('an_from') }}</label><input v-model="f.from" class="inp" name="from" type="date" :max="today" dir="ltr" @change="go()"></div>
             <div class="fld"><label>{{ t('an_to') }}</label><input v-model="f.to" class="inp" name="to" type="date" :max="today" dir="ltr" @change="go()"></div>
-            <div v-if="branches.length > 1" class="fld"><label>{{ t('an_branch') }}</label>
-                <select v-model="f.branch" class="inp" name="branch" @change="go()"><option value="">{{ t('an_all_branches') }}</option><option v-for="b in branches" :key="b.id" :value="b.id">{{ nm(b) }}</option></select></div>
+            <div v-if="branch_list.length > 1" class="fld"><label>{{ t('an_branch') }}</label>
+                <select v-model="f.branch" class="inp" name="branch" @change="go()"><option value="">{{ t('an_all_branches') }}</option><option v-for="b in branch_list" :key="b.id" :value="b.id">{{ nm(b) }}</option></select></div>
             <div class="chips"><button v-for="k in ['month', 'last_month', 'quarter', 'year', 'last_year']" :key="k" type="button" class="chip" :data-preset="k" @click="preset(k)">{{ t('an_preset_' + k) }}</button></div>
         </div>
         <div class="hint" style="margin-top:8px" data-vs>{{ t('an_vs', { from: report.prev.from, to: report.prev.to }) }}</div>

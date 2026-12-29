@@ -9,7 +9,7 @@ import { useT } from '@/composables/useT';
 import { resultFlag } from '@/lib/resultFlags';
 
 // One lab request (type the results) or one scan (write the report). Same screen for both.
-const props = defineProps({ inv: Object, previous: Object, suppliers: Array, steps: Array, can_start: Boolean, can_write: Boolean, can_reopen: Boolean, can_delete: Boolean, can_invoices: { type: Boolean, default: false }, base: String });
+const props = defineProps({ inv: Object, previous: Object, suppliers: Array, steps: Array, can_start: Boolean, can_write: Boolean, can_reopen: Boolean, can_delete: Boolean, can_invoices: { type: Boolean, default: false }, branch: { type: Object, default: null }, base: String });
 const { t, nm, pn } = useT();
 const page = usePage();
 
@@ -59,6 +59,8 @@ const BADGE = { requested: 'warn', sample: 'info', scanned: 'info', released: 'o
         <div v-for="(s, i) in steps" :key="s" :data-n="i + 1" :class="{ done: i < stepIndex || finished, on: i === stepIndex && !finished }">{{ t('lx_st_' + s) }}</div>
     </div>
 
+    <div v-if="branch" class="note" role="status" style="margin-bottom:16px" data-other-branch><Icon name="lock" size="sm" /><span>{{ t('lx_other_branch', { branch: nm(branch) }) }}{{ finished ? '' : ` ${t('lx_other_branch_open')}` }}</span></div>
+
     <div v-if="errors.status || errors.results || errors.findings || errors.external_cost || errors.supplier_id" class="note bad" style="margin-bottom:16px" data-errors>
         <Icon name="alert" size="sm" /><span>{{ errors.status || errors.results || errors.findings || errors.external_cost || errors.supplier_id }}</span>
     </div>
@@ -76,7 +78,7 @@ const BADGE = { requested: 'warn', sample: 'info', scanned: 'info', released: 'o
                         <tbody>
                             <tr v-for="r in inv.results" :key="r.id">
                                 <td class="b">{{ nm(r) }}</td>
-                                <td><input v-if="can_write" v-model="form.values[r.id]" class="inp sm" :name="`value-${r.id}`" :placeholder="t('lx_result_ph')" dir="ltr" autocomplete="off">
+                                <td><input v-if="can_write" v-model="form.values[r.id]" class="inp sm" style="min-width:90px" :name="`value-${r.id}`" :placeholder="t('lx_result_ph')" dir="ltr" autocomplete="off">
                                     <b v-else dir="ltr">{{ r.value ?? '—' }}</b></td>
                                 <td dir="ltr">{{ r.unit || '' }}</td>
                                 <td dir="ltr">{{ r.range }}</td>
@@ -135,7 +137,7 @@ const BADGE = { requested: 'warn', sample: 'info', scanned: 'info', released: 'o
                 </dl>
                 <div v-if="inv.charged_at" class="hint" style="margin-top:10px" data-charged>{{ t('lx_charged_note', { date: inv.charged_at }) }}
                     <Link v-if="can_invoices && inv.invoice" :href="`/invoices/${inv.invoice.id}`" class="b">{{ t('lx_charged_link') }}</Link></div>
-                <div v-else class="hint" style="margin-top:10px" data-not-charged>{{ t(isLab ? 'lx_charge_when_lab' : 'lx_charge_when_rad') }}</div>
+                <div v-else-if="!branch" class="hint" style="margin-top:10px" data-not-charged>{{ t(isLab ? 'lx_charge_when_lab' : 'lx_charge_when_rad') }}</div>
                 <div v-if="inv.from_visit" class="hint" style="margin-top:10px">{{ t('lx_from_visit', { date: inv.visit_date }) }}</div>
                 <div v-else class="note" style="margin-top:12px"><Icon name="info" size="sm" /><span>{{ t('lx_walkin_note') }}</span></div>
             </Card>

@@ -62,23 +62,20 @@ class AttentionService
 
         if ($mine('unpaid_old')) {
             $r = Invoice::query()->where('status', 'issued')->whereDate('invoice_date', '<=', $today->copy()->subDays(30))->whereRaw('(patient_share - paid_amount - credited_amount) > 0.004')
-                ->when($branch, fn ($q) => $q->where('branch_id', $branch))->selectRaw('count(*) as c, coalesce(sum(patient_share - paid_amount - credited_amount), 0) as s')->first();
+                ->when(Branches::pinned() !== null, fn ($q) => $q->inMyBranch(), fn ($q) => $q->when($branch, fn ($w) => $w->where('branch_id', $branch)))->selectRaw('count(*) as c, coalesce(sum(patient_share - paid_amount - credited_amount), 0) as s')->first();
             $add('unpaid_old', 'warn', (int) $r->c, (float) $r->s, '/invoices');
         }
 
         if ($mine('claims_rejected') && $company->hasFeature('insurance')) {
-            $add('claims_rejected', 'bad', Claim::query()->where('status', 'rejected')->count(), null, '/claims');
+            $add('claims_rejected', 'bad', Claim::query()->inMyBranch()->where('status', 'rejected')->count(), null, '/claims');
         }
 
         if ($mine('bills_due')) {
             [$n, $sum] = [0, 0.0];
             $limit = $today->copy()->addDays(7)->toDateString();
 
-            foreach (SupplierBill::query()->where('status', 'posted')->whereRaw('payable - paid_amount > 0.004')->get() as $b) {
-                $next = collect($b->plan())->first(fn ($r) => $r['remaining'] > 0.004);
-                [$due, $amount] = $next ? [$next['due_date'], $next['remaining']] : [($b->due_date ?? $b->bill_date)->toDateString(), $b->balance()];
-
-                if ($due <= $limit) {
+            foreach (SupplierBill::query()->inMyBranch()->where('status', 'posted')->whereRaw('payable - paid_amount > 0.004')->with('installments')->get() as $b) {
+                if (($amount = $b->dueBy($limit)) > 0.004) {
                     $n++;
                     $sum += $amount;
                 }
@@ -87,11 +84,11 @@ class AttentionService
         }
 
         if ($mine('loans_due')) {
-            $due = LoanInstallment::query()->where('status', 'due')->whereDate('due_date', '<=', $today->copy()->addDays(7))->whereIn('loan_id', Loan::query()->where('status', 'active')->pluck('id'))->get();
+            $due = LoanInstallment::query()->inMyBranch()->where('status', 'due')->whereDate('due_date', '<=', $today->copy()->addDays(7))->whereIn('loan_id', Loan::query()->where('status', 'active')->pluck('id'))->get();
             $add('loans_due', 'warn', $due->count(), (float) $due->sum(fn ($i) => $i->total()), '/assets?tab=financing');
         }
 
-        if ($mine('depreciation_due')) {
+        if ($mine('depreciation_due') && Branches::pinned() === null) {   // one entry for every branch: not for a pinned person
             $p = AssetService::preview(DepreciationMath::previousMonth($today->format('Y-m')));
             $add('depreciation_due', 'warn', count($p['rows']), $p['total'], '/assets?tab=depreciation');
         }
@@ -109,15 +106,15 @@ class AttentionService
         }
 
         if ($mine('shift_open_old')) {
-            $add('shift_open_old', 'bad', CashierShift::query()->where('status', 'open')->where('opened_at', '<', $today->copy()->startOfDay())->when($branch, fn ($q) => $q->where('branch_id', $branch))->count(), null, '/cashier');
+            $add('shift_open_old', 'bad', CashierShift::query()->where('status', 'open')->where('opened_at', '<', $today->copy()->startOfDay())->inCurrentBranch()->count(), null, '/cashier');
         }
 
         if ($mine('leave_waiting')) {
-            $add('leave_waiting', 'warn', LeaveRequest::query()->where('status', 'pending')->count(), null, '/attendance');
+            $add('leave_waiting', 'warn', LeaveRequest::query()->inMyBranch()->where('status', 'pending')->count(), null, '/attendance');
         }
 
         if ($mine('documents_expiring')) {
-            $add('documents_expiring', 'warn', EmployeeDocument::query()->whereNotNull('expires_on')->whereDate('expires_on', '<=', $today->copy()->addDays(30))->count(), null, '/employees');
+            $add('documents_expiring', 'warn', EmployeeDocument::query()->whereIn('employee_id', Employee::query()->active()->when(Branches::pinned(), fn ($q, $b) => $q->where('branch_id', $b))->select('id'))->whereNotNull('expires_on')->whereDate('expires_on', '<=', $today->copy()->addDays(30))->count(), null, '/employees');
         }
 
         if ($mine('results_waiting') && ($company->hasFeature('lab') || $company->hasFeature('radiology'))) {

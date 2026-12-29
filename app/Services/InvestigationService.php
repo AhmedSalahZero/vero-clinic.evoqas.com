@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Models\Company;
 use App\Models\ExpenseCategory;
 use App\Models\Investigation;
 use App\Models\InvestigationResult;
@@ -16,6 +15,7 @@ use App\Models\VisitOrder;
 use App\Models\VisitService;
 use App\Support\InvestigationFlow;
 use App\Support\Numbering;
+use App\Support\OneAtATime;
 use App\Support\ResultFlags;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -55,9 +55,7 @@ class InvestigationService
         /** @var Service $service */
         $service = $d['service'];
 
-        return DB::transaction(function () use ($d, $service, $by) {
-            Company::query()->whereKey($service->company_id)->lockForUpdate()->first();
-
+        return OneAtATime::run($service->company_id, function () use ($d, $service, $by) {
             $now = now();
             $inv = Investigation::withoutGlobalScopes()->create([
                 'company_id' => $service->company_id, 'branch_id' => $d['branch_id'] ?? null, 'patient_id' => $d['patient_id'],
@@ -111,7 +109,7 @@ class InvestigationService
      */
     public static function syncOrders(Visit $visit, array $serviceIds, ?User $by = null): void
     {
-        DB::transaction(function () use ($visit, $serviceIds, $by) {
+        OneAtATime::run($visit->company_id, function () use ($visit, $serviceIds, $by) {
             $wanted   = collect($serviceIds)->map(fn ($id) => (int) $id)->unique()->values();
             $existing = VisitOrder::withoutGlobalScopes()->where('visit_id', $visit->id)->orderBy('id')->get()->keyBy('service_id');
 
@@ -174,11 +172,12 @@ class InvestigationService
     /** The sample is taken / the scan is done. */
     public static function start(Investigation $inv, User $by): Investigation
     {
-        if ($inv->status !== InvestigationFlow::first($inv->kind)) {
-            throw ValidationException::withMessages(['status' => __('ui.lx_already_started')]);
-        }
+        OneAtATime::run($inv->company_id, function () use ($inv, $by) {
+            $inv->refresh();
+            if ($inv->status !== InvestigationFlow::first($inv->kind)) {
+                throw ValidationException::withMessages(['status' => __('ui.lx_already_started')]);
+            }
 
-        DB::transaction(function () use ($inv, $by) {
             $inv->update(['status' => InvestigationFlow::middle($inv->kind), 'started_at' => now(), 'started_by' => $by->id]);
             InvestigationBilling::charge($inv, $by);
         });
@@ -278,8 +277,9 @@ class InvestigationService
             throw ValidationException::withMessages(['external_cost' => __('ui.lx_need_outside')]);
         }
 
-        return DB::transaction(function () use ($inv, $by) {
+        return OneAtATime::run($inv->company_id, function () use ($inv, $by) {
             $inv = Investigation::withoutGlobalScopes()->whereKey($inv->id)->lockForUpdate()->firstOrFail();
+            self::assertOpen($inv);
 
             if ($inv->external && ! $inv->supplier_bill_id) {
                 $bill = PayablesService::recordBill($by, [

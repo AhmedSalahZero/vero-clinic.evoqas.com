@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\App;
 
 use App\Http\Controllers\Controller;
+use App\Models\Branch;
 use App\Models\Investigation;
 use App\Models\InvestigationFile;
 use App\Models\InvestigationResult;
@@ -15,6 +16,7 @@ use App\Services\InvestigationService;
 use App\Support\Branches;
 use App\Support\InvestigationFlow;
 use App\Support\Navigation;
+use App\Support\OneAtATime;
 use App\Support\ResultFlags;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -95,7 +97,10 @@ class InvestigationController extends Controller
             return response()->json(['patients' => []]);
         }
 
-        $found = Patient::query()->where(fn ($w) => $w->where('name', 'like', "%{$q}%")->orWhere('name_ar', 'like', "%{$q}%")->orWhere('code', 'like', "%{$q}%")->orWhere('phone', 'like', "%{$q}%"))
+        $digits = Patient::phoneInSearch($q);
+
+        $found = Patient::query()->where(fn ($w) => $w->where('name', 'like', "%{$q}%")->orWhere('name_ar', 'like', "%{$q}%")->orWhere('code', 'like', "%{$q}%")->orWhere('phone', 'like', "%{$q}%")
+            ->when($digits, fn ($b) => $b->orWhere('phone_normal', 'like', "%{$digits}%")))
             ->orderByDesc('id')->limit(8)->get(['id', 'code', 'name', 'name_ar', 'phone']);
 
         return response()->json(['patients' => $found->map(fn (Patient $p) => ['id' => $p->id, 'code' => $p->code, 'name' => $p->name, 'name_ar' => $p->name_ar, 'phone' => $p->phone])->values()]);
@@ -124,8 +129,11 @@ class InvestigationController extends Controller
     {
         $this->gate($investigation);
         $user = auth()->user();
+        $mine = Branches::allows($investigation->branch_id);
 
-        InvestigationService::ensureResults($investigation);
+        if ($mine) {
+            InvestigationService::ensureResults($investigation);
+        }
         $investigation->load(['patient', 'orderedBy:id,name', 'startedBy:id,name', 'releasedBy:id,name', 'supplier:id,name,name_ar', 'bill:id,number', 'results', 'files', 'visit:id,visit_date']);
 
         $open = $investigation->isOpen();
@@ -133,14 +141,15 @@ class InvestigationController extends Controller
         return Inertia::render('Investigations/Show', [
             'inv'      => $this->detail($investigation),
             'previous' => $this->previous($investigation),
-            'suppliers' => $open && InvestigationFlow::mayWrite($user->role)
+            'suppliers' => $mine && $open && InvestigationFlow::mayWrite($user->role)
                 ? Supplier::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'name_ar'])->all() : [],
             'steps'    => InvestigationFlow::statuses($investigation->kind),
-            'can_start'  => $open && $investigation->status === InvestigationFlow::first($investigation->kind) && InvestigationFlow::mayStart($user->role),
-            'can_write'  => $open && InvestigationFlow::mayWrite($user->role),
-            'can_reopen' => $investigation->isFinished() && InvestigationFlow::mayWrite($user->role),
-            'can_delete' => $investigation->visit_id === null && $investigation->status === InvestigationFlow::first($investigation->kind) && InvestigationFlow::mayWrite($user->role),
+            'can_start'  => $mine && $open && $investigation->status === InvestigationFlow::first($investigation->kind) && InvestigationFlow::mayStart($user->role),
+            'can_write'  => $mine && $open && InvestigationFlow::mayWrite($user->role),
+            'can_reopen' => $mine && $investigation->isFinished() && InvestigationFlow::mayWrite($user->role),
+            'can_delete' => $mine && $investigation->visit_id === null && $investigation->status === InvestigationFlow::first($investigation->kind) && InvestigationFlow::mayWrite($user->role),
             'can_invoices' => Navigation::allows($user, 'invoices'),
+            'branch'   => $mine ? null : Branch::query()->whereKey($investigation->branch_id)->first(['name', 'name_ar']),
             'base'     => $investigation->kind === 'lab' ? '/lab' : '/radiology',
         ]);
     }
@@ -150,6 +159,7 @@ class InvestigationController extends Controller
     {
         $this->gate($investigation);
         abort_unless(InvestigationFlow::mayStart(auth()->user()->role), 403, __('errors.forbidden'));
+        Branches::assertAllows($investigation->branch_id);
 
         InvestigationService::start($investigation, auth()->user());
         Audit::record('investigation.started', "Started {$investigation->number}", $investigation, ['number' => $investigation->number]);
@@ -161,7 +171,7 @@ class InvestigationController extends Controller
     public function save(Request $request, Investigation $investigation): RedirectResponse
     {
         $this->write($investigation);
-        $this->persist($request, $investigation);
+        OneAtATime::run($investigation->company_id, fn () => $this->persist($request, $investigation->refresh()));
 
         return back()->with('success', __('ui.lx_saved'));
     }
@@ -172,8 +182,21 @@ class InvestigationController extends Controller
         $this->write($investigation);
 
         // what was typed is kept even when the release is refused (for example a missing result)
-        $this->persist($request, $investigation);
-        InvestigationService::release($investigation->refresh(), auth()->user());
+        $refused = OneAtATime::run($investigation->company_id, function () use ($request, $investigation) {
+            $this->persist($request, $investigation->refresh());
+
+            try {
+                InvestigationService::release($investigation->refresh(), auth()->user());
+            } catch (ValidationException $e) {
+                return $e;
+            }
+
+            return null;
+        });
+
+        if ($refused) {
+            throw $refused;
+        }
 
         Audit::record('investigation.released', "Released {$investigation->number} {$investigation->name}", $investigation, ['number' => $investigation->number, 'outside' => (bool) $investigation->external]);
 
@@ -194,10 +217,13 @@ class InvestigationController extends Controller
     public function destroy(Investigation $investigation): RedirectResponse
     {
         $this->write($investigation);
-        abort_unless($investigation->visit_id === null && $investigation->status === InvestigationFlow::first($investigation->kind), 422, __('ui.lx_cannot_remove'));
-
         $base = $investigation->kind === 'lab' ? '/lab' : '/radiology';
-        InvestigationService::deleteRecord($investigation);
+
+        OneAtATime::run($investigation->company_id, function () use ($investigation) {
+            $investigation->refresh();
+            abort_unless($investigation->visit_id === null && $investigation->status === InvestigationFlow::first($investigation->kind), 422, __('ui.lx_cannot_remove'));
+            InvestigationService::deleteRecord($investigation);
+        });
         Audit::record('investigation.removed', "Removed {$investigation->number}", null, ['number' => $investigation->number]);
 
         return redirect($base)->with('success', __('ui.lx_removed'));
@@ -322,10 +348,13 @@ class InvestigationController extends Controller
 
     // ── helpers ─────────────────────────────────────────────────────────
 
-    /** Who may open this request: the menu entry of its kind. */
+    /** Who may open this request: the menu entry of its kind, and for a request of another branch the clinical record too. */
     private function gate(Investigation $inv): void
     {
-        abort_unless(Navigation::allows(auth()->user(), self::MODULE[$inv->kind] ?? '-'), 403, __('errors.forbidden'));
+        $user = auth()->user();
+
+        abort_unless(Navigation::allows($user, self::MODULE[$inv->kind] ?? '-'), 403, __('errors.forbidden'));
+        abort_unless(Branches::allows($inv->branch_id) || Navigation::can($user, 'clinical'), 403, __('errors.forbidden'));
     }
 
     /** Who may type, attach, release or correct. */
@@ -333,6 +362,7 @@ class InvestigationController extends Controller
     {
         $this->gate($inv);
         abort_unless(InvestigationFlow::mayWrite(auth()->user()->role), 403, __('errors.forbidden'));
+        Branches::assertAllows($inv->branch_id);
     }
 
     private function editTests(): void
@@ -384,9 +414,9 @@ class InvestigationController extends Controller
             'findings' => $i->findings, 'impression' => $i->impression, 'comment' => $i->comment,
             'external_cost' => $i->external_cost === null ? null : (float) $i->external_cost, 'external_ref' => $i->external_ref,
             'supplier' => $i->supplier ? ['id' => $i->supplier->id, 'name' => $i->supplier->name, 'name_ar' => $i->supplier->name_ar] : null,
-            'bill' => $i->bill ? ['id' => $i->bill->id, 'number' => $i->bill->number] : null,
+            'bill' => Branches::canSee($i->bill) ? ['id' => $i->bill->id, 'number' => $i->bill->number] : null,
             'charged_at' => $i->charged_at?->toDateString(),
-            'invoice' => $i->invoice_id && ($inv = \App\Models\Invoice::query()->find($i->invoice_id)) ? ['id' => $inv->id, 'number' => $inv->number, 'status' => $inv->status] : null,
+            'invoice' => $i->invoice_id && ($inv = \App\Models\Invoice::query()->inMyBranch()->find($i->invoice_id)) ? ['id' => $inv->id, 'number' => $inv->number, 'status' => $inv->status] : null,
             'patient_full' => $i->patient ? ['gender' => $i->patient->gender, 'age' => $i->patient->age, 'allergies' => $i->patient->allergies] : null,
             'results' => $i->results->map(fn (InvestigationResult $r) => [
                 'id' => $r->id, 'name' => $r->name, 'name_ar' => $r->name_ar, 'unit' => $r->unit, 'ref_low' => $r->ref_low, 'ref_high' => $r->ref_high,

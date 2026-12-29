@@ -41,6 +41,21 @@ final class JournalSources
         \App\Models\TaxPayment::class => 'tax_payment',
         \App\Models\YearClosing::class => 'year_closing',
         \App\Models\AdjustmentEntry::class => 'adjustment',
+        \App\Models\PayrollRun::class => 'payroll',
+        \App\Models\PayrollPayment::class => 'payroll_payment',
+        \App\Models\CommissionStatement::class => 'commission',
+        \App\Models\DoctorPayment::class => 'commission_payment',
+        \App\Models\FixedAsset::class => 'asset',
+        \App\Models\DepreciationRun::class => 'depreciation',
+        \App\Models\Loan::class => 'loan',
+    ];
+
+    /** The screen each document opens on. */
+    private const SCREENS = [
+        'invoice' => 'invoices', 'payment' => 'invoices', 'credit_note' => 'invoices', 'claim' => 'claims', 'claim_payment' => 'claims', 'claim_writeoff' => 'claims',
+        'package' => 'packages', 'package_session' => 'packages', 'opening' => 'opening', 'expense' => 'expenses', 'bill' => 'payables', 'bill_payment' => 'payables',
+        'tax_payment' => 'tax', 'year_closing' => 'closing', 'adjustment' => 'closing',
+        'payroll' => 'payroll', 'payroll_payment' => 'payroll', 'commission' => 'doctors', 'commission_payment' => 'doctors', 'asset' => 'assets', 'depreciation' => 'assets', 'loan' => 'assets',
     ];
 
     public static function kind(?string $class): string
@@ -79,6 +94,7 @@ final class JournalSources
                 'invoice', 'payment', 'credit_note', 'package' => ['patient:id,name,name_ar'],
                 'claim' => ['insurer:id,name,name_ar'],
                 'bill' => ['supplier:id,name,name_ar'],
+                'commission', 'commission_payment' => ['doctor'],
                 'bill_payment' => ['bill.supplier:id,name,name_ar'],
                 default => [],
             };
@@ -86,13 +102,66 @@ final class JournalSources
                 $models->load($loads);
             }
 
+            $opens = self::opens($kind, $models);
+
             foreach ($group as $e) {
                 $m = $models->get($e->source_id);
                 $out[$e->id] = $m ? self::one($kind, $m) : ['kind' => $kind, 'number' => null, 'url' => null, 'party' => null];
+                if ($m && ! $opens->has($m->id)) {
+                    $out[$e->id]['url'] = null;
+                }
             }
         }
 
         return $out;
+    }
+
+    /**
+     * The documents this person may open: the screen is theirs, and the record behind the link is of their branch. One query for the group.
+     *
+     * @return Collection<int, mixed> keyed by document id
+     */
+    private static function opens(string $kind, Collection $models): Collection
+    {
+        $user = auth()->user();
+
+        if (! isset(self::SCREENS[$kind]) || ! Navigation::allows($user, self::SCREENS[$kind])) {
+            return collect();
+        }
+
+        // a package of another branch opens for whoever has the patients screen
+        if (Branches::pinned() === null || (in_array($kind, ['package', 'package_session'], true) && Navigation::allows($user, 'patients'))) {
+            return $models;
+        }
+
+        $record = match ($kind) {
+            'invoice' => fn ($m) => [Invoice::class, $m->id],
+            'payment' => fn ($m) => $m->invoice_id ? [Invoice::class, $m->invoice_id] : [Payment::class, $m->id],
+            'credit_note' => fn ($m) => [CreditNote::class, $m->id],
+            'claim' => fn ($m) => [Claim::class, $m->id],
+            'claim_payment', 'claim_writeoff' => fn ($m) => [Claim::class, $m->claim_id],
+            'package' => fn ($m) => [PatientPackage::class, $m->id],
+            'package_session' => fn ($m) => [PatientPackage::class, $m->patient_package_id],
+            'expense' => fn ($m) => [Expense::class, $m->id],
+            'bill' => fn ($m) => [SupplierBill::class, $m->id],
+            'bill_payment' => fn ($m) => [SupplierBill::class, $m->supplier_bill_id],
+            'asset' => fn ($m) => [\App\Models\FixedAsset::class, $m->id],
+            'loan' => fn ($m) => [\App\Models\Loan::class, $m->id],
+            default => null,   // a list or a page of the whole group
+        };
+        if (in_array($kind, ['commission', 'commission_payment'], true)) {   // it opens on the page of the doctor, which is of the doctor's own branch
+            return $models->filter(fn ($m) => $m->doctor?->branch_id === Branches::pinned());
+        }
+        if ($kind === 'depreciation') {   // one entry for every branch: not for a pinned person
+            return collect();
+        }
+        if ($record === null) {
+            return $models;
+        }
+
+        $seen = $models->map($record)->groupBy(0)->map(fn ($pairs, $class) => $class::query()->inMyBranch()->whereIn('id', $pairs->pluck(1)->unique())->pluck('id')->flip());
+
+        return $models->filter(fn ($m) => $seen[$record($m)[0]]->has($record($m)[1]));
     }
 
     private static function one(string $kind, $m): array
@@ -116,6 +185,12 @@ final class JournalSources
             'tax_payment'     => ['kind' => $kind, 'number' => $m->number, 'url' => '/tax', 'party' => null],
             'year_closing'    => ['kind' => $kind, 'number' => (string) $m->year, 'url' => '/auditor/closing', 'party' => null],
             'adjustment'      => ['kind' => $kind, 'number' => $m->number, 'url' => "/auditor/closing/adjustments/{$m->id}", 'party' => null],
+            'payroll'         => ['kind' => $kind, 'number' => $m->number, 'url' => "/payroll/{$m->id}", 'party' => null],
+            'payroll_payment' => ['kind' => $kind, 'number' => $m->number, 'url' => "/payroll/{$m->run_id}", 'party' => null],
+            'commission', 'commission_payment' => ['kind' => $kind, 'number' => $m->number, 'url' => "/doctors/{$m->user_id}", 'party' => $party($m->doctor)],
+            'asset'           => ['kind' => $kind, 'number' => $m->code, 'url' => "/assets/{$m->id}", 'party' => null],
+            'depreciation'    => ['kind' => $kind, 'number' => $m->number, 'url' => '/assets?tab=depreciation', 'party' => null],
+            'loan'            => ['kind' => $kind, 'number' => $m->code, 'url' => '/assets?tab=financing', 'party' => null],
             default           => ['kind' => $kind, 'number' => null, 'url' => null, 'party' => null],
         };
     }

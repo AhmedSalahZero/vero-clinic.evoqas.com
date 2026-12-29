@@ -20,7 +20,7 @@ const slices = computed(() => donutSlices(items.value, 70, 46));
         <svg viewBox="-80 -80 160 160" width="150" height="150" role="img" :aria-label="title" data-chart="donut">
             <circle v-if="!slices.length" r="58" fill="none" stroke="var(--line)" stroke-width="24" />
             <path v-for="(s, i) in slices" :key="i" :d="s.d" :fill="s.item.color" data-slice><title>{{ s.item.name }} · {{ format(s.item.value) }} · {{ s.percent }}%</title></path>
-            <text x="0" y="2" text-anchor="middle" style="font-size:15px;font-weight:700">{{ center }}</text>
+            <text x="0" y="2" text-anchor="middle" style="font-size:15px;font-weight:700;fill:var(--ink)">{{ center }}</text>
             <text x="0" y="18" text-anchor="middle" style="font-size:9px;fill:var(--faint)">{{ sub }}</text>
         </svg>
         <div class="col" style="gap:6px;min-width:130px;flex:1">

@@ -5,6 +5,7 @@ import PageHeader from '@/Components/PageHeader.vue';
 import Card from '@/Components/Card.vue';
 import Icon from '@/Components/Icon.vue';
 import LineChart from '@/Components/LineChart.vue';
+import CreditSources from '@/Components/CreditSources.vue';
 import { useT } from '@/composables/useT';
 import { money, today } from '@/lib/format';
 
@@ -16,6 +17,7 @@ const props = defineProps({
     upcoming: { type: Array, default: () => [] }, can_book: { type: Boolean, default: false },
     summary: { type: Object, default: () => ({ visits: 0, last_visit: null }) }, history: { type: Object, default: null },
     invoices: { type: Array, default: () => [] }, can_invoices: { type: Boolean, default: false }, credit: { type: Object, default: null }, packages: { type: Array, default: () => [] },
+    show_due: { type: Boolean, default: false },   // somebody who works in one branch: records of the others carry `elsewhere`, the name of their branch
 });
 const { t, pn, nm } = useT();
 
@@ -105,7 +107,7 @@ const remove = (d) => router.delete(`/patients/${props.patient.id}/documents/${d
             <Card v-if="can_clinical" :title="t('pt_card_recent')" acc="teal">
                 <div v-for="v in (history?.visits ?? []).slice(0, 3)" :key="v.id" class="visitrow">
                     <Link :href="`/visits/${v.id}`" class="b" dir="ltr">{{ v.date }}</Link>
-                    <span class="mute small"> · {{ v.doctor }}</span>
+                    <span class="mute small"> · {{ v.doctor }}</span><span v-if="v.elsewhere" class="bd mute nodot" data-elsewhere style="margin-inline-start:6px">{{ nm(v.elsewhere) }}</span>
                     <div class="chips" style="margin-top:4px"><span v-for="d in v.diagnoses" :key="d" class="chip on">{{ d }}</span><span v-if="!v.diagnoses.length" class="small mute">{{ v.complaint }}</span></div>
                 </div>
                 <div v-if="!(history?.visits ?? []).length" class="empty">{{ t('pt_empty_visits') }}</div>
@@ -152,7 +154,7 @@ const remove = (d) => router.delete(`/patients/${props.patient.id}/documents/${d
             </Card>
             <Card v-if="can_clinical" :title="t('lx_pt_title')" acc="teal" data-card="tests">
                 <div v-for="x in tests" :key="x.id" class="row" style="padding:6px 0;gap:10px">
-                    <component :is="x.can_open ? Link : 'span'" :href="x.can_open ? `/investigations/${x.id}` : undefined" class="b">{{ nm(x) }}</component>
+                    <component :is="x.can_open ? Link : 'span'" :href="x.can_open ? `/investigations/${x.id}` : undefined" class="b">{{ nm(x) }}</component><span v-if="x.elsewhere" class="bd mute nodot" data-elsewhere>{{ nm(x.elsewhere) }}</span>
                     <span class="sp"></span>
                     <span v-if="x.abnormal" class="bd bad nodot">{{ t('lx_abnormal_tag') }}</span>
                     <span class="bd nodot" :class="x.status === 'released' || x.status === 'reported' ? 'ok' : 'warn'">{{ t('lx_st_' + x.status) }}</span>
@@ -163,7 +165,7 @@ const remove = (d) => router.delete(`/patients/${props.patient.id}/documents/${d
                 <div v-for="u in upcoming" :key="u.id" class="row" style="padding:6px 0;gap:10px">
                     <Icon name="calendar" size="sm" />
                     <div style="flex:1;min-width:0"><div class="b" dir="ltr" style="text-align:start">{{ u.date }} · {{ u.time }}</div>
-                        <div class="small mute">{{ t('ap_upcoming_with', { doctor: u.doctor }) }}<template v-if="u.service"> · {{ nm(u.service) }}</template></div></div>
+                        <div class="small mute">{{ t('ap_upcoming_with', { doctor: u.doctor }) }}<template v-if="u.service"> · {{ nm(u.service) }}</template></div></div><span v-if="u.elsewhere" class="bd mute nodot" data-elsewhere>{{ nm(u.elsewhere) }}</span>
                 </div>
                 <div v-if="!upcoming.length" class="small mute">{{ t('pt_empty_upcoming') }}</div>
             </Card>
@@ -179,7 +181,7 @@ const remove = (d) => router.delete(`/patients/${props.patient.id}/documents/${d
         <div v-if="(history?.visits ?? []).length" class="tl">
             <div v-for="v in history.visits" :key="v.id" class="ev" :style="{ '--c': v.status === 'finished' ? 'var(--blue)' : 'var(--violet)' }">
                 <div class="d" dir="ltr" style="text-align:start">{{ v.date }}<span v-if="v.status !== 'finished'" class="bd vio nodot" style="margin-inline-start:8px">{{ t('pt_tl_open') }}</span></div>
-                <div class="t"><Link :href="`/visits/${v.id}`">{{ v.doctor }}</Link><span v-if="v.bp" class="mute small" dir="ltr"> · {{ v.bp }} mmHg</span></div>
+                <div class="t"><Link :href="`/visits/${v.id}`">{{ v.doctor }}</Link><span v-if="v.bp" class="mute small" dir="ltr"> · {{ v.bp }} mmHg</span><span v-if="v.elsewhere" class="bd mute nodot" data-elsewhere style="margin-inline-start:6px">{{ nm(v.elsewhere) }}</span></div>
                 <div v-if="v.complaint" class="small">{{ v.complaint }}</div>
                 <div v-if="v.diagnoses.length" class="chips" style="margin-top:4px"><span v-for="d in v.diagnoses" :key="d" class="chip on">{{ d }}</span></div>
                 <div v-if="v.plan" class="small mute" style="margin-top:4px">{{ v.plan }}</div>
@@ -217,23 +219,25 @@ const remove = (d) => router.delete(`/patients/${props.patient.id}/documents/${d
                 <button v-if="credit.balance > 0" type="button" class="btn line sm" @click="startRefund">{{ t('pc_refund') }}</button>
             </template></div>
         <div v-if="credit.can_receive && !credit.has_shift" class="small mute" style="margin-top:8px">{{ t('py_no_shift') }} <Link href="/cashier" class="b">{{ t('py_open_shift') }}</Link></div>
+        <CreditSources :sources="credit.sources" />
     </Card>
     <Card v-if="cur === 'bill' && packages.length" :title="t('pt_packages')" acc="teal" class="mb" pad0>
-        <table class="tbl dense"><tbody>
-            <tr v-for="k in packages" :key="k.id"><td><Link :href="`/packages/${k.id}`" class="b">{{ nm(k) }}</Link><div class="xs mute" dir="ltr" style="text-align:start">{{ k.number }}</div></td>
+        <div class="tw"><table class="tbl dense"><tbody>
+            <tr v-for="k in packages" :key="k.id"><td><Link :href="`/packages/${k.id}`" class="b">{{ nm(k) }}</Link><span v-if="k.elsewhere" class="bd mute nodot" data-elsewhere style="margin-inline-start:6px">{{ nm(k.elsewhere) }}</span><div class="xs mute" dir="ltr" style="text-align:start">{{ k.number }}</div></td>
                 <td class="num" dir="ltr">{{ k.used }} / {{ k.total }}</td><td><span class="bd nodot" :class="{ active: 'ok', completed: 'mute', expired: 'warn', cancelled: 'bad' }[k.status]">{{ t('pk_state_' + k.status) }}</span></td></tr>
-        </tbody></table>
+        </tbody></table></div>
     </Card>
     <Card v-if="cur === 'bill'" :title="t('pt_tab_bill')" acc="green" pad0>
         <div v-if="invoices.length" class="tw" style="border:0;box-shadow:none">
             <table class="tbl">
-                <thead><tr><th>{{ t('inv_col_no') }}</th><th class="num">{{ t('inv_col_total') }}</th><th class="num">{{ t('inv_col_patient_share') }}</th><th class="num">{{ t('inv_col_insurer_share') }}</th><th>{{ t('inv_col_status') }}</th></tr></thead>
+                <thead><tr><th>{{ t('inv_col_no') }}</th><th class="num">{{ t('inv_col_total') }}</th><th class="num">{{ t('inv_col_patient_share') }}</th><th class="num">{{ t('inv_col_insurer_share') }}</th><th v-if="show_due" class="num">{{ t('inv_col_due') }}</th><th>{{ t('inv_col_status') }}</th></tr></thead>
                 <tbody>
                     <tr v-for="i in invoices" :key="i.id">
-                        <td><Link :href="`/invoices/${i.id}`" class="b" dir="ltr" style="text-align:start">{{ i.number ?? t('inv_no_number') }}</Link><div class="xs mute" dir="ltr" style="text-align:start">{{ i.date }}</div></td>
+                        <td><component :is="i.elsewhere ? 'span' : Link" :href="i.elsewhere ? undefined : `/invoices/${i.id}`" class="b" dir="ltr" style="text-align:start">{{ i.number ?? t('inv_no_number') }}</component><span v-if="i.elsewhere" class="bd mute nodot" data-elsewhere style="margin-inline-start:6px">{{ nm(i.elsewhere) }}</span><div class="xs mute" dir="ltr" style="text-align:start">{{ i.date }}</div></td>
                         <td class="num" dir="ltr"><b>{{ money(i.total) }}</b> <span class="xs mute">{{ i.currency }}</span></td>
                         <td class="num" dir="ltr">{{ money(i.patient_share) }}</td>
                         <td class="num" dir="ltr">{{ i.insurer_share ? money(i.insurer_share) : '—' }}</td>
+                        <td v-if="show_due" class="num" dir="ltr" data-due><b :class="{ neg: i.due > 0 }">{{ i.due === null ? '—' : money(i.due) }}</b> <span v-if="i.due !== null" class="xs mute">{{ credit?.currencies.main }}</span></td>
                         <td><span class="bd" :class="{ draft: 'mute', issued: 'ok', cancelled: 'bad' }[i.status]">{{ t('inv_status_' + i.status) }}</span></td>
                     </tr>
                 </tbody>

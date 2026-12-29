@@ -10,9 +10,9 @@ use App\Models\InvoiceLine;
 use App\Models\User;
 use App\Support\CreditMath;
 use App\Support\Numbering;
+use App\Support\OneAtATime;
 use App\Support\PaymentMath;
 use App\Support\RefundLimits;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -34,7 +34,7 @@ class CreditNoteService
      */
     public static function issue(Invoice $invoice, User $by, array $d): CreditNote
     {
-        return DB::transaction(function () use ($invoice, $by, $d) {
+        return OneAtATime::run($invoice->company_id, function () use ($invoice, $by, $d) {
             $invoice = Invoice::query()->whereKey($invoice->id)->lockForUpdate()->firstOrFail();
             abort_unless($invoice->isIssued(), 422, __('ui.bl_not_issued'));
             abort_if($invoice->is_opening, 422, __('ui.ob_invoice_protected'));

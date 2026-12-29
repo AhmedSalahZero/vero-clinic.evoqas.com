@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Models\YearClosing;
 use App\Support\ClosingMath;
 use App\Support\JournalMath;
+use App\Support\OneAtATime;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -107,25 +108,27 @@ class PeriodClosing
         $cid = (int) $user->company_id;
         $key = self::key($year, $month);
 
-        if (! ClosingMath::hasEnded($key, today()->toDateString())) {
-            throw ValidationException::withMessages(['month' => __('ui.me_not_ended')]);
-        }
-        if (in_array($key, self::closedKeys($cid), true)) {
-            throw ValidationException::withMessages(['month' => __('ui.me_already_closed')]);
-        }
-        $open = self::openCount(self::checklist($cid, $year, $month));
-        if ($open > 0 && ! $acknowledged) {
-            throw ValidationException::withMessages(['acknowledge' => __('ui.me_items_open', ['n' => $open])]);
-        }
+        return OneAtATime::run($cid, function () use ($user, $year, $month, $acknowledged, $cid, $key) {
+            if (! ClosingMath::hasEnded($key, today()->toDateString())) {
+                throw ValidationException::withMessages(['month' => __('ui.me_not_ended')]);
+            }
+            if (in_array($key, self::closedKeys($cid), true)) {
+                throw ValidationException::withMessages(['month' => __('ui.me_already_closed')]);
+            }
+            $open = self::openCount(self::checklist($cid, $year, $month));
+            if ($open > 0 && ! $acknowledged) {
+                throw ValidationException::withMessages(['acknowledge' => __('ui.me_items_open', ['n' => $open])]);
+            }
 
-        $p = DB::transaction(fn () => AccountingPeriod::withoutGlobalScopes()->updateOrCreate(
-            ['company_id' => $cid, 'year' => $year, 'month' => $month],
-            ['status' => 'closed', 'closed_at' => now(), 'closed_by' => $user->id],
-        ));
+            $p = AccountingPeriod::withoutGlobalScopes()->updateOrCreate(
+                ['company_id' => $cid, 'year' => $year, 'month' => $month],
+                ['status' => 'closed', 'closed_at' => now(), 'closed_by' => $user->id],
+            );
 
-        Audit::record('period.closed', "Month {$key} closed".($open ? " with {$open} open items" : ''), null, ['month' => $key, 'open_items' => $open]);
+            Audit::record('period.closed', "Month {$key} closed".($open ? " with {$open} open items" : ''), null, ['month' => $key, 'open_items' => $open]);
 
-        return $p;
+            return $p;
+        });
     }
 
     public static function reopen(User $user, int $year, int $month, string $reason): AccountingPeriod
@@ -133,24 +136,27 @@ class PeriodClosing
         self::authorize($user);
         $cid = (int) $user->company_id;
         $key = self::key($year, $month);
-        $closed = self::closedKeys($cid);
 
-        if (! in_array($key, $closed, true)) {
-            throw ValidationException::withMessages(['month' => __('ui.me_not_closed')]);
-        }
-        if ($later = ClosingMath::reopenBlockedBy($key, $closed)) {
-            throw ValidationException::withMessages(['month' => __('ui.me_later_closed', ['month' => $later])]);
-        }
-        if (YearClosing::withoutGlobalScopes()->where('company_id', $cid)->where('year', $year)->where('status', 'closed')->exists()) {
-            throw ValidationException::withMessages(['month' => __('ui.me_year_closed_first')]);
-        }
+        return OneAtATime::run($cid, function () use ($user, $year, $month, $reason, $cid, $key) {
+            $closed = self::closedKeys($cid);
 
-        $p = AccountingPeriod::withoutGlobalScopes()->where('company_id', $cid)->where('year', $year)->where('month', $month)->firstOrFail();
-        $p->update(['status' => 'open', 'reopened_at' => now(), 'reopened_by' => $user->id, 'reopen_reason' => $reason]);
+            if (! in_array($key, $closed, true)) {
+                throw ValidationException::withMessages(['month' => __('ui.me_not_closed')]);
+            }
+            if ($later = ClosingMath::reopenBlockedBy($key, $closed)) {
+                throw ValidationException::withMessages(['month' => __('ui.me_later_closed', ['month' => $later])]);
+            }
+            if (YearClosing::withoutGlobalScopes()->where('company_id', $cid)->where('year', $year)->where('status', 'closed')->exists()) {
+                throw ValidationException::withMessages(['month' => __('ui.me_year_closed_first')]);
+            }
 
-        Audit::record('period.reopened', "Month {$key} reopened: {$reason}", null, ['month' => $key, 'reason' => $reason]);
+            $p = AccountingPeriod::withoutGlobalScopes()->where('company_id', $cid)->where('year', $year)->where('month', $month)->firstOrFail();
+            $p->update(['status' => 'open', 'reopened_at' => now(), 'reopened_by' => $user->id, 'reopen_reason' => $reason]);
 
-        return $p;
+            Audit::record('period.reopened', "Month {$key} reopened: {$reason}", null, ['month' => $key, 'reason' => $reason]);
+
+            return $p;
+        });
     }
 
     // ── the year ────────────────────────────────────────────────────────
@@ -206,13 +212,14 @@ class PeriodClosing
     {
         self::authorize($user, 'year');
         $cid = (int) $user->company_id;
-        $p   = self::yearPreview($cid, $year);
 
-        if (! $p['ready']) {
-            throw ValidationException::withMessages(['year' => __('ui.me_year_blocked_'.$p['blockers'][0])]);
-        }
+        return OneAtATime::run($cid, function () use ($user, $year, $cid) {
+            $p = self::yearPreview($cid, $year);
 
-        $row = DB::transaction(function () use ($cid, $year, $p, $user) {
+            if (! $p['ready']) {
+                throw ValidationException::withMessages(['year' => __('ui.me_year_blocked_'.$p['blockers'][0])]);
+            }
+
             $row = YearClosing::withoutGlobalScopes()->updateOrCreate(['company_id' => $cid, 'year' => $year], [
                 'status' => 'closed', 'profit' => $p['profit'], 'closed_by' => $user->id, 'closed_at' => now(), 'reopened_by' => null, 'reopened_at' => null, 'reopen_reason' => null,
                 'journal_entry_id' => null, 'reversal_entry_id' => null,
@@ -220,12 +227,10 @@ class PeriodClosing
             $entry = JournalService::post($cid, "{$year}-12-31", "Year-end closing {$year}", array_map(fn ($l) => ['account' => $l['account'], 'debit' => $l['debit'], 'credit' => $l['credit']], $p['lines']), $row, null, $user->id, 'year');
             $row->update(['journal_entry_id' => $entry->id]);
 
+            Audit::record('year.closed', "Year {$year} closed: profit {$p['profit']} moved to retained earnings", $row, ['year' => $year, 'profit' => $p['profit']]);
+
             return $row;
         });
-
-        Audit::record('year.closed', "Year {$year} closed: profit {$p['profit']} moved to retained earnings", $row, ['year' => $year, 'profit' => $p['profit']]);
-
-        return $row;
     }
 
     /** Undoes the year-end entry (dated 31 December like the original, so no other year is touched) and reopens December. */
@@ -233,17 +238,18 @@ class PeriodClosing
     {
         self::authorize($user, 'year');
         $cid = (int) $user->company_id;
-        $row = self::yearClosing($cid, $year);
 
-        if (! $row || ! $row->isClosed()) {
-            throw ValidationException::withMessages(['year' => __('ui.me_year_not_closed')]);
-        }
-        $closed = self::closedKeys($cid);
-        if ($later = ClosingMath::reopenBlockedBy(self::key($year, 12), $closed)) {
-            throw ValidationException::withMessages(['year' => __('ui.me_later_closed', ['month' => $later])]);
-        }
+        return OneAtATime::run($cid, function () use ($user, $year, $reason, $cid) {
+            $row = self::yearClosing($cid, $year);
 
-        DB::transaction(function () use ($cid, $year, $row, $user, $reason, $closed) {
+            if (! $row || ! $row->isClosed()) {
+                throw ValidationException::withMessages(['year' => __('ui.me_year_not_closed')]);
+            }
+            $closed = self::closedKeys($cid);
+            if ($later = ClosingMath::reopenBlockedBy(self::key($year, 12), $closed)) {
+                throw ValidationException::withMessages(['year' => __('ui.me_later_closed', ['month' => $later])]);
+            }
+
             if (in_array(self::key($year, 12), $closed, true)) {
                 AccountingPeriod::withoutGlobalScopes()->where('company_id', $cid)->where('year', $year)->where('month', 12)
                     ->update(['status' => 'open', 'reopened_at' => now(), 'reopened_by' => $user->id, 'reopen_reason' => $reason]);
@@ -257,10 +263,10 @@ class PeriodClosing
                 $reversal = JournalService::post($cid, "{$year}-12-31", "Reversal of {$orig->number} — {$reason}", $lines, $row, null, $user->id, 'year', $orig->id, $reason);
             }
             $row->update(['status' => 'reopened', 'reopened_by' => $user->id, 'reopened_at' => now(), 'reopen_reason' => $reason, 'reversal_entry_id' => $reversal?->id]);
+
+            Audit::record('year.reopened', "Year {$year} reopened: {$reason}", $row, ['year' => $year, 'reason' => $reason]);
+
+            return $row->refresh();
         });
-
-        Audit::record('year.reopened', "Year {$year} reopened: {$reason}", $row, ['year' => $year, 'reason' => $reason]);
-
-        return $row->refresh();
     }
 }

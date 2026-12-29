@@ -32,7 +32,7 @@ onMounted(() => {
 onBeforeUnmount(() => { clearInterval(clock); clearInterval(refresh); });
 
 // ── moving people on ──
-const move = (e) => router.post(`/queue/${e.id}/move`, {}, { preserveScroll: true });
+const move = (e) => router.post(`/queue/${e.id}/move`, { from: e.status }, { preserveScroll: true });
 const openVisit = (e) => router.post(`/queue/${e.id}/visit`);
 const leave = (e) => router.post(`/queue/${e.id}/leave`, {}, { preserveScroll: true });
 const checkIn = (a) => router.post('/queue/checkin', { appointment_id: a.id }, { preserveScroll: true });
@@ -72,6 +72,7 @@ if (props.prefill) startWalkin(props.prefill);   // arriving from "Save and chec
                     <span class="mute" style="white-space:nowrap"><Icon name="clock" size="sm" /> <span dir="ltr">{{ e.arrived }}</span>
                         <template v-if="k !== 'done'"> · <b :class="{ neg: isLong(waited(e)) }">{{ t('qu_min', { n: waited(e) }) }}</b></template></span>
                     <span v-if="e.walkin" class="bd mute nodot">{{ t('qu_walkin_badge') }}</span>
+                    <span v-if="e.elsewhere" class="bd mute nodot" data-elsewhere>{{ nm(e.elsewhere) }}</span>
                 </div>
                 <div v-if="e.service" class="xs mute" style="margin-top:2px">{{ nm(e.service) }}</div>
                 <button v-if="can_clinical && (k === 'vitals' || k === 'inconsult')" type="button" class="btn line sm mt2" style="width:100%" @click="openVisit(e)">{{ k === 'vitals' ? t('qu_record_vitals') : t('qu_open_visit') }}</button>
@@ -91,7 +92,8 @@ if (props.prefill) startWalkin(props.prefill);   // arriving from "Save and chec
                 <Person :name="pn(a.patient)" :idx="a.patient.id"><template #sub><span dir="ltr">{{ a.time }}</span> · {{ nm(a.doctor) }}<template v-if="a.service"> · {{ nm(a.service) }}</template></template></Person>
                 <span class="sp"></span>
                 <span v-if="a.late" class="bd warn nodot">{{ t('qu_late') }}</span>
-                <button type="button" class="btn soft xs" @click="checkIn(a)">{{ t('qu_checkin') }}</button>
+                <span v-if="a.elsewhere" class="bd mute nodot" data-elsewhere>{{ nm(a.elsewhere) }}</span>
+                <button v-else type="button" class="btn soft xs" @click="checkIn(a)">{{ t('qu_checkin') }}</button>
             </div>
             <span v-if="!expected.length" class="mute">{{ t('qu_expected_none') }}</span>
         </div>

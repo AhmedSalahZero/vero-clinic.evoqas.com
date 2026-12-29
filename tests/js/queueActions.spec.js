@@ -75,7 +75,7 @@ describe('moving people on', () => {
         const el = await board('waiting', 'vitals', 'inconsult', 'billing');
         for (const [i, stage] of ['waiting', 'vitals', 'inconsult', 'billing'].entries()) {
             await click(button(el.querySelectorAll('.qcard')[i], ui.en['qu_act_' + stage]));
-            expect(lastCall(`/queue/${i + 1}/move`), stage).toBeTruthy();
+            expect(lastCall(`/queue/${i + 1}/move`), stage).toMatchObject({ method: 'post', data: { from: stage } });
         }
     });
 

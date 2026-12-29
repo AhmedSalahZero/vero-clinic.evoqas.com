@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import { router, usePage } from '@inertiajs/vue3';
 import Icon from '@/Components/Icon.vue';
 import Popover from '@/Components/Popover.vue';
+import { menuItem } from '@/lib/menu';
 import { useT } from '@/composables/useT';
 import { useShell } from '@/composables/useShell';
 
@@ -15,8 +16,10 @@ const isAr = computed(() => page.props.locale === 'ar');
 const initials = computed(() => user.value.name.split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase());
 
 const current = computed(() => {
-    for (const g of page.props.nav) for (const it of g.items) if (page.url === it.href) return tt(it.en, it.ar);
-    return page.props.module ? tt(page.props.module.en, page.props.module.ar) : t('dashboard');
+    const it = menuItem(page.props.nav, page.url);
+    if (it) return tt(it.en, it.ar);
+    if (page.props.module) return tt(page.props.module.en, page.props.module.ar);
+    return page.url.split('?')[0] === '/dashboard' ? t('dashboard') : '';
 });
 
 const setLanguage = (language) => {
@@ -45,8 +48,10 @@ const branchLabel = computed(() => {
 
         <div class="crumb">
             <span class="x">{{ user.company ? tt(user.company.name, user.company.name_ar) : 'Vero Clinics' }}</span>
-            <Icon name="chevr" size="sm" class="x flip" />
-            <b>{{ current }}</b>
+            <template v-if="current">
+                <Icon name="chevr" size="sm" class="x flip" />
+                <b>{{ current }}</b>
+            </template>
         </div>
 
         <span class="sp"></span>

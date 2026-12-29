@@ -59,9 +59,9 @@ const canUse = computed(() => props.type === 'opening' && props.preview && !prop
             <Card :title="t('im_step1')" acc="blue" data-card="template">
                 <p class="mute small" style="margin-bottom:10px">{{ t('im_step1_hint') }}</p>
                 <a :href="`/imports/${type}/template`" class="btn line" data-act="template"><Icon name="download" size="sm" />{{ t('im_download') }}</a>
-                <table class="tbl dense" style="margin-top:14px"><tbody>
+                <div class="tw"><table class="tbl dense" style="margin-top:14px"><tbody>
                     <tr v-for="c in columns" :key="c.key" data-column><td><b>{{ t('im_col_' + c.key) }}</b><span v-if="c.required" class="neg"> *</span></td><td class="small mute">{{ t('im_note_' + type + '_' + c.key) }}</td></tr>
-                </tbody></table>
+                </tbody></table></div>
             </Card>
             <Card :title="t('im_step2')" acc="green" data-card="upload">
                 <p class="mute small" style="margin-bottom:10px">{{ t('im_step2_hint', { n: max_rows }) }}</p>
@@ -73,8 +73,8 @@ const canUse = computed(() => props.type === 'opening' && props.preview && !prop
         </div>
 
         <Card v-if="batches.length" :title="t('im_history')" acc="violet" pad0 style="margin-top:16px" data-card="history">
-            <table class="tbl dense"><thead><tr><th>{{ t('im_h_file') }}</th><th class="num">{{ t('im_h_added') }}</th><th class="num">{{ t('im_h_dup') }}</th><th class="num">{{ t('im_h_err') }}</th><th>{{ t('im_h_by') }}</th></tr></thead>
-                <tbody><tr v-for="b in batches" :key="b.id" data-batch><td>{{ b.filename }}<div class="xs mute" dir="ltr">{{ b.at }}</div></td><td class="num">{{ b.added }}</td><td class="num">{{ b.duplicate }}</td><td class="num">{{ b.error }}</td><td>{{ b.by }}</td></tr></tbody></table>
+            <div class="tw"><table class="tbl dense"><thead><tr><th>{{ t('im_h_file') }}</th><th class="num">{{ t('im_h_added') }}</th><th class="num">{{ t('im_h_dup') }}</th><th class="num">{{ t('im_h_err') }}</th><th>{{ t('im_h_by') }}</th></tr></thead>
+                <tbody><tr v-for="b in batches" :key="b.id" data-batch><td>{{ b.filename }}<div class="xs mute" dir="ltr">{{ b.at }}</div></td><td class="num">{{ b.added }}</td><td class="num">{{ b.duplicate }}</td><td class="num">{{ b.error }}</td><td>{{ b.by }}</td></tr></tbody></table></div>
         </Card>
     </template>
 

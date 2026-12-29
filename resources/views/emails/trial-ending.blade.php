@@ -1,18 +1,32 @@
-{{-- Plain-text twin — see text/verify-email-code.blade.php for why. --}}
+@extends('emails.layout')
+
+@section('content')
 @php $lang = $locale ?? app()->getLocale(); @endphp
-{{ __('emails.subscription_ending.heading', [], $lang) }}
 
-{{ __('emails.subscription_ending.greeting', ['name' => $user->name], $lang) }}
+<h1 style="{!! $s['h1'] !!}">{{ __('emails.subscription_ending.heading', [], $lang) }}</h1>
 
-{{ __('emails.subscription_ending.intro', ['company' => $company->name, 'days' => $daysLeft], $lang) }}
+<p style="{!! $s['p'] !!}">{{ __('emails.subscription_ending.greeting', ['name' => $user->name], $lang) }}</p>
 
-{{ __('emails.subscription_ending.ends_on_label', [], $lang) }} {{ $endsOn }}
+<p style="{!! $s['p'] !!}">{{ trans_choice('emails.subscription_ending.intro', $daysLeft, ['company' => $company->nameIn($lang), 'days' => $daysLeft], $lang) }}</p>
 
-{{ __('emails.subscription_ending.what_happens', [], $lang) }}
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+    <tr>
+        <td style="{!! $s['codeBox'] !!}">
+            {{-- A date, so it reads left-to-right in both languages. --}}
+            <span class="m-code" dir="ltr" style="{!! $s['date'] !!}">{{ $endsOn }}</span>
+        </td>
+    </tr>
+</table>
 
-{{ __('emails.subscription_ending.how_to_renew', [], $lang) }}
+{{-- The caption for the date above it, so it is centred with the box
+     rather than aligned to the body text. --}}
+<p style="{!! $s['caption'] !!}">
+    {{ __('emails.subscription_ending.ends_on_label', [], $lang) }}
+</p>
 
-{{ __('emails.subscription_ending.closing', [], $lang) }}
+<p style="{!! $s['p'] !!}">{{ __('emails.subscription_ending.what_happens', [], $lang) }}</p>
 
---
-{{ config('app.name') }} · {{ __('emails.footer_tagline', [], $lang) }}
+<p style="{!! $s['p'] !!}">{{ __('emails.subscription_ending.how_to_renew', [], $lang) }}</p>
+
+<p style="{!! $s['p'] !!}">{{ __('emails.subscription_ending.closing', [], $lang) }}</p>
+@endsection

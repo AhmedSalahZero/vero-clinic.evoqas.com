@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Concerns\BelongsToBranch;
 use App\Support\Concerns\BelongsToCompany;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -10,7 +11,7 @@ use Illuminate\Support\Facades\DB;
 /** A bank loan that paid for an asset: who lent, how much, and the schedule of repayments. */
 class Loan extends Model
 {
-    use BelongsToCompany;
+    use BelongsToCompany, BelongsToBranch;
 
     protected $fillable = ['company_id', 'branch_id', 'seq', 'code', 'lender', 'principal', 'start_date', 'status', 'asset_id', 'notes', 'created_by'];
 

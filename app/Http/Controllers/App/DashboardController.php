@@ -31,7 +31,7 @@ class DashboardController extends Controller
 
         // a cash difference at the end of a shift waits here, in front of the managers, until someone acknowledges it
         $alerts = in_array($user->role, ['owner', 'branch_manager', 'accountant'], true)
-            ? Alert::query()->whereNull('acknowledged_at')->orderByDesc('id')->limit(10)->get()->map(fn (Alert $a) => [
+            ? Alert::query()->inMyBranch()->whereNull('acknowledged_at')->orderByDesc('id')->limit(10)->get()->map(fn (Alert $a) => [
                 'id' => $a->id, 'kind' => $a->kind, 'severity' => $a->severity, 'data' => $a->data, 'at' => $a->created_at->format('Y-m-d H:i'),
             ])->values()
             : [];

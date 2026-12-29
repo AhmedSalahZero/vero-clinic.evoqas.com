@@ -1,0 +1,3531 @@
+{
+    "POST login": {
+        "method": "POST",
+        "uri": "/login",
+        "boxes": [
+            "email",
+            "locale",
+            "password"
+        ],
+        "typed": {
+            "email": [
+                "empty",
+                "other",
+                "too long"
+            ],
+            "password": [
+                "empty"
+            ]
+        }
+    },
+    "appointments.cancel": {
+        "method": "POST",
+        "uri": "/appointments/{appointment}/cancel",
+        "boxes": [
+            "reason"
+        ],
+        "typed": {
+            "reason": [
+                "too long"
+            ]
+        }
+    },
+    "appointments.store": {
+        "method": "POST",
+        "uri": "/appointments",
+        "boxes": [
+            "branch_id",
+            "date",
+            "doctor_id",
+            "duration_minutes",
+            "notes",
+            "patient_id",
+            "reminder",
+            "service_id",
+            "time",
+            "waiting_id"
+        ],
+        "typed": {
+            "date": [
+                "empty",
+                "not a date"
+            ],
+            "duration_minutes": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "notes": [
+                "too long"
+            ]
+        }
+    },
+    "appointments.update": {
+        "method": "PATCH",
+        "uri": "/appointments/{appointment}",
+        "boxes": [
+            "branch_id",
+            "date",
+            "doctor_id",
+            "duration_minutes",
+            "notes",
+            "patient_id",
+            "reminder",
+            "service_id",
+            "time"
+        ],
+        "typed": {
+            "date": [
+                "empty",
+                "not a date"
+            ],
+            "duration_minutes": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "notes": [
+                "too long"
+            ]
+        }
+    },
+    "appointments.waiting.store": {
+        "method": "POST",
+        "uri": "/appointments/waiting",
+        "boxes": [
+            "doctor_id",
+            "note",
+            "patient_id"
+        ],
+        "typed": {
+            "note": [
+                "too long"
+            ]
+        }
+    },
+    "assets.cancel": {
+        "method": "POST",
+        "uri": "/assets/{asset}/cancel",
+        "boxes": [
+            "reason"
+        ],
+        "typed": {
+            "reason": [
+                "empty",
+                "too long"
+            ]
+        }
+    },
+    "assets.dispose": {
+        "method": "POST",
+        "uri": "/assets/{asset}/dispose",
+        "boxes": [
+            "date",
+            "method",
+            "note",
+            "proceeds",
+            "proceeds_to"
+        ],
+        "typed": {
+            "date": [
+                "empty",
+                "not a date",
+                "too old",
+                "too late"
+            ],
+            "note": [
+                "too long"
+            ],
+            "proceeds": [
+                "below zero",
+                "too big",
+                "not a number"
+            ]
+        }
+    },
+    "assets.run": {
+        "method": "POST",
+        "uri": "/assets/depreciation",
+        "boxes": [
+            "month"
+        ],
+        "typed": {
+            "month": [
+                "empty",
+                "not a date",
+                "too old",
+                "too late"
+            ]
+        }
+    },
+    "assets.run.cancel": {
+        "method": "POST",
+        "uri": "/assets/depreciation/{run}/cancel",
+        "boxes": [
+            "reason"
+        ],
+        "typed": {
+            "reason": [
+                "empty",
+                "too long"
+            ]
+        }
+    },
+    "assets.store": {
+        "method": "POST",
+        "uri": "/assets",
+        "boxes": [
+            "branch_id",
+            "category",
+            "cost",
+            "down_payment",
+            "funding",
+            "life_years",
+            "name",
+            "name_ar",
+            "notes",
+            "paid_from",
+            "plan",
+            "plan.0.due_date",
+            "plan.0.mode",
+            "plan.0.value",
+            "purchase_date",
+            "salvage_value",
+            "serial_no",
+            "source",
+            "start_month",
+            "supplier_id"
+        ],
+        "typed": {
+            "cost": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "down_payment": [
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "life_years": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "name": [
+                "empty",
+                "too long"
+            ],
+            "name_ar": [
+                "too long"
+            ],
+            "notes": [
+                "too long"
+            ],
+            "plan.0.due_date": [
+                "empty",
+                "not a date"
+            ],
+            "plan.0.value": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "purchase_date": [
+                "empty",
+                "not a date",
+                "too late"
+            ],
+            "salvage_value": [
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "serial_no": [
+                "too long"
+            ],
+            "start_month": [
+                "not a date",
+                "too old",
+                "too late"
+            ]
+        }
+    },
+    "assets.update": {
+        "method": "PATCH",
+        "uri": "/assets/{asset}",
+        "boxes": [
+            "branch_id",
+            "category",
+            "cost",
+            "funding",
+            "life_years",
+            "name",
+            "name_ar",
+            "notes",
+            "paid_from",
+            "purchase_date",
+            "salvage_value",
+            "serial_no",
+            "start_month"
+        ],
+        "typed": {
+            "cost": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "life_years": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "name": [
+                "empty",
+                "too long"
+            ],
+            "name_ar": [
+                "too long"
+            ],
+            "notes": [
+                "too long"
+            ],
+            "purchase_date": [
+                "empty",
+                "not a date"
+            ],
+            "salvage_value": [
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "serial_no": [
+                "too long"
+            ],
+            "start_month": [
+                "not a date",
+                "too old",
+                "too late"
+            ]
+        }
+    },
+    "attendance.mark": {
+        "method": "PUT",
+        "uri": "/attendance/mark",
+        "boxes": [
+            "date",
+            "employee_id",
+            "late_minutes",
+            "note",
+            "overtime_hours",
+            "status"
+        ],
+        "typed": {
+            "date": [
+                "empty",
+                "not a date",
+                "too old",
+                "too late"
+            ],
+            "late_minutes": [
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "note": [
+                "too long"
+            ],
+            "overtime_hours": [
+                "below zero",
+                "too big",
+                "not a number"
+            ]
+        }
+    },
+    "attendance.rules": {
+        "method": "PUT",
+        "uri": "/attendance/rules",
+        "boxes": [
+            "annual_days",
+            "casual_days",
+            "holidays",
+            "holidays.0.date",
+            "holidays.0.name",
+            "weekly_off",
+            "weekly_off.0"
+        ],
+        "typed": {
+            "annual_days": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "casual_days": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "holidays": [
+                "list "
+            ],
+            "holidays.0.date": [
+                "empty",
+                "not a date"
+            ],
+            "holidays.0.name": [
+                "empty",
+                "too long"
+            ],
+            "weekly_off": [
+                "list "
+            ],
+            "weekly_off.0": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ]
+        }
+    },
+    "auditor.reverse": {
+        "method": "POST",
+        "uri": "/auditor/journal/{entry}/reverse",
+        "boxes": [
+            "reason"
+        ],
+        "typed": {
+            "reason": [
+                "empty",
+                "too long"
+            ]
+        }
+    },
+    "bills.cancel": {
+        "method": "POST",
+        "uri": "/bills/{bill}/cancel",
+        "boxes": [
+            "reason"
+        ],
+        "typed": {
+            "reason": [
+                "empty",
+                "too long"
+            ]
+        }
+    },
+    "bills.pay": {
+        "method": "POST",
+        "uri": "/bills/{bill}/pay",
+        "boxes": [
+            "amount",
+            "paid_from",
+            "paid_on",
+            "reference"
+        ],
+        "typed": {
+            "amount": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "paid_on": [
+                "empty",
+                "not a date",
+                "too old",
+                "too late"
+            ],
+            "reference": [
+                "too long"
+            ]
+        }
+    },
+    "bills.payments.void": {
+        "method": "POST",
+        "uri": "/bill-payments/{payment}/void",
+        "boxes": [
+            "reason"
+        ],
+        "typed": {
+            "reason": [
+                "empty",
+                "too long"
+            ]
+        }
+    },
+    "bills.store": {
+        "method": "POST",
+        "uri": "/bills",
+        "boxes": [
+            "bill_date",
+            "branch_id",
+            "due_date",
+            "lines",
+            "lines.0.amount",
+            "lines.0.category_id",
+            "lines.0.description",
+            "notes",
+            "receipt",
+            "supplier_id",
+            "supplier_ref",
+            "vat",
+            "wht",
+            "wht_rate"
+        ],
+        "typed": {
+            "bill_date": [
+                "empty",
+                "not a date",
+                "too old",
+                "too late"
+            ],
+            "due_date": [
+                "not a date",
+                "too old",
+                "too late"
+            ],
+            "lines.0.amount": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "lines.0.description": [
+                "empty",
+                "too long"
+            ],
+            "notes": [
+                "too long"
+            ],
+            "receipt": [
+                "not a file"
+            ],
+            "supplier_ref": [
+                "too long"
+            ],
+            "wht_rate": [
+                "below zero",
+                "too big",
+                "not a number"
+            ]
+        }
+    },
+    "branch.switch": {
+        "method": "POST",
+        "uri": "/branch",
+        "boxes": [
+            "branch_id"
+        ],
+        "typed": {}
+    },
+    "cashier.close": {
+        "method": "POST",
+        "uri": "/cashier/shifts/{shift}/close",
+        "boxes": [
+            "counted_cash",
+            "counts",
+            "counts.0.d",
+            "counts.0.n",
+            "notes"
+        ],
+        "typed": {
+            "counts.0.d": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "counts.0.n": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "notes": [
+                "too long"
+            ]
+        }
+    },
+    "cashier.open": {
+        "method": "POST",
+        "uri": "/cashier/shifts",
+        "boxes": [
+            "opening_float"
+        ],
+        "typed": {
+            "opening_float": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ]
+        }
+    },
+    "claims.add": {
+        "method": "POST",
+        "uri": "/claims/{claim}/add",
+        "boxes": [
+            "invoice_ids",
+            "invoice_ids.0",
+            "invoices"
+        ],
+        "typed": {
+            "invoice_ids.0": [
+                "empty",
+                "not a number"
+            ]
+        }
+    },
+    "claims.pay": {
+        "method": "POST",
+        "uri": "/claims/{claim}/pay",
+        "boxes": [
+            "gross",
+            "method",
+            "received_on",
+            "reference",
+            "withheld"
+        ],
+        "typed": {
+            "gross": [
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "received_on": [
+                "not a date",
+                "too old",
+                "too late"
+            ],
+            "reference": [
+                "too long"
+            ],
+            "withheld": [
+                "below zero",
+                "too big",
+                "not a number"
+            ]
+        }
+    },
+    "claims.release": {
+        "method": "POST",
+        "uri": "/claims/{claim}/release",
+        "boxes": [
+            "claim_invoice_id"
+        ],
+        "typed": {}
+    },
+    "claims.remove": {
+        "method": "POST",
+        "uri": "/claims/{claim}/remove",
+        "boxes": [
+            "invoice_id"
+        ],
+        "typed": {}
+    },
+    "claims.respond": {
+        "method": "POST",
+        "uri": "/claims/{claim}/respond",
+        "boxes": [
+            "answers",
+            "answers.0.approved",
+            "answers.0.claim_invoice_id",
+            "answers.0.reason"
+        ],
+        "typed": {
+            "answers.0.approved": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "answers.0.reason": [
+                "too long"
+            ]
+        }
+    },
+    "claims.store": {
+        "method": "POST",
+        "uri": "/claims",
+        "boxes": [
+            "insurer_id",
+            "invoice_ids",
+            "invoice_ids.0",
+            "invoices",
+            "notes",
+            "reference"
+        ],
+        "typed": {
+            "invoice_ids.0": [
+                "empty",
+                "not a number"
+            ],
+            "notes": [
+                "too long"
+            ],
+            "reference": [
+                "too long"
+            ]
+        }
+    },
+    "claims.submit": {
+        "method": "POST",
+        "uri": "/claims/{claim}/submit",
+        "boxes": [
+            "reference",
+            "submitted_on"
+        ],
+        "typed": {
+            "reference": [
+                "too long"
+            ],
+            "submitted_on": [
+                "not a date",
+                "too old",
+                "too late"
+            ]
+        }
+    },
+    "claims.void": {
+        "method": "POST",
+        "uri": "/claim-payments/{claimPayment}/void",
+        "boxes": [
+            "reason"
+        ],
+        "typed": {
+            "reason": [
+                "empty",
+                "too long"
+            ]
+        }
+    },
+    "claims.writeoff": {
+        "method": "POST",
+        "uri": "/claims/{claim}/writeoff",
+        "boxes": [
+            "amount",
+            "claim_invoice_id",
+            "reason"
+        ],
+        "typed": {
+            "amount": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "reason": [
+                "empty",
+                "too long"
+            ]
+        }
+    },
+    "closing.reject": {
+        "method": "POST",
+        "uri": "/auditor/closing/adjustments/{adjustment}/reject",
+        "boxes": [
+            "note"
+        ],
+        "typed": {
+            "note": [
+                "empty",
+                "too long"
+            ]
+        }
+    },
+    "closing.store": {
+        "method": "POST",
+        "uri": "/auditor/closing",
+        "boxes": [
+            "branch_id",
+            "entry_date",
+            "files",
+            "files.0",
+            "lines",
+            "lines.0.account_code",
+            "lines.0.credit",
+            "lines.0.debit",
+            "memo"
+        ],
+        "typed": {
+            "entry_date": [
+                "empty",
+                "not a date",
+                "too old",
+                "too late"
+            ],
+            "files.0": [
+                "empty",
+                "not a file"
+            ],
+            "lines.0.account_code": [
+                "below zero",
+                "too big"
+            ],
+            "lines.0.credit": [
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "lines.0.debit": [
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "memo": [
+                "empty",
+                "too long"
+            ]
+        }
+    },
+    "commissions.cancel": {
+        "method": "POST",
+        "uri": "/commissions/{statement}/cancel",
+        "boxes": [
+            "reason"
+        ],
+        "typed": {
+            "reason": [
+                "empty",
+                "too long"
+            ]
+        }
+    },
+    "contracts.store": {
+        "method": "POST",
+        "uri": "/insurers/{insurer}/contracts",
+        "boxes": [
+            "copay_percent",
+            "ends_on",
+            "is_active",
+            "items",
+            "items.0.covered",
+            "items.0.needs_approval",
+            "items.0.price",
+            "items.0.service_id",
+            "name",
+            "notes",
+            "starts_on",
+            "unlisted_covered"
+        ],
+        "typed": {
+            "copay_percent": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "ends_on": [
+                "not a date",
+                "too old"
+            ],
+            "items": [
+                "list "
+            ],
+            "items.0.price": [
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "name": [
+                "empty",
+                "too long"
+            ],
+            "notes": [
+                "too long"
+            ],
+            "starts_on": [
+                "empty",
+                "not a date",
+                "too old"
+            ]
+        }
+    },
+    "contracts.update": {
+        "method": "PATCH",
+        "uri": "/contracts/{contract}",
+        "boxes": [
+            "copay_percent",
+            "ends_on",
+            "is_active",
+            "items",
+            "items.0.covered",
+            "items.0.needs_approval",
+            "items.0.price",
+            "items.0.service_id",
+            "name",
+            "notes",
+            "starts_on",
+            "unlisted_covered"
+        ],
+        "typed": {
+            "copay_percent": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "ends_on": [
+                "not a date",
+                "too old"
+            ],
+            "items": [
+                "list "
+            ],
+            "items.0.price": [
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "name": [
+                "empty",
+                "too long"
+            ],
+            "notes": [
+                "too long"
+            ],
+            "starts_on": [
+                "empty",
+                "not a date"
+            ]
+        }
+    },
+    "credit-notes.store": {
+        "method": "POST",
+        "uri": "/invoices/{invoice}/credit-notes",
+        "boxes": [
+            "lines",
+            "lines.0.invoice_line_id",
+            "lines.0.quantity",
+            "reason",
+            "settlement"
+        ],
+        "typed": {
+            "lines.0.quantity": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "reason": [
+                "empty",
+                "too long"
+            ]
+        }
+    },
+    "doctors.contract": {
+        "method": "PUT",
+        "uri": "/doctors/{doctor}/contract",
+        "boxes": [
+            "categories",
+            "categories.0",
+            "fees",
+            "fees.0.fee",
+            "fees.0.service_id",
+            "fixed_monthly",
+            "notes",
+            "percent",
+            "starts_on"
+        ],
+        "typed": {
+            "fees": [
+                "list "
+            ],
+            "fees.0.fee": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "fixed_monthly": [
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "notes": [
+                "too long"
+            ],
+            "percent": [
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "starts_on": [
+                "empty",
+                "not a date"
+            ]
+        }
+    },
+    "doctors.pay": {
+        "method": "POST",
+        "uri": "/doctors/{doctor}/pay",
+        "boxes": [
+            "amount",
+            "paid_from",
+            "paid_on",
+            "reference"
+        ],
+        "typed": {
+            "amount": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "paid_on": [
+                "empty",
+                "not a date",
+                "too old",
+                "too late"
+            ],
+            "reference": [
+                "too long"
+            ]
+        }
+    },
+    "doctors.payments.void": {
+        "method": "POST",
+        "uri": "/doctor-payments/{payment}/void",
+        "boxes": [
+            "reason"
+        ],
+        "typed": {
+            "reason": [
+                "empty",
+                "too long"
+            ]
+        }
+    },
+    "doctors.run": {
+        "method": "POST",
+        "uri": "/doctors/run",
+        "boxes": [
+            "doctor_id"
+        ],
+        "typed": {}
+    },
+    "employees.documents.store": {
+        "method": "POST",
+        "uri": "/employees/{employee}/documents",
+        "boxes": [
+            "expires_on",
+            "file",
+            "name",
+            "type"
+        ],
+        "typed": {
+            "expires_on": [
+                "not a date"
+            ],
+            "file": [
+                "empty",
+                "not a file"
+            ],
+            "name": [
+                "too long"
+            ]
+        }
+    },
+    "employees.end": {
+        "method": "POST",
+        "uri": "/employees/{employee}/end",
+        "boxes": [
+            "end_date",
+            "end_reason"
+        ],
+        "typed": {
+            "end_date": [
+                "empty",
+                "not a date",
+                "too old",
+                "too late"
+            ],
+            "end_reason": [
+                "too long"
+            ]
+        }
+    },
+    "employees.store": {
+        "method": "POST",
+        "uri": "/employees",
+        "boxes": [
+            "allowances",
+            "allowances.0.amount",
+            "allowances.0.name",
+            "allowances.0.name_ar",
+            "annual_leave_days",
+            "basic_salary",
+            "branch_id",
+            "deductions",
+            "deductions.0.amount",
+            "deductions.0.name",
+            "deductions.0.name_ar",
+            "department",
+            "insurance_salary",
+            "insured",
+            "job_title",
+            "job_title_ar",
+            "join_date",
+            "monthly_income_tax",
+            "name",
+            "name_ar",
+            "national_id",
+            "notes",
+            "phone",
+            "user_id"
+        ],
+        "typed": {
+            "allowances": [
+                "list "
+            ],
+            "allowances.0.amount": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "allowances.0.name": [
+                "empty",
+                "too long"
+            ],
+            "allowances.0.name_ar": [
+                "too long"
+            ],
+            "annual_leave_days": [
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "basic_salary": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "deductions": [
+                "list "
+            ],
+            "deductions.0.amount": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "deductions.0.name": [
+                "empty",
+                "too long"
+            ],
+            "deductions.0.name_ar": [
+                "too long"
+            ],
+            "insurance_salary": [
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "job_title": [
+                "empty",
+                "too long"
+            ],
+            "job_title_ar": [
+                "too long"
+            ],
+            "join_date": [
+                "empty",
+                "not a date"
+            ],
+            "monthly_income_tax": [
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "name": [
+                "empty",
+                "too long"
+            ],
+            "name_ar": [
+                "too long"
+            ],
+            "notes": [
+                "too long"
+            ],
+            "phone": [
+                "too long"
+            ]
+        }
+    },
+    "employees.update": {
+        "method": "PATCH",
+        "uri": "/employees/{employee}",
+        "boxes": [
+            "allowances",
+            "allowances.0.amount",
+            "allowances.0.name",
+            "allowances.0.name_ar",
+            "annual_leave_days",
+            "basic_salary",
+            "branch_id",
+            "deductions",
+            "deductions.0.amount",
+            "deductions.0.name",
+            "deductions.0.name_ar",
+            "department",
+            "insurance_salary",
+            "insured",
+            "job_title",
+            "job_title_ar",
+            "join_date",
+            "monthly_income_tax",
+            "name",
+            "name_ar",
+            "national_id",
+            "notes",
+            "phone",
+            "user_id"
+        ],
+        "typed": {
+            "allowances": [
+                "list "
+            ],
+            "allowances.0.amount": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "allowances.0.name": [
+                "empty",
+                "too long"
+            ],
+            "allowances.0.name_ar": [
+                "too long"
+            ],
+            "annual_leave_days": [
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "basic_salary": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "deductions": [
+                "list "
+            ],
+            "deductions.0.amount": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "deductions.0.name": [
+                "empty",
+                "too long"
+            ],
+            "deductions.0.name_ar": [
+                "too long"
+            ],
+            "insurance_salary": [
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "job_title": [
+                "empty",
+                "too long"
+            ],
+            "job_title_ar": [
+                "too long"
+            ],
+            "join_date": [
+                "empty",
+                "not a date"
+            ],
+            "monthly_income_tax": [
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "name": [
+                "empty",
+                "too long"
+            ],
+            "name_ar": [
+                "too long"
+            ],
+            "notes": [
+                "too long"
+            ],
+            "phone": [
+                "too long"
+            ]
+        }
+    },
+    "expenses.categories.store": {
+        "method": "POST",
+        "uri": "/expense-categories",
+        "boxes": [
+            "account_code",
+            "name",
+            "name_ar"
+        ],
+        "typed": {
+            "account_code": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "name": [
+                "empty",
+                "too long"
+            ],
+            "name_ar": [
+                "too long"
+            ]
+        }
+    },
+    "expenses.store": {
+        "method": "POST",
+        "uri": "/expenses",
+        "boxes": [
+            "branch_id",
+            "category_id",
+            "description",
+            "expense_date",
+            "net",
+            "paid_from",
+            "receipt",
+            "vat"
+        ],
+        "typed": {
+            "description": [
+                "empty",
+                "too long"
+            ],
+            "expense_date": [
+                "empty",
+                "not a date",
+                "too old",
+                "too late"
+            ],
+            "net": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "receipt": [
+                "not a file"
+            ]
+        }
+    },
+    "expenses.void": {
+        "method": "POST",
+        "uri": "/expenses/{expense}/void",
+        "boxes": [
+            "reason"
+        ],
+        "typed": {
+            "reason": [
+                "empty",
+                "too long"
+            ]
+        }
+    },
+    "guest.locale": {
+        "method": "POST",
+        "uri": "/locale",
+        "boxes": [
+            "locale"
+        ],
+        "typed": {}
+    },
+    "imports.commit": {
+        "method": "POST",
+        "uri": "/imports/{type}/commit",
+        "boxes": [
+            "file"
+        ],
+        "typed": {}
+    },
+    "imports.preview": {
+        "method": "POST",
+        "uri": "/imports/{type}/preview",
+        "boxes": [
+            "file"
+        ],
+        "typed": {
+            "file": [
+                "empty",
+                "not a file"
+            ]
+        }
+    },
+    "insurers.store": {
+        "method": "POST",
+        "uri": "/insurers",
+        "boxes": [
+            "contact_name",
+            "credit_limit",
+            "credit_terms_days",
+            "email",
+            "is_active",
+            "name",
+            "name_ar",
+            "notes",
+            "phone",
+            "tax_number",
+            "type"
+        ],
+        "typed": {
+            "contact_name": [
+                "too long"
+            ],
+            "credit_limit": [
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "credit_terms_days": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "email": [
+                "other",
+                "too long"
+            ],
+            "name": [
+                "empty",
+                "too long"
+            ],
+            "name_ar": [
+                "too long"
+            ],
+            "notes": [
+                "too long"
+            ],
+            "phone": [
+                "too long"
+            ],
+            "tax_number": [
+                "below zero",
+                "too big"
+            ]
+        }
+    },
+    "insurers.update": {
+        "method": "PATCH",
+        "uri": "/insurers/{insurer}",
+        "boxes": [
+            "contact_name",
+            "credit_limit",
+            "credit_terms_days",
+            "email",
+            "is_active",
+            "name",
+            "name_ar",
+            "notes",
+            "phone",
+            "tax_number",
+            "type"
+        ],
+        "typed": {
+            "contact_name": [
+                "too long"
+            ],
+            "credit_limit": [
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "credit_terms_days": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "email": [
+                "other",
+                "too long"
+            ],
+            "name": [
+                "empty",
+                "too long"
+            ],
+            "name_ar": [
+                "too long"
+            ],
+            "notes": [
+                "too long"
+            ],
+            "phone": [
+                "too long"
+            ],
+            "tax_number": [
+                "below zero",
+                "too big"
+            ]
+        }
+    },
+    "investigations.files.store": {
+        "method": "POST",
+        "uri": "/investigations/{investigation}/files",
+        "boxes": [
+            "file"
+        ],
+        "typed": {
+            "file": [
+                "empty",
+                "not a file"
+            ]
+        }
+    },
+    "investigations.release": {
+        "method": "POST",
+        "uri": "/investigations/{investigation}/release",
+        "boxes": [
+            "comment",
+            "external",
+            "external_cost",
+            "external_ref",
+            "results",
+            "supplier_id",
+            "values",
+            "values.0"
+        ],
+        "typed": {
+            "comment": [
+                "too long"
+            ],
+            "external_ref": [
+                "too long"
+            ],
+            "values": [
+                "list "
+            ],
+            "values.0": [
+                "below zero",
+                "too big"
+            ]
+        }
+    },
+    "investigations.save": {
+        "method": "PUT",
+        "uri": "/investigations/{investigation}",
+        "boxes": [
+            "comment",
+            "external",
+            "external_cost",
+            "external_ref",
+            "supplier_id",
+            "values",
+            "values.0"
+        ],
+        "typed": {
+            "comment": [
+                "too long"
+            ],
+            "external_ref": [
+                "too long"
+            ],
+            "values": [
+                "list "
+            ],
+            "values.0": [
+                "below zero",
+                "too big"
+            ]
+        }
+    },
+    "invoices.cancel": {
+        "method": "POST",
+        "uri": "/invoices/{invoice}/cancel",
+        "boxes": [
+            "reason"
+        ],
+        "typed": {
+            "reason": [
+                "empty",
+                "too long"
+            ]
+        }
+    },
+    "invoices.store": {
+        "method": "POST",
+        "uri": "/invoices",
+        "boxes": [
+            "doctor_id",
+            "invoice_date",
+            "patient_id"
+        ],
+        "typed": {
+            "invoice_date": [
+                "not a date",
+                "too old",
+                "too late"
+            ]
+        }
+    },
+    "invoices.update": {
+        "method": "PUT",
+        "uri": "/invoices/{invoice}",
+        "boxes": [
+            "currency",
+            "discount_reason",
+            "discount_type",
+            "discount_value",
+            "exchange_rate",
+            "invoice_date",
+            "lines",
+            "lines.0.approval_number",
+            "lines.0.covered",
+            "lines.0.quantity",
+            "lines.0.service_id",
+            "notes",
+            "wht_rate"
+        ],
+        "typed": {
+            "discount_reason": [
+                "too long"
+            ],
+            "discount_value": [
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "exchange_rate": [
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "invoice_date": [
+                "not a date",
+                "too old",
+                "too late"
+            ],
+            "lines": [
+                "list "
+            ],
+            "lines.0.approval_number": [
+                "too long"
+            ],
+            "lines.0.quantity": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "notes": [
+                "too long"
+            ],
+            "wht_rate": [
+                "below zero",
+                "too big",
+                "not a number"
+            ]
+        }
+    },
+    "lab.store": {
+        "method": "POST",
+        "uri": "/lab",
+        "boxes": [
+            "patient_id",
+            "service_id"
+        ],
+        "typed": {}
+    },
+    "lab.tests.save": {
+        "method": "PUT",
+        "uri": "/lab/tests/{service}",
+        "boxes": [
+            "fields",
+            "fields.0.name",
+            "fields.0.name_ar",
+            "fields.0.ref_high",
+            "fields.0.ref_low",
+            "fields.0.unit"
+        ],
+        "typed": {
+            "fields": [
+                "list "
+            ],
+            "fields.0.name": [
+                "empty",
+                "too long"
+            ],
+            "fields.0.name_ar": [
+                "too long"
+            ],
+            "fields.0.ref_high": [
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "fields.0.ref_low": [
+                "too big",
+                "not a number"
+            ],
+            "fields.0.unit": [
+                "too long"
+            ]
+        }
+    },
+    "leave.approve": {
+        "method": "POST",
+        "uri": "/leave/{leave}/approve",
+        "boxes": [
+            "note"
+        ],
+        "typed": {
+            "note": [
+                "too long"
+            ]
+        }
+    },
+    "leave.decline": {
+        "method": "POST",
+        "uri": "/leave/{leave}/decline",
+        "boxes": [
+            "note"
+        ],
+        "typed": {
+            "note": [
+                "too long"
+            ]
+        }
+    },
+    "leave.store": {
+        "method": "POST",
+        "uri": "/leave",
+        "boxes": [
+            "approve_now",
+            "employee_id",
+            "ends_on",
+            "reason",
+            "starts_on",
+            "type"
+        ],
+        "typed": {
+            "ends_on": [
+                "empty",
+                "not a date",
+                "too old"
+            ],
+            "reason": [
+                "too long"
+            ],
+            "starts_on": [
+                "empty",
+                "not a date",
+                "too old"
+            ]
+        }
+    },
+    "loans.pay": {
+        "method": "POST",
+        "uri": "/loan-installments/{installment}/pay",
+        "boxes": [
+            "paid_from",
+            "paid_on"
+        ],
+        "typed": {
+            "paid_on": [
+                "empty",
+                "not a date",
+                "too old",
+                "too late"
+            ]
+        }
+    },
+    "loans.void": {
+        "method": "POST",
+        "uri": "/loan-installments/{installment}/void",
+        "boxes": [
+            "reason"
+        ],
+        "typed": {
+            "reason": [
+                "empty",
+                "too long"
+            ]
+        }
+    },
+    "monthend.close": {
+        "method": "POST",
+        "uri": "/month-end/close",
+        "boxes": [
+            "acknowledge",
+            "month"
+        ],
+        "typed": {
+            "month": [
+                "empty",
+                "not a date",
+                "too old",
+                "too late"
+            ]
+        }
+    },
+    "monthend.reopen": {
+        "method": "POST",
+        "uri": "/month-end/reopen",
+        "boxes": [
+            "month",
+            "reason"
+        ],
+        "typed": {
+            "month": [
+                "empty",
+                "not a date",
+                "too old",
+                "too late"
+            ],
+            "reason": [
+                "empty",
+                "too long"
+            ]
+        }
+    },
+    "monthend.year.close": {
+        "method": "POST",
+        "uri": "/month-end/year/close",
+        "boxes": [
+            "year"
+        ],
+        "typed": {
+            "year": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ]
+        }
+    },
+    "monthend.year.reopen": {
+        "method": "POST",
+        "uri": "/month-end/year/reopen",
+        "boxes": [
+            "reason",
+            "year"
+        ],
+        "typed": {
+            "reason": [
+                "empty",
+                "too long"
+            ],
+            "year": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ]
+        }
+    },
+    "opening.clear": {
+        "method": "POST",
+        "uri": "/opening-balances/{openingBalance}/clear",
+        "boxes": [
+            "reason"
+        ],
+        "typed": {
+            "reason": [
+                "empty",
+                "too long"
+            ]
+        }
+    },
+    "opening.store": {
+        "method": "POST",
+        "uri": "/opening-balances",
+        "boxes": [
+            "as_of",
+            "bank",
+            "cash",
+            "cash.0.amount",
+            "cash.0.branch_id",
+            "equipment",
+            "equipment.0.accumulated",
+            "equipment.0.cost",
+            "equipment.0.group",
+            "equipment.0.name",
+            "stock"
+        ],
+        "typed": {
+            "as_of": [
+                "empty",
+                "not a date",
+                "too old",
+                "too late"
+            ],
+            "bank": [
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "cash": [
+                "list "
+            ],
+            "cash.0.amount": [
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "equipment": [
+                "list "
+            ],
+            "equipment.0.accumulated": [
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "equipment.0.cost": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "equipment.0.name": [
+                "empty",
+                "too long"
+            ],
+            "stock": [
+                "below zero",
+                "too big",
+                "not a number"
+            ]
+        }
+    },
+    "packages.cancel": {
+        "method": "POST",
+        "uri": "/packages/{patientPackage}/cancel",
+        "boxes": [
+            "reason"
+        ],
+        "typed": {
+            "reason": [
+                "empty",
+                "too long"
+            ]
+        }
+    },
+    "packages.sell": {
+        "method": "POST",
+        "uri": "/packages/sell",
+        "boxes": [
+            "package_id",
+            "patient_id",
+            "quantity"
+        ],
+        "typed": {
+            "quantity": [
+                "below zero",
+                "too big",
+                "not a number"
+            ]
+        }
+    },
+    "packages.session": {
+        "method": "POST",
+        "uri": "/packages/{patientPackage}/sessions",
+        "boxes": [
+            "doctor_id",
+            "notes",
+            "performed_on"
+        ],
+        "typed": {
+            "notes": [
+                "too long"
+            ],
+            "performed_on": [
+                "not a date",
+                "too old",
+                "too late"
+            ]
+        }
+    },
+    "packages.templates.store": {
+        "method": "POST",
+        "uri": "/package-templates",
+        "boxes": [
+            "is_active",
+            "name",
+            "name_ar",
+            "notes",
+            "price",
+            "service_id",
+            "sessions",
+            "validity_days"
+        ],
+        "typed": {
+            "name": [
+                "empty",
+                "too long"
+            ],
+            "name_ar": [
+                "too long"
+            ],
+            "notes": [
+                "too long"
+            ],
+            "price": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "sessions": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "validity_days": [
+                "below zero",
+                "too big",
+                "not a number"
+            ]
+        }
+    },
+    "packages.templates.update": {
+        "method": "PUT",
+        "uri": "/package-templates/{template}",
+        "boxes": [
+            "is_active",
+            "name",
+            "name_ar",
+            "notes",
+            "price",
+            "service_id",
+            "sessions",
+            "validity_days"
+        ],
+        "typed": {
+            "name": [
+                "empty",
+                "too long"
+            ],
+            "name_ar": [
+                "too long"
+            ],
+            "notes": [
+                "too long"
+            ],
+            "price": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "sessions": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "validity_days": [
+                "below zero",
+                "too big",
+                "not a number"
+            ]
+        }
+    },
+    "packages.void": {
+        "method": "POST",
+        "uri": "/package-sessions/{packageSession}/void",
+        "boxes": [
+            "reason"
+        ],
+        "typed": {
+            "reason": [
+                "empty",
+                "too long"
+            ]
+        }
+    },
+    "password.email": {
+        "method": "POST",
+        "uri": "/forgot-password",
+        "boxes": [
+            "email",
+            "locale"
+        ],
+        "typed": {
+            "email": [
+                "empty",
+                "other",
+                "too long"
+            ]
+        }
+    },
+    "password.store": {
+        "method": "POST",
+        "uri": "/reset-password",
+        "boxes": [
+            "email",
+            "password",
+            "token"
+        ],
+        "typed": {
+            "email": [
+                "empty",
+                "other",
+                "too long"
+            ],
+            "password": [
+                "empty",
+                "other",
+                "too long"
+            ],
+            "token": [
+                "empty"
+            ]
+        }
+    },
+    "password.update": {
+        "method": "PUT",
+        "uri": "/password",
+        "boxes": [
+            "current_password",
+            "password"
+        ],
+        "typed": {
+            "current_password": [
+                "empty",
+                "other",
+                "too long"
+            ],
+            "password": [
+                "empty",
+                "other",
+                "too long"
+            ]
+        }
+    },
+    "patients.documents.store": {
+        "method": "POST",
+        "uri": "/patients/{patient}/documents",
+        "boxes": [
+            "file"
+        ],
+        "typed": {
+            "file": [
+                "empty",
+                "not a file"
+            ]
+        }
+    },
+    "patients.payer": {
+        "method": "POST",
+        "uri": "/patients/{patient}/payer",
+        "boxes": [
+            "card_expiry",
+            "correction",
+            "insurer_id",
+            "member_number",
+            "note",
+            "payer_type",
+            "starts_on"
+        ],
+        "typed": {
+            "card_expiry": [
+                "not a date"
+            ],
+            "member_number": [
+                "too long"
+            ],
+            "note": [
+                "too long"
+            ],
+            "starts_on": [
+                "empty",
+                "not a date",
+                "too old",
+                "too late"
+            ]
+        }
+    },
+    "patients.store": {
+        "method": "POST",
+        "uri": "/patients",
+        "boxes": [
+            "address",
+            "allergies",
+            "blood_group",
+            "card_expiry",
+            "chronic_conditions",
+            "date_of_birth",
+            "email",
+            "emergency_contact",
+            "emergency_details",
+            "family_history",
+            "gender",
+            "insurer_id",
+            "member_number",
+            "name",
+            "name_ar",
+            "national_id",
+            "payer_type",
+            "phone",
+            "source",
+            "surgeries"
+        ],
+        "typed": {
+            "address": [
+                "too long"
+            ],
+            "allergies": [
+                "too long"
+            ],
+            "chronic_conditions": [
+                "too long"
+            ],
+            "date_of_birth": [
+                "not a date",
+                "too late"
+            ],
+            "email": [
+                "other",
+                "too long"
+            ],
+            "emergency_contact": [
+                "too long"
+            ],
+            "emergency_details": [
+                "too long"
+            ],
+            "family_history": [
+                "too long"
+            ],
+            "member_number": [
+                "too long"
+            ],
+            "name": [
+                "too long"
+            ],
+            "name_ar": [
+                "too long"
+            ],
+            "phone": [
+                "empty",
+                "too long"
+            ],
+            "surgeries": [
+                "too long"
+            ]
+        }
+    },
+    "patients.update": {
+        "method": "PATCH",
+        "uri": "/patients/{patient}",
+        "boxes": [
+            "address",
+            "allergies",
+            "blood_group",
+            "chronic_conditions",
+            "date_of_birth",
+            "email",
+            "emergency_contact",
+            "emergency_details",
+            "family_history",
+            "gender",
+            "name",
+            "name_ar",
+            "national_id",
+            "phone",
+            "source",
+            "surgeries"
+        ],
+        "typed": {
+            "address": [
+                "too long"
+            ],
+            "allergies": [
+                "too long"
+            ],
+            "chronic_conditions": [
+                "too long"
+            ],
+            "date_of_birth": [
+                "not a date",
+                "too late"
+            ],
+            "email": [
+                "other",
+                "too long"
+            ],
+            "emergency_contact": [
+                "too long"
+            ],
+            "emergency_details": [
+                "too long"
+            ],
+            "family_history": [
+                "too long"
+            ],
+            "name": [
+                "too long"
+            ],
+            "name_ar": [
+                "too long"
+            ],
+            "phone": [
+                "empty",
+                "too long"
+            ],
+            "surgeries": [
+                "too long"
+            ]
+        }
+    },
+    "payments.advance": {
+        "method": "POST",
+        "uri": "/patients/{patient}/advances",
+        "boxes": [
+            "amount",
+            "currency",
+            "exchange_rate",
+            "method",
+            "reference"
+        ],
+        "typed": {
+            "amount": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "exchange_rate": [
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "reference": [
+                "too long"
+            ]
+        }
+    },
+    "payments.collect": {
+        "method": "POST",
+        "uri": "/invoices/{invoice}/payments",
+        "boxes": [
+            "amount",
+            "credit_amount",
+            "currency",
+            "exchange_rate",
+            "method",
+            "reference"
+        ],
+        "typed": {
+            "amount": [
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "credit_amount": [
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "exchange_rate": [
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "reference": [
+                "too long"
+            ]
+        }
+    },
+    "payments.refund": {
+        "method": "POST",
+        "uri": "/patients/{patient}/credit-refunds",
+        "boxes": [
+            "amount",
+            "method",
+            "reference"
+        ],
+        "typed": {
+            "amount": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "reference": [
+                "too long"
+            ]
+        }
+    },
+    "payments.void": {
+        "method": "POST",
+        "uri": "/payments/{payment}/void",
+        "boxes": [
+            "reason"
+        ],
+        "typed": {
+            "reason": [
+                "empty",
+                "too long"
+            ]
+        }
+    },
+    "payroll.cancel": {
+        "method": "POST",
+        "uri": "/payroll/{run}/cancel",
+        "boxes": [
+            "reason"
+        ],
+        "typed": {
+            "reason": [
+                "empty",
+                "too long"
+            ]
+        }
+    },
+    "payroll.lines.update": {
+        "method": "PUT",
+        "uri": "/payroll/{run}/lines/{line}",
+        "boxes": [
+            "bonus",
+            "excluded",
+            "income_tax",
+            "note",
+            "other_deduction"
+        ],
+        "typed": {
+            "bonus": [
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "income_tax": [
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "note": [
+                "too long"
+            ],
+            "other_deduction": [
+                "below zero",
+                "too big",
+                "not a number"
+            ]
+        }
+    },
+    "payroll.pay": {
+        "method": "POST",
+        "uri": "/payroll/{run}/pay",
+        "boxes": [
+            "line_ids",
+            "line_ids.0",
+            "lines",
+            "paid_from",
+            "paid_on",
+            "reference"
+        ],
+        "typed": {
+            "line_ids": [
+                "list "
+            ],
+            "line_ids.0": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "paid_on": [
+                "empty",
+                "not a date",
+                "too old",
+                "too late"
+            ],
+            "reference": [
+                "too long"
+            ]
+        }
+    },
+    "payroll.payments.void": {
+        "method": "POST",
+        "uri": "/payroll-payments/{payment}/void",
+        "boxes": [
+            "reason"
+        ],
+        "typed": {
+            "reason": [
+                "empty",
+                "too long"
+            ]
+        }
+    },
+    "payroll.rules": {
+        "method": "PUT",
+        "uri": "/payroll/rules",
+        "boxes": [
+            "deduct_late",
+            "divisor",
+            "employee_percent",
+            "employer_percent",
+            "hours_per_day",
+            "overtime_multiplier"
+        ],
+        "typed": {
+            "divisor": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "employee_percent": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "employer_percent": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "hours_per_day": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "overtime_multiplier": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ]
+        }
+    },
+    "payroll.store": {
+        "method": "POST",
+        "uri": "/payroll",
+        "boxes": [
+            "month"
+        ],
+        "typed": {
+            "month": [
+                "empty",
+                "not a date",
+                "too old",
+                "too late"
+            ]
+        }
+    },
+    "platform.organizations.destroy": {
+        "method": "DELETE",
+        "uri": "/platform/organizations/{company}",
+        "boxes": [
+            "confirm_name"
+        ],
+        "typed": {}
+    },
+    "platform.organizations.store": {
+        "method": "POST",
+        "uri": "/platform/organizations",
+        "boxes": [
+            "branch_name",
+            "branch_name_ar",
+            "clinic_type",
+            "currency",
+            "features",
+            "features.insurance",
+            "features.lab",
+            "max_users",
+            "name",
+            "name_ar",
+            "owner_email",
+            "owner_name",
+            "owner_password",
+            "price_per_user",
+            "subscription_ends_at"
+        ],
+        "typed": {
+            "branch_name": [
+                "too long"
+            ],
+            "branch_name_ar": [
+                "too long"
+            ],
+            "features": [
+                "list "
+            ],
+            "max_users": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "name": [
+                "empty",
+                "too long"
+            ],
+            "name_ar": [
+                "too long"
+            ],
+            "owner_email": [
+                "empty",
+                "other",
+                "too long"
+            ],
+            "owner_name": [
+                "empty",
+                "too long"
+            ],
+            "owner_password": [
+                "empty",
+                "other",
+                "too long"
+            ],
+            "price_per_user": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "subscription_ends_at": [
+                "empty",
+                "not a date",
+                "too old"
+            ]
+        }
+    },
+    "platform.organizations.update": {
+        "method": "PATCH",
+        "uri": "/platform/organizations/{company}",
+        "boxes": [
+            "clinic_type",
+            "currency",
+            "features",
+            "features.insurance",
+            "features.lab",
+            "max_users",
+            "name",
+            "name_ar",
+            "owner_email",
+            "owner_name",
+            "owner_password",
+            "price_per_user",
+            "subscription_ends_at"
+        ],
+        "typed": {
+            "features": [
+                "list "
+            ],
+            "max_users": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "name": [
+                "empty",
+                "too long"
+            ],
+            "name_ar": [
+                "too long"
+            ],
+            "owner_email": [
+                "empty",
+                "other",
+                "too long"
+            ],
+            "owner_name": [
+                "empty",
+                "too long"
+            ],
+            "owner_password": [
+                "other",
+                "too long"
+            ],
+            "price_per_user": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "subscription_ends_at": [
+                "empty",
+                "not a date",
+                "too old"
+            ]
+        }
+    },
+    "platform.subscriptions.update": {
+        "method": "PATCH",
+        "uri": "/platform/subscriptions/{company}",
+        "boxes": [
+            "max_users",
+            "price_per_user",
+            "subscription_ends_at"
+        ],
+        "typed": {
+            "max_users": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "price_per_user": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "subscription_ends_at": [
+                "empty",
+                "not a date",
+                "too old"
+            ]
+        }
+    },
+    "preferences": {
+        "method": "POST",
+        "uri": "/preferences",
+        "boxes": [
+            "language",
+            "theme"
+        ],
+        "typed": {}
+    },
+    "queue.checkin": {
+        "method": "POST",
+        "uri": "/queue/checkin",
+        "boxes": [
+            "doctor_id",
+            "patient_id",
+            "service_id"
+        ],
+        "typed": {}
+    },
+    "queue.move": {
+        "method": "POST",
+        "uri": "/queue/{entry}/move",
+        "boxes": [
+            "from"
+        ],
+        "typed": {
+            "from": [
+                "too long"
+            ]
+        }
+    },
+    "radiology.store": {
+        "method": "POST",
+        "uri": "/radiology",
+        "boxes": [
+            "patient_id",
+            "service_id"
+        ],
+        "typed": {}
+    },
+    "services.store": {
+        "method": "POST",
+        "uri": "/services",
+        "boxes": [
+            "category",
+            "cost",
+            "duration_minutes",
+            "is_active",
+            "name",
+            "name_ar",
+            "price",
+            "taxable"
+        ],
+        "typed": {
+            "cost": [
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "duration_minutes": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "name": [
+                "empty",
+                "too long"
+            ],
+            "name_ar": [
+                "too long"
+            ],
+            "price": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ]
+        }
+    },
+    "services.update": {
+        "method": "PATCH",
+        "uri": "/services/{service}",
+        "boxes": [
+            "category",
+            "cost",
+            "duration_minutes",
+            "is_active",
+            "name",
+            "name_ar",
+            "price",
+            "taxable"
+        ],
+        "typed": {
+            "cost": [
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "duration_minutes": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "name": [
+                "empty",
+                "too long"
+            ],
+            "name_ar": [
+                "too long"
+            ],
+            "price": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ]
+        }
+    },
+    "settings.accounting": {
+        "method": "PATCH",
+        "uri": "/settings/accounting",
+        "boxes": [
+            "currency",
+            "discount_limit_manager",
+            "discount_limit_staff",
+            "extra_currencies",
+            "extra_currencies.0",
+            "fiscal_year_start",
+            "packages_need_payment",
+            "period_lock",
+            "posting_mode",
+            "refund_limit_staff",
+            "rounding",
+            "vat_rate",
+            "wht_purchases",
+            "wht_sales"
+        ],
+        "typed": {
+            "discount_limit_manager": [
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "discount_limit_staff": [
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "extra_currencies": [
+                "list "
+            ],
+            "fiscal_year_start": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "refund_limit_staff": [
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "vat_rate": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "wht_purchases": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "wht_sales": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ]
+        }
+    },
+    "settings.branches.store": {
+        "method": "POST",
+        "uri": "/settings/branches",
+        "boxes": [
+            "address",
+            "code",
+            "name",
+            "name_ar",
+            "phone"
+        ],
+        "typed": {
+            "address": [
+                "too long"
+            ],
+            "code": [
+                "too long"
+            ],
+            "name": [
+                "empty",
+                "too long"
+            ],
+            "name_ar": [
+                "too long"
+            ],
+            "phone": [
+                "too long"
+            ]
+        }
+    },
+    "settings.branches.update": {
+        "method": "PATCH",
+        "uri": "/settings/branches/{branch}",
+        "boxes": [
+            "address",
+            "code",
+            "name",
+            "name_ar",
+            "phone"
+        ],
+        "typed": {
+            "address": [
+                "too long"
+            ],
+            "code": [
+                "too long"
+            ],
+            "name": [
+                "empty",
+                "too long"
+            ],
+            "name_ar": [
+                "too long"
+            ],
+            "phone": [
+                "too long"
+            ]
+        }
+    },
+    "settings.organization": {
+        "method": "PATCH",
+        "uri": "/settings/organization",
+        "boxes": [
+            "commercial_register",
+            "email",
+            "name",
+            "name_ar",
+            "phone",
+            "tax_number"
+        ],
+        "typed": {
+            "commercial_register": [
+                "below zero",
+                "too big"
+            ],
+            "email": [
+                "other",
+                "too long"
+            ],
+            "name": [
+                "empty",
+                "too long"
+            ],
+            "name_ar": [
+                "too long"
+            ],
+            "phone": [
+                "too long"
+            ],
+            "tax_number": [
+                "below zero",
+                "too big"
+            ]
+        }
+    },
+    "setup.save": {
+        "method": "POST",
+        "uri": "/setup/step/{step}",
+        "boxes": [
+            "clinic_type",
+            "country",
+            "currency",
+            "default_language",
+            "name",
+            "name_ar"
+        ],
+        "typed": {
+            "name": [
+                "empty",
+                "too long"
+            ],
+            "name_ar": [
+                "too long"
+            ]
+        }
+    },
+    "setup.save 2": {
+        "method": "POST",
+        "uri": "/setup/step/{step}",
+        "boxes": [
+            "features",
+            "features.insurance",
+            "features.lab"
+        ],
+        "typed": {}
+    },
+    "setup.save 3": {
+        "method": "POST",
+        "uri": "/setup/step/{step}",
+        "boxes": [
+            "discount_limit_manager",
+            "discount_limit_staff",
+            "extra_currencies",
+            "extra_currencies.0",
+            "fiscal_year_start",
+            "packages_need_payment",
+            "period_lock",
+            "posting_mode",
+            "refund_limit_staff",
+            "rounding",
+            "vat_rate",
+            "wht_purchases",
+            "wht_sales"
+        ],
+        "typed": {
+            "discount_limit_manager": [
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "discount_limit_staff": [
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "extra_currencies": [
+                "list "
+            ],
+            "fiscal_year_start": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "refund_limit_staff": [
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "vat_rate": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "wht_purchases": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "wht_sales": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ]
+        }
+    },
+    "statements.issue.store": {
+        "method": "POST",
+        "uri": "/statements/issue",
+        "boxes": [
+            "branch_id",
+            "compare",
+            "from",
+            "to"
+        ],
+        "typed": {
+            "from": [
+                "empty",
+                "not a date",
+                "too old",
+                "too late"
+            ],
+            "to": [
+                "empty",
+                "not a date",
+                "too late"
+            ]
+        }
+    },
+    "suppliers.store": {
+        "method": "POST",
+        "uri": "/suppliers",
+        "boxes": [
+            "name",
+            "name_ar",
+            "phone",
+            "tax_number"
+        ],
+        "typed": {
+            "name": [
+                "empty",
+                "too long"
+            ],
+            "name_ar": [
+                "too long"
+            ],
+            "phone": [
+                "too long"
+            ],
+            "tax_number": [
+                "below zero",
+                "too big"
+            ]
+        }
+    },
+    "tax.file": {
+        "method": "POST",
+        "uri": "/tax/file",
+        "boxes": [
+            "month"
+        ],
+        "typed": {
+            "month": [
+                "empty",
+                "not a date",
+                "too old",
+                "too late"
+            ]
+        }
+    },
+    "tax.pay": {
+        "method": "POST",
+        "uri": "/tax/payments",
+        "boxes": [
+            "amount",
+            "kind",
+            "paid_from",
+            "paid_on",
+            "reference"
+        ],
+        "typed": {
+            "amount": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "paid_on": [
+                "empty",
+                "not a date",
+                "too old",
+                "too late"
+            ],
+            "reference": [
+                "too long"
+            ]
+        }
+    },
+    "tax.payments.void": {
+        "method": "POST",
+        "uri": "/tax/payments/{payment}/void",
+        "boxes": [
+            "reason"
+        ],
+        "typed": {
+            "reason": [
+                "empty",
+                "too long"
+            ]
+        }
+    },
+    "tax.reopen": {
+        "method": "POST",
+        "uri": "/tax/reopen",
+        "boxes": [
+            "month",
+            "reason"
+        ],
+        "typed": {
+            "month": [
+                "empty",
+                "not a date",
+                "too old",
+                "too late"
+            ],
+            "reason": [
+                "empty",
+                "too long"
+            ]
+        }
+    },
+    "users.leaves.store": {
+        "method": "POST",
+        "uri": "/users/{user}/leaves",
+        "boxes": [
+            "ends_on",
+            "reason",
+            "starts_on"
+        ],
+        "typed": {
+            "ends_on": [
+                "empty",
+                "not a date",
+                "too old"
+            ],
+            "reason": [
+                "too long"
+            ],
+            "starts_on": [
+                "empty",
+                "not a date"
+            ]
+        }
+    },
+    "users.store": {
+        "method": "POST",
+        "uri": "/users",
+        "boxes": [
+            "branch_id",
+            "doctor",
+            "doctor.color",
+            "doctor.schedule",
+            "doctor.schedule.0.break_from",
+            "doctor.schedule.0.break_to",
+            "doctor.schedule.0.day",
+            "doctor.schedule.0.from",
+            "doctor.schedule.0.on",
+            "doctor.schedule.0.to",
+            "doctor.slot_minutes",
+            "doctor.specialty",
+            "doctor.specialty_ar",
+            "email",
+            "language",
+            "name",
+            "password",
+            "permissions",
+            "phone",
+            "role",
+            "sees_patients"
+        ],
+        "typed": {
+            "doctor.schedule.0.day": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "doctor.slot_minutes": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "doctor.specialty": [
+                "too long"
+            ],
+            "doctor.specialty_ar": [
+                "too long"
+            ],
+            "email": [
+                "empty",
+                "other",
+                "too long"
+            ],
+            "name": [
+                "empty",
+                "too long"
+            ],
+            "password": [
+                "empty",
+                "other",
+                "too long"
+            ],
+            "phone": [
+                "too long"
+            ]
+        }
+    },
+    "users.update": {
+        "method": "PATCH",
+        "uri": "/users/{user}",
+        "boxes": [
+            "branch_id",
+            "doctor",
+            "doctor.color",
+            "doctor.schedule",
+            "doctor.schedule.0.break_from",
+            "doctor.schedule.0.break_to",
+            "doctor.schedule.0.day",
+            "doctor.schedule.0.from",
+            "doctor.schedule.0.on",
+            "doctor.schedule.0.to",
+            "doctor.slot_minutes",
+            "doctor.specialty",
+            "doctor.specialty_ar",
+            "language",
+            "name",
+            "password",
+            "permissions",
+            "phone",
+            "role",
+            "sees_patients"
+        ],
+        "typed": {
+            "doctor.schedule.0.day": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "doctor.slot_minutes": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "doctor.specialty": [
+                "too long"
+            ],
+            "doctor.specialty_ar": [
+                "too long"
+            ],
+            "name": [
+                "empty",
+                "too long"
+            ],
+            "password": [
+                "other",
+                "too long"
+            ],
+            "phone": [
+                "too long"
+            ]
+        }
+    },
+    "verification.resend": {
+        "method": "POST",
+        "uri": "/verify-email/resend",
+        "boxes": [
+            "email",
+            "locale"
+        ],
+        "typed": {
+            "email": [
+                "empty",
+                "other",
+                "too long"
+            ]
+        }
+    },
+    "verification.verify-code": {
+        "method": "POST",
+        "uri": "/verify-email",
+        "boxes": [
+            "code",
+            "email",
+            "locale"
+        ],
+        "typed": {
+            "code": [
+                "empty",
+                "other",
+                "too long"
+            ],
+            "email": [
+                "empty",
+                "other",
+                "too long"
+            ]
+        }
+    },
+    "visits.diagnoses.store": {
+        "method": "POST",
+        "uri": "/visits/{visit}/diagnoses",
+        "boxes": [
+            "code",
+            "name"
+        ],
+        "typed": {
+            "code": [
+                "too long"
+            ],
+            "name": [
+                "empty",
+                "too long"
+            ]
+        }
+    },
+    "visits.orders": {
+        "method": "PUT",
+        "uri": "/visits/{visit}/orders",
+        "boxes": [
+            "service_ids",
+            "service_ids.0"
+        ],
+        "typed": {
+            "service_ids.0": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ]
+        }
+    },
+    "visits.prescriptions": {
+        "method": "PUT",
+        "uri": "/visits/{visit}/prescriptions",
+        "boxes": [
+            "items",
+            "items.0.dose",
+            "items.0.drug",
+            "items.0.duration",
+            "items.0.frequency"
+        ],
+        "typed": {
+            "items": [
+                "list "
+            ],
+            "items.0.dose": [
+                "too long"
+            ],
+            "items.0.drug": [
+                "empty",
+                "too long"
+            ],
+            "items.0.duration": [
+                "too long"
+            ],
+            "items.0.frequency": [
+                "too long"
+            ]
+        }
+    },
+    "visits.services": {
+        "method": "PUT",
+        "uri": "/visits/{visit}/services",
+        "boxes": [
+            "items",
+            "items.0.quantity",
+            "items.0.service_id"
+        ],
+        "typed": {
+            "items": [
+                "list "
+            ],
+            "items.0.quantity": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ]
+        }
+    },
+    "visits.update": {
+        "method": "PATCH",
+        "uri": "/visits/{visit}",
+        "boxes": [
+            "follow_up_days",
+            "sick_leave_days"
+        ],
+        "typed": {
+            "follow_up_days": [
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "sick_leave_days": [
+                "below zero",
+                "too big",
+                "not a number"
+            ]
+        }
+    },
+    "visits.vitals": {
+        "method": "POST",
+        "uri": "/visits/{visit}/vitals",
+        "boxes": [
+            "bp_diastolic",
+            "bp_systolic",
+            "height",
+            "pulse",
+            "spo2",
+            "temperature",
+            "weight"
+        ],
+        "typed": {
+            "bp_diastolic": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "bp_systolic": [
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "height": [
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "pulse": [
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "spo2": [
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "temperature": [
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "weight": [
+                "below zero",
+                "too big",
+                "not a number"
+            ]
+        }
+    }
+}

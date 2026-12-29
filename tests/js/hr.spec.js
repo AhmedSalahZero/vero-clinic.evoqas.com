@@ -66,7 +66,7 @@ describe('the staff list', () => {
 });
 
 describe('the employee form', () => {
-    const base = { departments: ['medical', 'front', 'pharmacy', 'lab', 'admin', 'other'], branches: [{ id: 1, name: 'Maadi', name_ar: 'المعادي' }], logins: [{ id: 9, name: 'Dr. Layla', email: 'layla@x.test', role: 'doctor' }], default_annual: 21, currency: 'EGP', today: '2026-11-05' };
+    const base = { departments: ['medical', 'front', 'pharmacy', 'lab', 'admin', 'other'], branch_list: [{ id: 1, name: 'Maadi', name_ar: 'المعادي' }], logins: [{ id: 9, name: 'Dr. Layla', email: 'layla@x.test', role: 'doctor' }], default_annual: 21, currency: 'EGP', today: '2026-11-05' };
 
     it('a new employee is sent with numbers as numbers and empty choices as nothing', async () => {
         const el = await mount(Form, { ...base, e: null });
