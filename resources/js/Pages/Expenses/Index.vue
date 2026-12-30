@@ -1,6 +1,6 @@
 <script setup>
 import ExportButtons from '@/Components/ExportButtons.vue';
-import { computed, reactive, ref } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import { Head, router, useForm } from '@inertiajs/vue3';
 import PageHeader from '@/Components/PageHeader.vue';
 import Tile from '@/Components/Tile.vue';
@@ -10,11 +10,11 @@ import Modal from '@/Components/Modal.vue';
 import Pager from '@/Components/Pager.vue';
 import { useT } from '@/composables/useT';
 import { money } from '@/lib/format';
-import { expenseTotals } from '@/lib/payables';
+import { drawerChoices, expenseTotals } from '@/lib/payables';
 
 const props = defineProps({
     expenses: Object, filters: Object, categories: Array, accounts: Array, branch_list: Array, branch: Number, currency: String, today: String, vat: Object,
-    balances: Object, month_total: Number, can_manage_categories: Boolean,
+    balances: Object, month_total: Number, drawers: Array, can_manage_categories: Boolean,
 });
 const { t, nm } = useT();
 
@@ -27,15 +27,23 @@ const pick = (s) => { f.status = s; refresh(); };
 
 // ── a new expense ──
 const open = ref(false);
-const form = useForm({ expense_date: props.today, category_id: '', description: '', net: '', vat: false, paid_from: 'cash', branch_id: props.branch, receipt: null });
+const form = useForm({ expense_date: props.today, category_id: '', description: '', net: '', vat: false, paid_from: 'cash', drawer: '', branch_id: props.branch, receipt: null });
 const totals = computed(() => expenseTotals(form.net, { vatOn: form.vat, vatRate: props.vat.rate }));
+// where the cash came from: asked when a drawer could have paid it, and when the server says one could
+const drawers = computed(() => (form.paid_from === 'cash' ? drawerChoices(props.drawers, form.branch_id, totals.value.total) : []));
+const asksDrawer = computed(() => form.paid_from === 'cash' && (drawers.value.length > 0 || !!form.errors.drawer));
+const over = computed(() => { const d = drawers.value.find((x) => x.id === form.drawer); return d && !d.open && totals.value.total > d.left ? d : null; });
+watch([drawers, asksDrawer], () => { if (!asksDrawer.value || (form.drawer !== 'safe' && !drawers.value.some((d) => d.id === form.drawer))) form.drawer = ''; });
 const onFile = (e) => { form.receipt = e.target.files?.[0] ?? null; };
-const save = () => form.post('/expenses', { forceFormData: true, preserveScroll: true, onSuccess: () => { open.value = false; form.reset('category_id', 'description', 'net', 'vat', 'receipt'); } });
+const save = () => form.post('/expenses', { forceFormData: true, preserveScroll: true, onSuccess: () => { open.value = false; form.reset('category_id', 'description', 'net', 'vat', 'drawer', 'receipt'); } });
 
 // ── voiding ──
-const voiding = ref(null);
+const picked = ref(null);                      // the list is sent again after a refusal: show the row as it is now, or as it was when it left the list
+const voiding = computed(() => picked.value && (props.expenses.data.find((e) => e.id === picked.value.id) ?? picked.value));
 const reason = ref('');
-const doVoid = () => { if (reason.value.trim()) router.post(`/expenses/${voiding.value.id}/void`, { reason: reason.value }, { preserveScroll: true, onSuccess: () => { voiding.value = null; reason.value = ''; } }); };
+const cash = ref('');                          // when the shift that paid is closed: what happened to the money
+const startVoid = (e) => { picked.value = e; reason.value = ''; cash.value = ''; };
+const doVoid = () => { if (reason.value.trim()) router.post(`/expenses/${voiding.value.id}/void`, { reason: reason.value, ...(cash.value ? { money: cash.value } : {}) }, { preserveScroll: true, onSuccess: () => { picked.value = null; reason.value = ''; } }); };
 
 // ── a new category ──
 const catOpen = ref(false);
@@ -70,12 +78,12 @@ const saveCat = () => cat.post('/expense-categories', { preserveScroll: true, on
                 <td><b dir="ltr">{{ e.number }}</b><div class="xs mute" dir="ltr">{{ e.date }}</div></td>
                 <td>{{ e.description }}<div v-if="e.void_reason" class="xs mute">{{ e.void_reason }}</div></td>
                 <td>{{ nm(e.category) }}</td>
-                <td>{{ t('px_from_' + e.paid_from) }}</td>
+                <td>{{ t('px_from_' + e.paid_from) }}<div v-if="e.shift" class="xs mute"><span dir="ltr">{{ e.shift }}</span></div></td>
                 <td class="num" dir="ltr"><b>{{ money(e.total) }}</b><div v-if="e.vat" class="xs mute">VAT {{ money(e.vat) }}</div></td>
                 <td><span class="bd" :class="e.status === 'posted' ? 'ok' : 'mute'">{{ t('px_' + e.status) }}</span></td>
                 <td style="text-align:end">
                     <a v-if="e.has_receipt" :href="`/expenses/${e.id}/receipt`" class="btn line sm">{{ t('px_receipt') }}</a>
-                    <button v-if="e.status === 'posted'" type="button" class="btn line sm" data-test="px-void" @click="voiding = e">{{ t('px_void') }}</button>
+                    <button v-if="e.status === 'posted'" type="button" class="btn line sm" data-test="px-void" @click="startVoid(e)">{{ t('px_void') }}</button>
                 </td>
             </tr>
             <tr v-if="!expenses.data.length"><td colspan="7" class="mute" style="text-align:center;padding:32px">{{ t('px_none') }}</td></tr>
@@ -95,19 +103,32 @@ const saveCat = () => cat.post('/expense-categories', { preserveScroll: true, on
                 <div v-if="vat.on" class="fld full setup-row"><div style="flex:1">{{ t('px_f_vat', { rate: vat.rate }) }}</div>
                     <button type="button" class="sw" :class="{ on: form.vat }" role="switch" :aria-checked="form.vat" :aria-label="t('px_f_vat', { rate: vat.rate })" data-test="px-vat" @click="form.vat = !form.vat"></button></div>
                 <div v-if="branch_list.length > 1" class="fld"><label>{{ t('px_f_branch') }}</label><select v-model="form.branch_id" class="inp"><option v-for="b in branch_list" :key="b.id" :value="b.id">{{ nm(b) }}</option></select><FieldError of="branch_id" /></div>
+                <div v-if="asksDrawer" class="fld full"><label for="px-drawer">{{ t('px_f_drawer') }}</label>
+                    <select id="px-drawer" v-model="form.drawer" class="inp" data-test="px-drawer">
+                        <option value="" disabled>{{ t('px_drawer_pick') }}</option>
+                        <option value="safe">{{ t('px_drawer_safe') }}</option>
+                        <option v-for="d in drawers" :key="d.id" :value="d.id">{{ t(d.open ? 'px_drawer_open' : 'px_drawer_closed', { name: d.cashier, number: d.number, left: money(d.left) }) }}</option>
+                    </select>
+                    <div v-if="over" class="small mute" data-test="px-drawer-over">{{ t('px_drawer_over', { short: money(over.left), over: money(totals.total - over.left) }) }}</div>
+                    <div v-if="form.errors.drawer" class="err">{{ form.errors.drawer }}</div></div>
                 <div class="fld full"><label>{{ t('px_f_receipt') }}</label><input class="inp" type="file" accept="image/*,application/pdf" @change="onFile"><div v-if="form.errors.receipt" class="err">{{ form.errors.receipt }}</div></div>
             </div>
             <div class="row mt"><b>{{ t('px_total_paid') }}</b><span class="sp"></span><b dir="ltr" data-test="px-total">{{ money(totals.total) }} {{ currency }}</b></div>
             <div v-if="form.errors.amount" class="err" data-test="px-error">{{ form.errors.amount }}</div></div>
-            <div class="mf"><button class="btn line" type="button" @click="open = false">{{ t('cancel') }}</button><button class="btn" type="submit" :disabled="form.processing || !form.category_id || !(totals.net > 0) || !form.description.trim()" data-test="px-save">{{ t('save') }}</button></div>
+            <div class="mf"><button class="btn line" type="button" @click="open = false">{{ t('cancel') }}</button><button class="btn" type="submit" :disabled="form.processing || !form.category_id || !(totals.net > 0) || !form.description.trim() || (asksDrawer && !form.drawer)" data-test="px-save">{{ t('save') }}</button></div>
         </form>
     </Modal>
 
-    <Modal v-if="voiding" class="no-print" @close="voiding = null">
+    <Modal v-if="voiding" class="no-print" @close="picked = null">
         <form class="mdl" novalidate @submit.prevent="doVoid">
-            <div class="mh"><h3>{{ t('px_void_title', { number: voiding.number }) }}</h3><span class="sp"></span><button class="ib" type="button" :aria-label="t('close')" @click="voiding = null"><Icon name="x" /></button></div>
-            <div class="mc"><p class="mute mb">{{ t('px_void_text') }}</p><div class="fld"><label>{{ t('px_void_reason') }}</label><input v-model="reason" class="inp" required data-test="px-reason"><FieldError of="reason" /></div></div>
-            <div class="mf"><button class="btn line" type="button" @click="voiding = null">{{ t('cancel') }}</button><button class="btn red" type="submit" :disabled="!reason.trim()" data-test="px-void-confirm">{{ t('px_void_confirm') }}</button></div>
+            <div class="mh"><h3>{{ t('px_void_title', { number: voiding.number }) }}</h3><span class="sp"></span><button class="ib" type="button" :aria-label="t('close')" @click="picked = null"><Icon name="x" /></button></div>
+            <div class="mc">
+                <div v-if="voiding.drawer_closed" class="fld mb"><label>{{ t('px_void_money') }}</label>
+                    <div class="chips"><button v-for="k in ['mistake', 'returned']" :key="k" type="button" class="chip" :class="{ on: cash === k }" :aria-pressed="cash === k" :data-test="'px-money-' + k" @click="cash = k">{{ t('px_void_' + k) }}</button></div>
+                    <div v-if="cash" class="small mute">{{ t(`px_void_${cash}_note`, { n: `${money(voiding.total)} ${currency}` }) }}</div><FieldError of="money" /></div>
+                <p v-else class="mute mb">{{ t('px_void_text') }}</p>
+                <div class="fld"><label>{{ t('px_void_reason') }}</label><input v-model="reason" class="inp" required data-test="px-reason"><FieldError of="reason" /></div></div>
+            <div class="mf"><button class="btn line" type="button" @click="picked = null">{{ t('cancel') }}</button><button class="btn red" type="submit" :disabled="!reason.trim() || (voiding.drawer_closed && !cash)" data-test="px-void-confirm">{{ t('px_void_confirm') }}</button></div>
         </form>
     </Modal>
 

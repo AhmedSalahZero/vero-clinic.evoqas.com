@@ -60,7 +60,7 @@ const badge = (m) => ({ cash: 'ok', card: 'info', wallet: 'teal', transfer: 'vio
             <div class="tw"><table class="tbl dense"><thead><tr><th>{{ t('cs_shift') }}</th><th class="num">{{ t('cs_variance') }}</th></tr></thead>
                 <tbody>
                     <tr v-for="s in previous" :key="s.id"><td><span dir="ltr">{{ s.number }}</span><div class="xs mute">{{ s.cashier }}</div></td>
-                        <td class="num" dir="ltr"><span :class="s.variance < 0 ? 'neg' : s.variance > 0 ? 'pos' : 'mute'">{{ s.variance > 0 ? '+' : '' }}{{ money(s.variance) }}</span></td></tr>
+                        <td class="num" dir="ltr"><span :class="s.variance < 0 ? 'neg' : s.variance > 0 ? 'pos' : 'mute'">{{ s.variance > 0 ? '+' : '' }}{{ money(s.variance) }}</span><div v-if="s.explained" class="xs mute">{{ t('cs_explained', { n: money(s.explained) }) }}</div></td></tr>
                     <tr v-if="!previous.length"><td colspan="2" class="mute" style="text-align:center;padding:20px">{{ t('cs_no_previous') }}</td></tr>
                 </tbody></table></div>
         </Card>
@@ -99,6 +99,7 @@ const badge = (m) => ({ cash: 'ok', card: 'info', wallet: 'teal', transfer: 'vio
                     <dt>{{ t('cs_cashier') }}</dt><dd>{{ shift.cashier }}</dd>
                     <dt>{{ t('cs_opened') }}</dt><dd dir="ltr">{{ shift.opened_at }}</dd>
                     <dt>{{ t('cs_float') }}</dt><dd dir="ltr">{{ money(shift.opening_float) }} {{ currency }}</dd>
+                    <template v-if="shift.totals.expenses"><dt>{{ t('cs_expenses') }}</dt><dd dir="ltr">{{ money(shift.totals.expenses) }} {{ currency }}</dd></template>
                     <template v-if="shift.branch"><dt>{{ t('cs_branch') }}</dt><dd>{{ nm(shift.branch) }}</dd></template>
                     <dt>{{ t('cs_status') }}</dt><dd><span class="bd ok">{{ t('cs_status_open') }}</span></dd>
                 </dl>
@@ -107,7 +108,7 @@ const badge = (m) => ({ cash: 'ok', card: 'info', wallet: 'teal', transfer: 'vio
                 <div class="tw"><table class="tbl dense"><thead><tr><th>{{ t('cs_shift') }}</th><th class="num">{{ t('cs_variance') }}</th></tr></thead>
                     <tbody>
                         <tr v-for="s in previous" :key="s.id"><td><span dir="ltr">{{ s.number }}</span></td>
-                            <td class="num" dir="ltr"><span :class="s.variance < 0 ? 'neg' : s.variance > 0 ? 'pos' : 'mute'">{{ s.variance > 0 ? '+' : '' }}{{ money(s.variance) }}</span></td></tr>
+                            <td class="num" dir="ltr"><span :class="s.variance < 0 ? 'neg' : s.variance > 0 ? 'pos' : 'mute'">{{ s.variance > 0 ? '+' : '' }}{{ money(s.variance) }}</span><div v-if="s.explained" class="xs mute">{{ t('cs_explained', { n: money(s.explained) }) }}</div></td></tr>
                         <tr v-if="!previous.length"><td colspan="2" class="mute" style="text-align:center;padding:20px">{{ t('cs_no_previous') }}</td></tr>
                     </tbody></table></div>
             </Card>
@@ -134,6 +135,7 @@ const badge = (m) => ({ cash: 'ok', card: 'info', wallet: 'teal', transfer: 'vio
                     </div>
                     <div>
                         <dl class="kv">
+                            <template v-if="closing.totals.expenses"><dt>{{ t('cs_expenses') }}</dt><dd dir="ltr">{{ money(closing.totals.expenses) }} {{ currency }}</dd></template>
                             <dt>{{ t('cs_expected') }}</dt><dd dir="ltr">{{ money(expected) }} {{ currency }}</dd>
                             <dt>{{ t('cs_counted') }}</dt><dd dir="ltr">{{ money(counted) }} {{ currency }}</dd>
                             <dt>{{ t('cs_variance') }}</dt><dd dir="ltr"><b :class="variance < 0 ? 'neg' : variance > 0 ? 'pos' : ''">{{ variance > 0 ? '+' : '' }}{{ money(variance) }}</b></dd>

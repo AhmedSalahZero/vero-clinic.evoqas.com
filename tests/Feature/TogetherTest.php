@@ -530,7 +530,7 @@ class TogetherTest extends TestCase
         $payment = function (User $who) use ($issued, $post) {
             return $post($who, "/invoices/{$issued()->id}/payments", ['method' => 'cash', 'amount' => 300]);
         };
-        $expense = fn (User $who) => $post($who, '/expenses', ['expense_date' => '2026-11-02', 'category_id' => $this->category()->id, 'description' => 'Rent', 'net' => 100, 'paid_from' => 'cash']);
+        $expense = fn (User $who) => $post($who, '/expenses', ['expense_date' => '2026-11-02', 'category_id' => $this->category()->id, 'description' => 'Rent', 'net' => 100, 'paid_from' => 'cash', 'drawer' => 'safe']);
         $session = fn (User $who) => $post($who, "/packages/{$this->soldPackage(2)->id}/sessions");
         $note = function (User $who) use ($issued, $post) {
             $i = $issued();
@@ -881,12 +881,49 @@ class TogetherTest extends TestCase
         $accountant = $this->signIn(UserRole::Accountant);
 
         $answers = $this->together([
-            [$accountant, 'post', '/expenses', ['expense_date' => '2026-11-02', 'category_id' => $this->category()->id, 'description' => 'Rent', 'net' => 100, 'paid_from' => 'cash']],
+            [$accountant, 'post', '/expenses', ['expense_date' => '2026-11-02', 'category_id' => $this->category()->id, 'description' => 'Rent', 'net' => 100, 'paid_from' => 'cash', 'drawer' => 'safe']],
             [$cashier, 'post', "/patients/{$patient->id}/credit-refunds", ['method' => 'cash', 'amount' => 100]],
         ]);
 
         $this->assertGreaterThanOrEqual(0.0, $this->ledger('1000'), 'Cash never goes below zero.');
         $this->assertOneSaved($answers);
+    }
+
+    public function test_an_expense_from_a_drawer_and_the_closing_of_its_shift_are_charged_once(): void
+    {
+        $cashier = $this->till(UserRole::Owner);
+        $shift   = \App\Models\CashierShift::withoutGlobalScopes()->where('cashier_id', $cashier->id)->firstOrFail();
+        $this->advance($this->patient(), 1000);
+        $drawer  = \App\Services\PaymentService::totals($shift)['expected'];
+        $accountant = $this->signIn(UserRole::Accountant);
+
+        // whoever is first, the drawer was 400 short of its receipts and the expense explains it
+        $this->together([
+            [$accountant, 'post', '/expenses', ['expense_date' => now()->toDateString(), 'category_id' => $this->category()->id, 'description' => 'Rent', 'net' => 400, 'paid_from' => 'cash', 'drawer' => (string) $shift->id]],
+            [$cashier, 'post', "/cashier/shifts/{$shift->id}/close", ['counted_cash' => $drawer - 400]],
+        ], ["select id from companies where id = {$this->company->id}"]);
+
+        $this->assertSame('closed', $shift->refresh()->status);
+        $this->assertSame([600.0, 0.0], [$this->ledger('1000'), $this->ledger('5910')]);
+    }
+
+    public function test_voiding_an_expense_and_closing_its_shift_leave_what_was_counted(): void
+    {
+        $cashier = $this->till(UserRole::Owner);
+        $shift   = CashierShift::withoutGlobalScopes()->where('cashier_id', $cashier->id)->firstOrFail();
+        $this->advance($this->patient(), 1000);
+        $drawer  = \App\Services\PaymentService::totals($shift)['expected'];
+        $accountant = $this->signIn(UserRole::Accountant);
+        $this->actingAs($accountant)->post('/expenses', ['expense_date' => now()->toDateString(), 'category_id' => $this->category()->id, 'description' => 'Rent', 'net' => 400, 'paid_from' => 'cash', 'drawer' => (string) $shift->id])->assertSessionHasNoErrors();
+
+        // the 400 never left the drawer: all of it is counted, whoever is first
+        $this->together([
+            [$accountant, 'post', '/expenses/'.\App\Models\Expense::query()->latest('id')->value('id').'/void', ['reason' => 'Mistake', 'money' => 'mistake']],
+            [$cashier, 'post', "/cashier/shifts/{$shift->id}/close", ['counted_cash' => $drawer]],
+        ], ["select id from companies where id = {$this->company->id}"]);
+
+        $this->assertSame('closed', $shift->refresh()->status);
+        $this->assertSame([1000.0, 0.0], [$this->ledger('1000'), $this->ledger('5910')]);
     }
 
     // ── packages ────────────────────────────────────────────────────────

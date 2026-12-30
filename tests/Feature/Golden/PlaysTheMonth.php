@@ -490,13 +490,13 @@ trait PlaysTheMonth
 
     protected function doExpense(array $e): void
     {
-        $this->send($e['who'], 'POST', '/expenses', ['expense_date' => substr($e['at'], 0, 10), 'category_id' => $this->category($e['category']), 'description' => $e['category'], 'net' => $e['net'], 'vat' => $e['vat'], 'paid_from' => $e['paid_from'], 'branch_id' => $this->places[$e['branch']]->id]);
+        $this->send($e['who'], 'POST', '/expenses', ['expense_date' => substr($e['at'], 0, 10), 'category_id' => $this->category($e['category']), 'description' => $e['category'], 'net' => $e['net'], 'vat' => $e['vat'], 'paid_from' => $e['paid_from'], 'drawer' => isset($e['shift']) ? (string) $this->id('shift', $e['shift']) : 'safe', 'branch_id' => $this->places[$e['branch']]->id]);
         $this->newest(\App\Models\Expense::class, 'expense', $e['key']);
     }
 
     protected function doVoidExpense(array $e): void
     {
-        $this->send($e['who'], 'POST', '/expenses/'.$this->id('expense', $e['key']).'/void', ['reason' => self::WHY]);
+        $this->send($e['who'], 'POST', '/expenses/'.$this->id('expense', $e['key']).'/void', ['reason' => self::WHY] + (isset($e['money']) ? ['money' => $e['money']] : []));
     }
 
     protected function doBill(array $e): void

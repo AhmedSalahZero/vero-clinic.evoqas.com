@@ -15,7 +15,7 @@ class Expense extends Model
     use BelongsToCompany, BelongsToBranch, BindsToBranch;
 
     protected $fillable = [
-        'company_id', 'branch_id', 'number', 'series_ym', 'seq', 'expense_date', 'category_id', 'description', 'net', 'vat', 'total', 'paid_from', 'status',
+        'company_id', 'branch_id', 'number', 'series_ym', 'seq', 'expense_date', 'category_id', 'description', 'net', 'vat', 'total', 'paid_from', 'shift_id', 'status',
         'receipt_path', 'receipt_name', 'journal_entry_id', 'created_by', 'voided_at', 'voided_by', 'void_reason',
     ];
 
@@ -24,5 +24,11 @@ class Expense extends Model
     public function category(): BelongsTo
     {
         return $this->belongsTo(ExpenseCategory::class, 'category_id');
+    }
+
+    /** The cashier shift whose drawer paid it. */
+    public function shift(): BelongsTo
+    {
+        return $this->belongsTo(CashierShift::class, 'shift_id');
     }
 }

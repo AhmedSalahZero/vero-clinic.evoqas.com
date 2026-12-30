@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Branch;
+use App\Models\CashierShift;
 use App\Models\Company;
 use App\Models\Expense;
 use App\Models\ExpenseCategory;
@@ -116,7 +117,7 @@ class PayablesService
 
     // ── expenses ────────────────────────────────────────────────────────
 
-    /** @param array{expense_date: string, category_id: int, description: string, net: float, vat?: bool, paid_from: string, branch_id?: ?int, receipt_path?: ?string, receipt_name?: ?string} $d */
+    /** @param array{expense_date: string, category_id: int, description: string, net: float, vat?: bool, paid_from: string, drawer?: ?string, branch_id?: ?int, receipt_path?: ?string, receipt_name?: ?string} $d the drawer: "safe" or the id of a shift */
     public static function recordExpense(User $by, array $d): Expense
     {
         $company = Company::query()->findOrFail($by->company_id);
@@ -134,24 +135,29 @@ class PayablesService
             $branch   = self::branchFor($by, $d['branch_id'] ?? null);
 
             AccountingPeriods::assertOpen($company->id, $date, 'expense_date');
-            self::assertCanPay($company->id, $from, $branch, round($net + $vat, 2), $date, 'amount');
+            $shift = $from === 'cash' ? ExpenseDrawer::pick($by, $branch, $d['drawer'] ?? null, round($net + $vat, 2), $date) : null;
+            $gone  = $shift && ! $shift->isOpen();                                 // the count of the drawer took it out of cash already
+            if (! $gone) {
+                self::assertCanPay($company->id, $from, $branch, round($net + $vat, 2), $date, 'amount');
+            }
 
             $expense = Expense::withoutGlobalScopes()->create([
                 'company_id' => $company->id, 'branch_id' => $branch, 'expense_date' => $date->toDateString(), 'category_id' => $category->id, 'description' => $d['description'],
-                'net' => $net, 'vat' => $vat, 'total' => round($net + $vat, 2), 'paid_from' => $from, 'status' => 'posted', 'created_by' => $by->id,
+                'net' => $net, 'vat' => $vat, 'total' => round($net + $vat, 2), 'paid_from' => $from, 'shift_id' => $shift?->id, 'status' => 'posted', 'created_by' => $by->id,
                 'receipt_path' => $d['receipt_path'] ?? null, 'receipt_name' => $d['receipt_name'] ?? null,
             ] + self::nextNumber(Expense::class, 'EX', $company->id, $date));
 
-            $entry = JournalService::post($company->id, $date, "Expense {$expense->number} — {$category->name}: {$d['description']}", PayablesMath::expenseLines($category->account_code, $net, $vat, $from), $expense, $branch, $by->id, 'amount');
+            $entry = JournalService::post($company->id, $date, "Expense {$expense->number} — {$category->name}: {$d['description']}", PayablesMath::expenseLines($category->account_code, $net, $vat, $gone ? 'shortage' : $from), $expense, $branch, $by->id, 'amount');
             $expense->update(['journal_entry_id' => $entry->id]);
 
             return $expense->refresh();
         });
     }
 
-    public static function voidExpense(Expense $expense, User $by, string $reason): Expense
+    /** @param ?string $money what happened to the money (ExpenseDrawer), asked when the shift that paid is closed */
+    public static function voidExpense(Expense $expense, User $by, string $reason, ?string $money = null): Expense
     {
-        return DB::transaction(function () use ($expense, $by, $reason) {
+        return DB::transaction(function () use ($expense, $by, $reason, $money) {
             Company::query()->whereKey($expense->company_id)->lockForUpdate()->first();
             $expense = Expense::withoutGlobalScopes()->whereKey($expense->id)->lockForUpdate()->firstOrFail();
 
@@ -159,7 +165,18 @@ class PayablesService
                 throw ValidationException::withMessages(['reason' => __('ui.px_already_voided')]);
             }
 
+            $shift = $expense->shift_id ? CashierShift::withoutGlobalScopes()->find($expense->shift_id) : null;
+            if ($shift && ! ExpenseDrawer::isManager($by) && (! $shift->isOpen() || $shift->cashier_id !== $by->id)) {
+                throw ValidationException::withMessages(['reason' => __('ui.px_void_manager')]);
+            }
+            if ($shift && ! $shift->isOpen() && $money === null) {
+                throw ValidationException::withMessages(['money' => __('ui.px_void_money_needed')]);
+            }
+
             JournalService::reverse(JournalEntry::withoutGlobalScopes()->findOrFail($expense->journal_entry_id), "Expense {$expense->number} voided: {$reason}", $by->id, null, 'reason');
+            if ($shift && ! $shift->isOpen()) {
+                ExpenseDrawer::settleVoid($expense, $shift, $by, $money);
+            }
             $expense->update(['status' => 'voided', 'voided_at' => now(), 'voided_by' => $by->id, 'void_reason' => mb_substr($reason, 0, 255)]);
 
             return $expense->refresh();

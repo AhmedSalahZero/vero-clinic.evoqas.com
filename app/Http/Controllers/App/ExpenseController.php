@@ -8,6 +8,7 @@ use App\Models\Expense;
 use App\Models\ExpenseCategory;
 use App\Services\Audit;
 use App\Services\CashBalance;
+use App\Services\ExpenseDrawer;
 use App\Services\PayablesService;
 use App\Support\Branches;
 use App\Support\FinancialRules;
@@ -35,7 +36,7 @@ class ExpenseController extends Controller
         $from   = (string) $request->query('from', '');
         $to     = (string) $request->query('to', '');
 
-        $expenses = Expense::query()->inMyBranch()->with('category:id,name,name_ar')
+        $expenses = Expense::query()->inMyBranch()->with('category:id,name,name_ar', 'shift:id,number,status')
             ->when($q !== '', fn ($b) => $b->where(fn ($w) => $w->where('number', 'like', "%{$q}%")->orWhere('description', 'like', "%{$q}%")))
             ->when($cat > 0, fn ($b) => $b->where('category_id', $cat))
             ->when(in_array($status, ['posted', 'voided'], true), fn ($b) => $b->where('status', $status))
@@ -47,16 +48,16 @@ class ExpenseController extends Controller
             $ar = \App\Support\ListExport::locale($request) === 'ar';
             $rows = $expenses->limit(\App\Support\ListExport::LIMIT)->get()->map(fn (Expense $e) => [
                 $e->number, $e->expense_date->toDateString(), $e->description, $ar && $e->category?->name_ar ? $e->category->name_ar : (string) $e->category?->name,
-                $t('px_from_'.$e->paid_from), \App\Support\ListExport::n($e->total), $e->status === 'voided' ? $t('px_voided') : '',
+                $t('px_from_'.$e->paid_from).($e->shift ? ' '.$e->shift->number : ''), \App\Support\ListExport::n($e->total), $e->status === 'voided' ? $t('px_voided') : '',
             ])->all();
 
-            return \App\Support\ListExport::send($request, 'expenses', $t('px_exp_title'), [$t('px_col_no'), $t('au_col_date'), $t('px_col_what'), $t('px_col_category'), $t('px_col_paid_from'), $t('px_col_total'), $t('px_col_status')], $rows, [], [20, 14, 40, 22, 14, 14, 12]);
+            return \App\Support\ListExport::send($request, 'expenses', $t('px_exp_title'), [$t('px_col_no'), $t('au_col_date'), $t('px_col_what'), $t('px_col_category'), $t('px_col_paid_from'), $t('px_col_total'), $t('px_col_status')], $rows, [], [20, 14, 40, 22, 28, 14, 12]);
         }
 
         $expenses = $expenses->paginate($request->boolean('print') ? \App\Support\ListExport::LIMIT : 25)->withQueryString()
             ->through(fn (Expense $e) => [
                 'id' => $e->id, 'number' => $e->number, 'date' => $e->expense_date->toDateString(), 'description' => $e->description, 'category' => $e->category?->only(['name', 'name_ar']),
-                'net' => (float) $e->net, 'vat' => (float) $e->vat, 'total' => (float) $e->total, 'paid_from' => $e->paid_from, 'status' => $e->status, 'has_receipt' => $e->receipt_path !== null,
+                'net' => (float) $e->net, 'vat' => (float) $e->vat, 'total' => (float) $e->total, 'paid_from' => $e->paid_from, 'shift' => $e->shift?->number, 'drawer_closed' => $e->shift !== null && ! $e->shift->isOpen(), 'status' => $e->status, 'has_receipt' => $e->receipt_path !== null,
                 'void_reason' => $e->void_reason,
             ]);
 
@@ -69,6 +70,7 @@ class ExpenseController extends Controller
             'accounts'   => in_array($user->role, self::CATEGORY_ROLES, true)
                 ? Account::query()->where('type', 'expense')->orderBy('code')->get(['code', 'name', 'name_ar']) : [],
             'branch_list'   => Branches::choices(),
+            'drawers'    => ExpenseDrawer::choices($user, Branches::choices()->pluck('id')->all()),
             'branch'     => PayablesService::branchFor($user),
             'currency'   => $company->currency,
             'today'      => today()->toDateString(),
@@ -92,6 +94,7 @@ class ExpenseController extends Controller
             'net'          => ['required', ...FinancialRules::amount(0.01)],
             'vat'          => ['nullable', 'boolean'],
             'paid_from'    => ['required', Rule::in(['cash', 'bank'])],
+            'drawer'       => ['nullable', 'string', 'max:20'],
             'branch_id'    => ['nullable', 'integer', ...Branches::rule($user->company_id)],
             'receipt'      => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp,pdf', \App\Support\UploadRules::pdfImages(), 'max:4096'],
         ]);
@@ -103,18 +106,18 @@ class ExpenseController extends Controller
 
         $expense = PayablesService::recordExpense($user, $d);
 
-        Audit::record('expense.recorded', "Expense {$expense->number}: {$expense->description}", $expense, ['total' => (float) $expense->total, 'paid_from' => $expense->paid_from]);
+        Audit::record('expense.recorded', "Expense {$expense->number}: {$expense->description}", $expense, ['total' => (float) $expense->total, 'paid_from' => $expense->paid_from] + ($expense->shift ? ['shift' => $expense->shift->number] : []));
 
         return redirect()->route('expenses.index')->with('success', __('ui.px_expense_saved'));
     }
 
     public function void(Request $request, Expense $expense): RedirectResponse
     {
-        $d = $request->validate(['reason' => ['required', 'string', 'min:3', 'max:255']]);
+        $d = $request->validate(['reason' => ['required', 'string', 'min:3', 'max:255'], 'money' => ['nullable', Rule::in([ExpenseDrawer::MISTAKE, ExpenseDrawer::RETURNED])]]);
 
-        PayablesService::voidExpense($expense, auth()->user(), $d['reason']);
+        PayablesService::voidExpense($expense, auth()->user(), $d['reason'], $d['money'] ?? null);
 
-        Audit::record('expense.voided', "Voided expense {$expense->number}: {$d['reason']}", $expense, ['reason' => $d['reason']]);
+        Audit::record('expense.voided', "Voided expense {$expense->number}: {$d['reason']}", $expense, ['reason' => $d['reason']] + ($expense->shift ? ['shift' => $expense->shift->number] : []) + (isset($d['money']) ? ['money' => $d['money']] : []));
 
         return redirect()->route('expenses.index')->with('success', __('ui.px_expense_voided'));
     }

@@ -511,7 +511,7 @@ class GoldenMonthTest extends TestCase
             $this->sameList("bills {$key}", [$want['owed'], $want['paid'], $want['left']], array_values(array_filter($row, fn ($v) => is_float($v))));
         }
         $numbers = array_merge(...array_map(fn ($r) => array_values(array_filter($r, 'is_float')), $this->sheet('expenses')[0]));
-        $this->same('expenses', 1140 + 228 + 450.55, array_sum($numbers));
+        $this->same('expenses', 1140 + 228 + 40 + 450.55, array_sum($numbers));
 
         $vat = collect($this->sheet('vat')[0])->filter(fn ($r) => isset($r[1]) && is_float($r[1]))->pluck(1)->all();
         foreach (['taxable_sales', 'exempt_sales', 'output', 'input', 'position'] as $field) {

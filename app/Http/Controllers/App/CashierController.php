@@ -7,6 +7,7 @@ use App\Models\Alert;
 use App\Models\CashierShift;
 use App\Models\Payment;
 use App\Services\Audit;
+use App\Services\ExpenseDrawer;
 use App\Services\PaymentService;
 use App\Support\ShiftMath;
 use Illuminate\Http\RedirectResponse;
@@ -31,6 +32,7 @@ class CashierController extends Controller
             'amount' => (float) $p->amount, 'patient' => ['id' => $p->patient->id, 'code' => $p->patient->code, 'name' => $p->patient->name, 'name_ar' => $p->patient->name_ar],
         ])->values() : [];
 
+        $explained = ExpenseDrawer::explained($user->company_id);
         $isManager = in_array($user->role, self::MANAGERS, true);
 
         return Inertia::render('Cashier/Index', [
@@ -38,7 +40,7 @@ class CashierController extends Controller
             'payments' => $payments,
             'previous' => CashierShift::query()->inMyBranch()->with('cashier:id,name')->where('status', 'closed')->orderByDesc('closed_at')->limit(8)->get()->map(fn (CashierShift $s) => [
                 'id' => $s->id, 'number' => $s->number, 'cashier' => $s->cashier?->name, 'closed_at' => $s->closed_at?->format('Y-m-d H:i'), 'expected' => (float) $s->expected_cash,
-                'counted' => (float) $s->counted_cash, 'variance' => (float) $s->variance,
+                'counted' => (float) $s->counted_cash, 'variance' => (float) $s->variance, 'explained' => min($explained[$s->id] ?? 0, max(0, -(float) $s->variance)),
             ])->values(),
             'others' => $isManager ? CashierShift::query()->inMyBranch()->with('cashier:id,name')->where('status', 'open')->where('cashier_id', '!=', $user->id)->get()->map(fn ($s) => $this->shiftRow($s) + ['totals' => PaymentService::totals($s)])->values() : [],
             'denominations' => ShiftMath::denominations($company->currency),

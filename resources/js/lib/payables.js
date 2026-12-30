@@ -21,6 +21,11 @@ export function expenseTotals(net, { vatOn = false, vatRate = 0 } = {}) {
     return { net: n, vat, total: r2(n + vat) };
 }
 
+// The drawers an expense in cash may have come from: the open ones, and the closed ones where at least half of it is missing.
+export function drawerChoices(drawers = [], branch, total) {
+    return drawers.filter((d) => (!branch || d.branch_id === branch) && (d.open || (total > 0 && d.left * 2 >= total)));
+}
+
 // What is sent for a bill: lines without an amount are left out.
 export function billPayload(f) {
     return {

@@ -6,6 +6,7 @@ use App\Models\Alert;
 use App\Models\Branch;
 use App\Models\CashierShift;
 use App\Models\Company;
+use App\Models\Expense;
 use App\Models\Invoice;
 use App\Models\Patient;
 use App\Models\Payment;
@@ -67,7 +68,7 @@ class PaymentService
         return self::openShiftOf($by) ?? throw ValidationException::withMessages(['shift' => __('ui.bl_no_open_shift')]);
     }
 
-    /** What went through a shift, by method, and what should be in the drawer. */
+    /** What went through a shift, by method, the expenses its drawer paid, and what should be in the drawer. */
     public static function totals(CashierShift $shift): array
     {
         $rows = Payment::query()->where('shift_id', $shift->id)->where('status', 'posted')->whereIn('type', ['payment', 'advance', 'refund'])->get();
@@ -84,7 +85,10 @@ class PaymentService
             }
         }
 
-        return ['by_method' => array_map(fn ($v) => round($v, 2), $by), 'cash_in' => round($cashIn, 2), 'cash_out' => round($cashOut, 2),
+        $expenses = (float) Expense::query()->where('shift_id', $shift->id)->where('status', 'posted')->sum('total');
+        $cashOut += $expenses;
+
+        return ['by_method' => array_map(fn ($v) => round($v, 2), $by), 'cash_in' => round($cashIn, 2), 'cash_out' => round($cashOut, 2), 'expenses' => round($expenses, 2),
             'expected' => ShiftMath::expected((float) $shift->opening_float, $cashIn, $cashOut)];
     }
 
@@ -108,7 +112,7 @@ class PaymentService
             $entry    = null;
 
             // a shortage takes no more from the books than they hold above the cash that is really there: what was counted, and the other open drawers.
-            // An expense paid from the drawer has left the books already, and they never go below zero (D-7). The shift and the alert show the whole difference
+            // Money that left the drawer without being tied to the shift (a supplier) has left the books already, and they never go below zero (D-7). The shift and the alert show the whole difference
             $posted = $variance < 0 ? max($variance, -max(0, round(CashBalance::ledger($shift->company_id, $shift->branch_id) - $counted - self::inOpenDrawers($shift->company_id, $shift->branch_id, $shift->id), 2))) : $variance;
 
             if ($lines = ShiftMath::entry($posted)) {

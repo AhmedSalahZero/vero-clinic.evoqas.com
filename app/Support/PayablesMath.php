@@ -66,10 +66,10 @@ final class PayablesMath
         return $out;
     }
 
-    /** The entry of an expense paid at once from the drawer (cash) or the bank. */
+    /** The entry of an expense paid at once in cash or from the bank, or from a drawer that was already counted short by it (5910). */
     public static function expenseLines(string $account, float $net, float $vat, string $from): array
     {
-        $money = $from === 'cash' ? '1000' : '1010';
+        $money = ['cash' => '1000', 'shortage' => '5910'][$from] ?? '1010';
         $out   = [['account' => $account, 'debit' => round($net, 2), 'credit' => 0.0]];
 
         if ($vat > 0) {

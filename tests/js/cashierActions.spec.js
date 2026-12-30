@@ -40,6 +40,16 @@ describe('opening a shift', () => {
 });
 
 describe('counting the drawer', () => {
+    it('says what the drawer paid as expenses, and what of an old shortage is explained', async () => {
+        const paid = { ...shift, totals: { ...shift.totals, cash_out: 400, expenses: 400, expected: 30050 } };
+        const el = await mount(Cashier, props({ shift: paid, previous: [{ id: 9, number: 'SH-9', cashier: 'Mona', variance: -300, explained: 200 }] }));
+        expect(el.textContent).toContain(ui.en.cs_expenses);
+        expect(el.textContent).toContain(ui.en.cs_explained.replace(':n', '200'));
+        await click(button(el, ui.en.cs_close));
+        expect(row(ui.en.cs_expenses)).toBe('400 EGP');
+        expect(row(ui.en.cs_expected)).toBe('30,050 EGP');
+    });
+
     it('starts with nothing counted: the whole expected amount shows as missing', async () => {
         await openBox();
         expect(row(ui.en.cs_expected)).toBe('30,450 EGP');

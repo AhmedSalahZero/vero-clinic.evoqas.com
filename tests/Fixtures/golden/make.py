@@ -469,17 +469,22 @@ def write_off(at, who, key, inv_key, amount):
 
 # ── money out (EXP) ──────────────────────────────────────────────────────
 
-def expense(at, who, key, category, account, amount, branch, paid_from, vat=False):
-    ev(at, who, 'expense', key=key, category=category, net=amount, branch=branch, paid_from=paid_from, vat=vat)
+def expense(at, who, key, category, account, amount, branch, paid_from, vat=False, short=None):
+    """short: the closed shift that is short by it. EXP "Which drawer paid": cash went out with the count, so 5910 goes down and not cash."""
+    ev(at, who, 'expense', key=key, category=category, net=amount, branch=branch, paid_from=paid_from, vat=vat, **({'shift': short} if short else {}))
     v = r2(D(amount) * VAT / 100) if vat else Decimal(0)
-    e = post(today(), branch, [(account, amount, 0), ('1150', v, 0), ('1000' if paid_from == 'cash' else '1010', 0, D(amount) + v)])
+    e = post(today(), branch, [(account, amount, 0), ('1150', v, 0), ('5910' if short else '1000' if paid_from == 'cash' else '1010', 0, D(amount) + v)])
     expenses[key] = {'entry': e, 'net': D(amount), 'vat': v, 'status': 'posted', 'date': today(), 'account': account, 'branch': branch}
 
 
-def void_expense(at, who, key):
-    ev(at, who, 'void_expense', key=key)
-    expenses[key]['status'] = 'voided'
-    undo(expenses[key]['entry'])
+def void_expense(at, who, key, returned=False):
+    """returned: EXP "Corrections": the money of a closed drawer came back to the safe, so cash goes up and nothing is short any more."""
+    ev(at, who, 'void_expense', key=key, **({'money': 'returned'} if returned else {}))
+    x = expenses[key]
+    x['status'] = 'voided'
+    undo(x['entry'])
+    if returned:
+        post(today(), x['branch'], [('1000', x['net'] + x['vat'], 0), ('5910', 0, x['net'] + x['vat'])])
 
 
 def bill(at, who, key, supplier, branch, lines, due_date, vat, wht):
@@ -1133,8 +1138,10 @@ credit_note('2035-12-06 11:00', 'manager', 'C2', 'I6', [(0, 1)], 'credit')
 session('2035-12-07 10:00', 'cashier_a', 'P1')
 session('2035-12-07 10:30', 'cashier_b', 'P2')
 expense('2035-12-07 11:00', 'accountant', 'E2', 'Cleaning & supplies', '5340', 200, B, 'bank', vat=True)
+expense('2035-12-07 11:30', 'accountant', 'E4', 'Utilities', '5310', 40, A, 'cash', short='SA1')       # the drawer was 50 short on the 2nd
 void_session('2035-12-08 09:00', 'manager', 'P1')
 void_expense('2035-12-08 09:30', 'accountant', 'E2')
+void_expense('2035-12-08 09:40', 'accountant', 'E4', returned=True)
 
 # the laboratory: a walk-in test and a scan done outside, both on one bill
 ev('2035-12-08 10:00', 'lab', 'lab_request', key='L1', kind='lab', patient='adam', service='cbc')

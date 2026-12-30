@@ -3,8 +3,9 @@
 // Location: tests/js/payables.spec.js
 // The sums shown while typing (against the hand-worked sheet), what is sent, what the buttons offer, and that a refusal is shown.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { button, click, ctx, lastCall, mount, pick, reset, submit, type, ui } from './helpers.js';
-import { billPayload, billTotals, expenseTotals } from '@/lib/payables.js';
+import { button, click, ctx, lastCall, mount, pick, reset, submit, tick, type, ui } from './helpers.js';
+import { billPayload, billTotals, drawerChoices, expenseTotals } from '@/lib/payables.js';
+import { reactive } from 'vue';
 import { readFileSync } from 'node:fs';
 
 vi.mock('@inertiajs/vue3', async () => (await import('./helpers.js')).inertiaMock());
@@ -264,6 +265,76 @@ describe('a bill and paying it', () => {
     });
 });
 
+describe('where the cash of an expense came from', () => {
+    const open = { id: 5, branch_id: 1, number: 'SH-5', cashier: 'Hany', open: true, left: 500, opened: '2026-11-02' };
+    const short = { id: 4, branch_id: 1, number: 'SH-4', cashier: 'Mona', open: false, left: 350, opened: '2026-11-01' };
+    const page = (drawers, over = {}) => ({ expenses: pager, filters: { q: '', status: '', category: '', from: '', to: '' }, categories: [{ id: 2, name: 'Rent', name_ar: 'إيجار', account_code: '5300' }], accounts: [],
+        branch_list: [{ id: 1, name: 'Maadi', name_ar: 'المعادي' }, { id: 2, name: 'Nasr', name_ar: 'نصر' }], branch: 1, currency: 'EGP', today: '2026-11-02', vat: { on: false, rate: 14 }, balances: { cash: 900, bank: 100 }, month_total: 0, can_manage_categories: false, drawers, ...over });
+    const fill = async (el, net) => { await click(q(el, 'px-new')); await pick(q(document, 'px-category'), 2); await type(q(document, 'px-what'), 'Electricity'); await type(q(document, 'px-net'), net); };
+
+    it('offers the open drawers of the branch, and a closed one when half of the amount is missing there', () => {
+        const ids = (branch, total) => drawerChoices([open, short], branch, total).map((d) => d.id);
+        expect(ids(1, 0)).toEqual([5]); expect(ids(1, 700)).toEqual([5, 4]); expect(ids(1, 700.01)).toEqual([5]); expect(ids(2, 100)).toEqual([]);
+    });
+    it('nothing is chosen for the person, and Save waits for the choice', async () => {
+        const el = await mount(Expenses, page([open, short])); await fill(el, '400');
+        expect(q(document, 'px-drawer').value).toBe(''); expect(q(document, 'px-save').disabled).toBe(true);
+        await pick(q(document, 'px-drawer'), 4);
+        expect(q(document, 'px-drawer-over').textContent).toContain('50');
+        expect(q(document, 'px-save').disabled).toBe(false);
+        await submit(q(document, 'px-save').closest('form'));
+        expect(lastCall('/expenses').data).toMatchObject({ paid_from: 'cash', drawer: 4 });
+    });
+    it('a choice that no longer fits is dropped: another amount, the bank', async () => {
+        const el = await mount(Expenses, page([open, short])); await fill(el, '400');
+        await pick(q(document, 'px-drawer'), 4); await type(q(document, 'px-net'), '900');
+        expect(q(document, 'px-drawer').value).toBe('');
+        await pick(q(document, 'px-drawer'), 'safe'); await click(q(document, 'px-from-bank'));
+        expect(q(document, 'px-drawer')).toBeNull(); expect(q(document, 'px-save').disabled).toBe(false);
+        await submit(q(document, 'px-save').closest('form'));
+        expect(lastCall('/expenses').data.drawer).toBe('');
+    });
+    it('no drawer, no question', async () => {
+        const el = await mount(Expenses, page([])); await fill(el, '400');
+        expect(q(document, 'px-drawer')).toBeNull(); expect(q(document, 'px-save').disabled).toBe(false);
+    });
+    it('voiding after the shift was closed asks what happened to the money', async () => {
+        const row = (over) => ({ id: 9, number: 'EX-9', date: '2026-11-02', description: 'Electricity', category: { name: 'Rent' }, net: 400, vat: 0, total: 400, paid_from: 'cash', status: 'posted', shift: 'SH-4', drawer_closed: true, ...over });
+        const el = await mount(Expenses, page([], { expenses: { ...pager, data: [row()] } }));
+        expect(q(el, 'px-expense').textContent).toContain('SH-4');
+        await click(q(el, 'px-void')); await type(q(document, 'px-reason'), 'Typed wrong');
+        expect(q(document, 'px-void-confirm').disabled).toBe(true);
+        await click(q(document, 'px-money-returned'));
+        expect(document.querySelector('.mdl').textContent).toContain('400 EGP');
+        await submit(q(document, 'px-reason').closest('form'));
+        expect(lastCall('/expenses/9/void').data).toEqual({ reason: 'Typed wrong', money: 'returned' });
+    });
+    it('a row that left the list keeps its window, with the reason', async () => {
+        const row = { id: 9, number: 'EX-9', date: '2026-11-02', description: 'Electricity', category: { name: 'Rent' }, net: 400, vat: 0, total: 400, paid_from: 'cash', status: 'posted', shift: null, drawer_closed: false };
+        const list = reactive({ ...pager, data: [row] });
+        const el = await mount(Expenses, page([], { expenses: list }));
+        await click(q(el, 'px-void')); await type(q(document, 'px-reason'), 'Typed wrong');
+        list.data = []; await tick();
+        expect(document.querySelector('.mdl').textContent).toContain('EX-9');
+        expect(q(document, 'px-reason').value).toBe('Typed wrong');
+        await click(button(document.querySelector('.mdl'), ui.en.cancel));
+        expect(q(document, 'px-reason')).toBeNull();
+    });
+    it('the shift is closed while the window is open: the question appears', async () => {
+        const row = (c) => ({ id: 9, number: 'EX-9', date: '2026-11-02', description: 'Electricity', category: { name: 'Rent' }, net: 400, vat: 0, total: 400, paid_from: 'cash', status: 'posted', shift: 'SH-4', drawer_closed: c });
+        const list = reactive({ ...pager, data: [row(false)] });
+        const el = await mount(Expenses, page([], { expenses: list }));
+        await click(q(el, 'px-void')); await type(q(document, 'px-reason'), 'Typed wrong');
+        expect(q(document, 'px-money-mistake')).toBeNull();
+        list.data = [row(true)]; await tick();
+        expect(q(document, 'px-reason').value).toBe('Typed wrong');
+        expect(q(document, 'px-void-confirm').disabled).toBe(true);
+        await click(q(document, 'px-money-mistake'));
+        await submit(q(document, 'px-reason').closest('form'));
+        expect(lastCall('/expenses/9/void').data).toEqual({ reason: 'Typed wrong', money: 'mistake' });
+    });
+});
+
 describe('a supplier\'s statement', () => {
     it('lists bills and payments with the running balance and what is owed now', async () => {
         const rows = [{ date: '2026-11-01', id: 3, kind: 'bill', number: 'BL-1', debit: 1130, credit: 0, balance: 1130 }, { date: '2026-11-02', id: 3, kind: 'payment', number: 'PY-1', debit: 0, credit: 400, balance: 730 }];
@@ -282,6 +353,7 @@ describe('wording', () => {
             for (const k of keys) { expect(ui.en[k], `${f}: ${k}`).toBeTruthy(); expect(ui.ar[k], `${f}: ${k}`).toBeTruthy(); }
         }
         for (const k of ['unpaid', 'part', 'paid', 'cancelled']) { expect(ui.en['px_st_' + k]).toBeTruthy(); expect(ui.ar['px_st_' + k]).toBeTruthy(); }
+        for (const k of ['drawer_open', 'drawer_closed', 'void_mistake', 'void_returned', 'void_mistake_note', 'void_returned_note']) { expect(ui.en['px_' + k]).toBeTruthy(); expect(ui.ar['px_' + k]).toBeTruthy(); }
         for (const k of ['cash', 'bank']) { expect(ui.en['px_from_' + k]).toBeTruthy(); expect(ui.ar['px_from_' + k]).toBeTruthy(); }
         for (const k of ['expense', 'bill', 'bill_payment']) { expect(ui.en['au_kind_' + k]).toBeTruthy(); expect(ui.ar['au_kind_' + k]).toBeTruthy(); }
     });
