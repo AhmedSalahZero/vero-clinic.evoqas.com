@@ -69,6 +69,7 @@ await part('a forgotten bill the next time, on a phone in Arabic', () => where, 
 await part('voiding after the shift was closed', () => where, async () => {
     where = m; await m.reload(); await settle(m);
     await m.locator('tr', { hasText: '400' }).locator('[data-test="px-void"]').first().click(); await by(m, 'px-reason').fill('المبلغ غلط');
+    const [keep, go] = await m.locator('.mdl .mf button').allInnerTexts(); check('the two buttons say what each one does', keep.trim() === AR.back && go.trim() === 'إلغاء المصروف', `${keep} / ${go}`);
     check('Void waits for what happened to the money', await by(m, 'px-void-confirm').isDisabled());
     await by(m, 'px-money-returned').click(); await m.waitForTimeout(400); await shot(m, 'drawer-9-void', { full: false }); await by(m, 'px-money-mistake').click();
     saved('voided', await save(m, by(m, 'px-void-confirm'))); check('books: the count stands, 400 is missing again', cash() === before - 460 && short() === 400, `${cash()} ${short()}`);

@@ -111,7 +111,7 @@ const submitReason = () => {
             <div class="mh"><h3>{{ cancelling ? t('px_cancel_title', { number: bill.number }) : t('px_void_title', { number: voiding.number }) }}</h3><span class="sp"></span><button class="ib" type="button" :aria-label="t('close')" @click="close"><Icon name="x" /></button></div>
             <div class="mc"><p class="mute mb">{{ cancelling ? t('px_cancel_text') : t('px_void_text') }}</p><div class="fld"><label>{{ cancelling ? t('px_cancel_reason') : t('px_void_reason') }}</label><input v-model="reason" class="inp" required data-test="px-reason"></div>
                 <div v-if="errors().reason" class="err" data-test="px-reason-error">{{ errors().reason }}</div></div>
-            <div class="mf"><button class="btn line" type="button" @click="close">{{ t('cancel') }}</button><button class="btn red" type="submit" :disabled="!reason.trim()" data-test="px-reason-confirm">{{ cancelling ? t('px_cancel_confirm') : t('px_void_confirm') }}</button></div>
+            <div class="mf"><button class="btn line" type="button" @click="close">{{ t('back') }}</button><button class="btn red" type="submit" :disabled="!reason.trim()" data-test="px-reason-confirm">{{ cancelling ? t('px_cancel_confirm') : t('px_void_confirm') }}</button></div>
         </form>
     </Modal>
 </template>

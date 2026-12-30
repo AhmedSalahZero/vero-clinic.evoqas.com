@@ -248,6 +248,7 @@ describe('a bill and paying it', () => {
         const el = await mount(BillShow, props({ bill: bill({ payments: [pay(11), pay(12, 'voided')], paid: 100, balance: 1030, status: 'part' }) }));
         expect(qa(el, 'px-void-payment')).toHaveLength(1);
         await click(q(el, 'px-void-payment'));
+        expect([...document.querySelectorAll('.mdl .mf button')].map((b) => b.textContent.trim())).toEqual(['Back', 'Void the payment']);
         await type(q(el, 'px-reason'), 'Wrong amount');
         await submit(q(el, 'px-reason').closest('form'));
         expect(lastCall('/bill-payments/11/void').data).toEqual({ reason: 'Wrong amount' });
@@ -317,7 +318,7 @@ describe('where the cash of an expense came from', () => {
         list.data = []; await tick();
         expect(document.querySelector('.mdl').textContent).toContain('EX-9');
         expect(q(document, 'px-reason').value).toBe('Typed wrong');
-        await click(button(document.querySelector('.mdl'), ui.en.cancel));
+        await click(button(document.querySelector('.mdl'), ui.en.back));
         expect(q(document, 'px-reason')).toBeNull();
     });
     it('the shift is closed while the window is open: the question appears', async () => {

@@ -128,7 +128,7 @@ const saveCat = () => cat.post('/expense-categories', { preserveScroll: true, on
                     <div v-if="cash" class="small mute">{{ t(`px_void_${cash}_note`, { n: `${money(voiding.total)} ${currency}` }) }}</div><FieldError of="money" /></div>
                 <p v-else class="mute mb">{{ t('px_void_text') }}</p>
                 <div class="fld"><label>{{ t('px_void_reason') }}</label><input v-model="reason" class="inp" required data-test="px-reason"><FieldError of="reason" /></div></div>
-            <div class="mf"><button class="btn line" type="button" @click="picked = null">{{ t('cancel') }}</button><button class="btn red" type="submit" :disabled="!reason.trim() || (voiding.drawer_closed && !cash)" data-test="px-void-confirm">{{ t('px_void_confirm') }}</button></div>
+            <div class="mf"><button class="btn line" type="button" @click="picked = null">{{ t('back') }}</button><button class="btn red" type="submit" :disabled="!reason.trim() || (voiding.drawer_closed && !cash)" data-test="px-void-confirm">{{ t('px_void_expense') }}</button></div>
         </form>
     </Modal>
 
