@@ -4,6 +4,7 @@ import { Head, router, usePage } from '@inertiajs/vue3';
 import PageHeader from '@/Components/PageHeader.vue';
 import Card from '@/Components/Card.vue';
 import Icon from '@/Components/Icon.vue';
+import Modal from '@/Components/Modal.vue';
 import PatientPicker from '@/Components/PatientPicker.vue';
 import { useT } from '@/composables/useT';
 import { money } from '@/lib/format';
@@ -112,7 +113,7 @@ const pname = (id) => { const p = props.patients?.[id]; return p ? (isAr() && p.
     <form v-if="!opening" class="grid g-21" @submit.prevent="save" novalidate>
         <div class="col" style="gap:16px;min-width:0">
             <Card :title="t('ob_as_of')" acc="blue">
-                <div class="fld"><input v-model="asOf" class="inp" type="date" dir="ltr" :max="today" data-test="ob-date"><div class="hint">{{ t('ob_as_of_hint') }}</div>
+                <div class="fld"><input v-model="asOf" class="inp" type="date" dir="ltr" :max="today" :aria-label="t('ob_as_of')" data-test="ob-date"><div class="hint">{{ t('ob_as_of_hint') }}</div>
                     <div v-if="errors.as_of" class="err">{{ errors.as_of }}</div></div>
             </Card>
 
@@ -206,12 +207,12 @@ const pname = (id) => { const p = props.patients?.[id]; return p ? (isAr() && p.
         </div>
     </form>
 
-    <div v-if="clearing" class="mb-back no-print" @click.self="clearing = false">
+    <Modal v-if="clearing" class="no-print" @close="clearing = false">
         <form class="mdl" @submit.prevent="doClear" novalidate>
             <div class="mh"><h3>{{ t('ob_clear_title') }}</h3><span class="sp"></span><button class="ib" type="button" :aria-label="t('close')" @click="clearing = false"><Icon name="x" /></button></div>
             <div class="mc"><p class="mute mb">{{ t('ob_clear_text') }}</p><div class="fld"><label>{{ t('ob_clear_reason') }}</label><input v-model="reason" class="inp" required data-test="ob-reason"></div>
                 <div v-if="errors.reason || errors.clear" class="err" data-test="ob-clear-error">{{ errors.reason || errors.clear }}</div></div>
             <div class="mf"><button class="btn line" type="button" @click="clearing = false">{{ t('cancel') }}</button><button class="btn red" type="submit" :disabled="!reason.trim()" data-test="ob-clear-confirm">{{ t('ob_clear_confirm') }}</button></div>
         </form>
-    </div>
+    </Modal>
 </template>

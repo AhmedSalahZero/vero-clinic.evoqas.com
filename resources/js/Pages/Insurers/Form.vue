@@ -2,6 +2,7 @@
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import PageHeader from '@/Components/PageHeader.vue';
 import Card from '@/Components/Card.vue';
+import FieldError from '@/Components/FieldError.vue';
 import Icon from '@/Components/Icon.vue';
 import { useT } from '@/composables/useT';
 
@@ -31,14 +32,14 @@ const submit = () => (editing ? form.patch(`/insurers/${props.insurer.id}`, { pr
                 </div>
                 <div class="form">
                     <div class="fld"><label>{{ t('ins_l_name') }}</label><input v-model="form.name" class="inp" required><div v-if="form.errors.name" class="err">{{ form.errors.name }}</div></div>
-                    <div class="fld"><label>{{ t('ins_l_name_ar') }}</label><input v-model="form.name_ar" class="inp" dir="rtl"></div>
+                    <div class="fld"><label>{{ t('ins_l_name_ar') }}</label><input v-model="form.name_ar" class="inp" dir="rtl"><FieldError of="name_ar" /></div>
                     <div class="fld"><label>{{ t('ins_l_terms') }}</label><input v-model="form.credit_terms_days" class="inp" type="number" min="0" max="365" dir="ltr"><div v-if="form.errors.credit_terms_days" class="err">{{ form.errors.credit_terms_days }}</div></div>
-                    <div class="fld"><label>{{ t('ins_l_limit') }} ({{ currency }})</label><input v-model="form.credit_limit" class="inp" type="number" min="0" step="0.01" dir="ltr"><div class="hint">{{ t('ins_hint_limit') }}</div></div>
-                    <div class="fld"><label>{{ t('ins_l_tax') }}</label><input v-model="form.tax_number" class="inp" dir="ltr"></div>
-                    <div class="fld"><label>{{ t('ins_l_contact') }}</label><input v-model="form.contact_name" class="inp"></div>
-                    <div class="fld"><label>{{ t('ins_l_phone') }}</label><input v-model="form.phone" class="inp" dir="ltr"></div>
+                    <div class="fld"><label>{{ t('ins_l_limit') }} ({{ currency }})</label><input v-model="form.credit_limit" class="inp" type="number" min="0" step="0.01" dir="ltr"><div class="hint">{{ t('ins_hint_limit') }}</div><FieldError of="credit_limit" /></div>
+                    <div class="fld"><label>{{ t('ins_l_tax') }}</label><input v-model="form.tax_number" class="inp" dir="ltr"><FieldError of="tax_number" /></div>
+                    <div class="fld"><label>{{ t('ins_l_contact') }}</label><input v-model="form.contact_name" class="inp"><FieldError of="contact_name" /></div>
+                    <div class="fld"><label>{{ t('ins_l_phone') }}</label><input v-model="form.phone" class="inp" dir="ltr"><FieldError of="phone" /></div>
                     <div class="fld"><label>{{ t('ins_l_email') }}</label><input v-model="form.email" class="inp" type="email" dir="ltr"><div v-if="form.errors.email" class="err">{{ form.errors.email }}</div></div>
-                    <div class="fld full"><label>{{ t('ins_l_notes') }}</label><textarea v-model="form.notes" class="inp"></textarea></div>
+                    <div class="fld full"><label>{{ t('ins_l_notes') }}</label><textarea v-model="form.notes" class="inp"></textarea><FieldError of="notes" /></div>
                 </div>
             </Card>
             <Card v-if="editing" acc="teal">

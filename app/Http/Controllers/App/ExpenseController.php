@@ -53,7 +53,7 @@ class ExpenseController extends Controller
             return \App\Support\ListExport::send($request, 'expenses', $t('px_exp_title'), [$t('px_col_no'), $t('au_col_date'), $t('px_col_what'), $t('px_col_category'), $t('px_col_paid_from'), $t('px_col_total'), $t('px_col_status')], $rows, [], [20, 14, 40, 22, 14, 14, 12]);
         }
 
-        $expenses = $expenses->paginate(25)->withQueryString()
+        $expenses = $expenses->paginate($request->boolean('print') ? \App\Support\ListExport::LIMIT : 25)->withQueryString()
             ->through(fn (Expense $e) => [
                 'id' => $e->id, 'number' => $e->number, 'date' => $e->expense_date->toDateString(), 'description' => $e->description, 'category' => $e->category?->only(['name', 'name_ar']),
                 'net' => (float) $e->net, 'vat' => (float) $e->vat, 'total' => (float) $e->total, 'paid_from' => $e->paid_from, 'status' => $e->status, 'has_receipt' => $e->receipt_path !== null,

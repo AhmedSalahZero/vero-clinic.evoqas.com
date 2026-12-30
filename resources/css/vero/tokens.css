@@ -22,6 +22,8 @@
   --grad-soft:linear-gradient(135deg,#E6EFFC,#DDF3F7);
   --chev:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' fill='none' stroke='%2352627C' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
+/* paper is always light */
+@media screen{
 :root[data-theme="dark"]{
   color-scheme:dark;
   --bg:#08111F; --card:#0F1B30; --s2:#132240; --s3:#18294A; --field:#0B1628;
@@ -38,4 +40,5 @@
   --shadow:0 1px 2px rgba(0,0,0,.35); --shadow-m:0 8px 24px -6px rgba(0,0,0,.55); --shadow-pop:0 24px 60px -12px rgba(0,0,0,.8);
   --grad-soft:linear-gradient(135deg,#14305E,#0B3340);
   --chev:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' fill='none' stroke='%23A2B1CB' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
 }

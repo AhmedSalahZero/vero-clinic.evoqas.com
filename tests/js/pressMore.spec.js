@@ -24,4 +24,4 @@ for (let part = 0; part < PARTS; part++) {
 
 afterAll(() => { expect(press.crashes, press.crashes.join('\n')).toEqual([]); });
 
-import.meta.glob(['./*.spec.js', '!./render.spec.js', '!./pressEverything.spec.js', '!./pressMore.spec.js', '!./sidebar.spec.js', '!./appointmentActions.spec.js', '!./invoiceEditor.spec.js', '!./patientAndSetup.spec.js', '!./useT.spec.js', '!./toastsBack.spec.js', '!./pressAppointments.spec.js', '!./pressInvoiceEditor.spec.js', '!./pressPatientSetup.spec.js'], { eager: true });
+import.meta.glob(['./*.spec.js', '!./render.spec.js', '!./pressEverything.spec.js', '!./pressMore.spec.js', '!./sidebar.spec.js', '!./appointmentActions.spec.js', '!./invoiceEditor.spec.js', '!./patientAndSetup.spec.js', '!./useT.spec.js', '!./toastsBack.spec.js', '!./modal.spec.js', '!./labels.spec.js', '!./lists.spec.js', '!./pressAppointments.spec.js', '!./pressInvoiceEditor.spec.js', '!./pressPatientSetup.spec.js'], { eager: true });

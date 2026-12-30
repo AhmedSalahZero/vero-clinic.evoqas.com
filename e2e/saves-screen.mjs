@@ -56,7 +56,7 @@ await part('refused: money', where, async () => {
     check('a shift without a float: the button waits for it', await p.locator('main form button[type=submit]').first().isDisabled());
     p = await go('accountant');
     await open(p, '/expenses'); await p.getByRole('button', { name: T.px_exp_new }).first().click();
-    await by(p, 'px-what').fill('Much more than the bank has'); await by(p, 'px-net').fill('99000000'); await by(p, 'px-from-bank').click();
+    await by(p, 'px-category').selectOption({ index: 1 }); await by(p, 'px-what').fill('Much more than the bank has'); await by(p, 'px-net').fill('99000000'); await by(p, 'px-from-bank').click();
     await refused('an expense bigger than the bank', p, p.locator('.mdl button[type=submit]')); await picture(p, 'refused-expense');
     await open(p, '/bills/new');
     check('a bill with nothing in it: the button waits', await by(p, 'px-save').isDisabled());
@@ -65,8 +65,7 @@ await part('refused: doctor and payroll', where, async () => {
     let p = await go('accountant');
     // the doctor is owed nothing yet
     await open(p, '/doctors/4');
-    if (await p.locator('[name=amount]').count()) { await p.locator('[name=amount]').fill('5000'); await refused('paying a doctor more than he is owed', p, act(p, 'pay')); await picture(p, 'refused-doctor'); }
-    else check('paying a doctor more than he is owed: there is a field', false, await text(p));
+    check('a doctor who is owed nothing: the screen says so and offers no payment', (await text(p)).includes(T.dc_pay_none) && !await p.locator('[name=amount]').count());
     await p.locator('[name=percent]').fill('140'); await refused('a doctor share of 140%', p, act(p, 'save-terms'));
     await open(p, '/payroll'); await put(p.locator('main'), { 'Social insurance, employee share': 80 });
     await refused('social insurance of 80%', p, 'Save the rules'); await picture(p, 'refused-payroll');
@@ -157,7 +156,7 @@ await part('after a save: reload and back', where, async () => {
     check('supplier: one', one(`select count(*) from suppliers where name='${name}'`) === '1');
     await open(p, '/bills/new');
     const form = p.locator('main form').first(), before = n();
-    await put(form, { [T.px_bf_supplier]: name, [T.px_bf_date]: TODAY, [T.px_bf_due]: TODAY, [T.px_bf_line_desc]: 'Gloves', [T.px_bf_line_amount]: 100 });
+    await put(form, { [T.px_bf_supplier]: name, [T.px_bf_date]: TODAY, [T.px_bf_due]: TODAY, [T.px_bf_line_desc]: 'Gloves', [T.px_bf_line_amount]: 100 }); await by(p, 'px-line-category').first().selectOption({ index: 1 });
     saved('bill, pressed twice', await save(p, by(p, 'px-save'), { twice: true }), { once: false });
     check('bill: one', n() === before + 1, `${before} → ${n()}`);
     const url = p.url(); await p.reload(); await settle(p);
@@ -177,7 +176,7 @@ await part('after a save: reload and back', where, async () => {
 await part('the same refusals on a phone in Arabic', where, async () => {
     const p = await go('accountant', { lang: 'ar', size: 'm' });
     await open(p, '/expenses'); await p.getByRole('button', { name: AR.px_exp_new }).first().click();
-    await by(p, 'px-what').fill('أكثر من البنك'); await by(p, 'px-net').fill('99000000'); await by(p, 'px-from-bank').click();
+    await by(p, 'px-category').selectOption({ index: 1 }); await by(p, 'px-what').fill('أكثر من البنك'); await by(p, 'px-net').fill('99000000'); await by(p, 'px-from-bank').click();
     const w = await refused('Arabic, phone: an expense bigger than the bank', p, p.locator('.mdl button[type=submit]')); await picture(p, 'refused-expense-ar');
     check('Arabic, phone: the reason is in Arabic', w.every((x) => /[\u0600-\u06ff]/.test(x)), w.join(' | '));
     await open(p, '/doctors/4'); await p.locator('[name=percent]').fill('140');

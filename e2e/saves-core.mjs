@@ -56,7 +56,7 @@ const source = (vue) => readFileSync(`${ROOT}resources/js/${vue}.vue`, 'utf8');
 /** Is there a place on the page that shows this error? (errors.name, errors['x'], or a list of all of them) */
 const shows = (vue, key) => {
     const s = [vue].flat().map(source).join('\n'), k = key.replace(/\.\d+\./g, '.X.'), top = key.split('.')[0], end = key.split('.').pop();
-    return /Object\.values\([^)]*errors|v-for="\(?[\w, ]+\)? in \w*[eE]rrors"/.test(s) || new RegExp(`errors\\.${top}\\b|errors\\??\\.?\\[['"\`]${top.replace(/[.]/g, '\\.')}`).test(s) || (k !== top && new RegExp(`errors\\??\\.?\\[[^\\]]*${end}`).test(s)) || new RegExp(`err\\(['"\`][^)]*${end}`).test(s);
+    return /Object\.values\([^)]*errors|v-for="\(?[\w, ]+\)? in \w*[eE]rrors"/.test(s) || new RegExp(`<FieldError [^>]*of="${top}"|errors(?:\\(\\))?\\??\\.${top}\\b|errors\\??\\.?\\[['"\`]${top.replace(/[.]/g, '\\.')}`).test(s) || (k !== top && new RegExp(`<FieldError [^>]*:of="[^"]*(?:${end}\`|kind)"`).test(s)) || (k !== top && new RegExp(`errors\\??\\.?\\[[^\\]]*${end}`).test(s)) || new RegExp(`err\\(['"\`][^)]*${end}`).test(s);
 };
 /**
  * case: uri as in the routes; by, deny: people; path, body: functions; count: [table, where] grows by one; after: [query, value];

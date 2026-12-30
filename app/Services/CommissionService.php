@@ -70,8 +70,9 @@ class CommissionService
             ->orderBy('s.id')->get(['commission_lines.invoice_id', 'commission_lines.commission', 'commission_lines.base'])
             ->groupBy('invoice_id')->map(fn ($g) => ['commission' => round((float) $g->sum('commission'), 2), 'base' => (float) $g->last()->base]);
 
-        $invoices = Invoice::query()->where('doctor_id', $doctor->id)->where('status', 'issued')
-            ->where(fn ($q) => $q->whereRaw('(paid_amount + insurer_paid_amount) > 0')->orWhereIn('id', $accrued->keys()))
+        // a cancelled invoice that commission was already given for earns nothing: what was given is taken back
+        $invoices = Invoice::query()->where('doctor_id', $doctor->id)
+            ->where(fn ($q) => $q->where(fn ($w) => $w->where('status', 'issued')->whereRaw('(paid_amount + insurer_paid_amount) > 0'))->orWhere(fn ($w) => $w->whereIn('status', ['issued', 'cancelled'])->whereIn('id', $accrued->keys())))
             ->orderBy('invoice_date')->orderBy('id')->get();
 
         if ($invoices->isEmpty()) {
@@ -87,11 +88,11 @@ class CommissionService
 
         foreach ($invoices as $invoice) {
             $contract = $contracts->first(fn (DoctorContract $c) => $c->starts_on->toDateString() <= $invoice->invoice_date->toDateString());
-            if (! $contract) {
+            if (! $contract && $invoice->status === 'issued') {
                 continue;
             }
 
-            $calc = CommissionMath::invoice(
+            $calc = $invoice->status === 'cancelled' ? ['commission' => 0.0, 'base' => 0.0] : CommissionMath::invoice(
                 $lines->get($invoice->id, collect())->map(fn (InvoiceLine $l) => [
                     'service_id' => $l->service_id, 'category' => (string) $l->category, 'amount' => (float) $l->amount, 'discount' => (float) $l->discount, 'quantity' => (int) $l->quantity,
                     'credit_amount' => (float) ($credit[$l->id]->a ?? 0), 'credit_discount' => (float) ($credit[$l->id]->d ?? 0), 'credit_quantity' => (int) ($credit[$l->id]->q ?? 0),

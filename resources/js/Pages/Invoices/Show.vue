@@ -1,9 +1,11 @@
 <script setup>
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
+import FieldError from '@/Components/FieldError.vue';
 import PageHeader from '@/Components/PageHeader.vue';
 import Card from '@/Components/Card.vue';
 import Icon from '@/Components/Icon.vue';
+import Modal from '@/Components/Modal.vue';
 import CreditSources from '@/Components/CreditSources.vue';
 import { useT } from '@/composables/useT';
 import { money } from '@/lib/format';
@@ -96,7 +98,9 @@ const print = () => window.print();
 const busy = ref(false);
 const flush = async () => { if (state.value === 'saving' || sending) { await send(); } };
 const issue = async () => { busy.value = true; await flush(); router.post(`/invoices/${inv.value.id}/issue`, {}, { onFinish: () => (busy.value = false) }); };
-const backToDraft = () => router.post(`/invoices/${inv.value.id}/draft`);
+const askDraft = ref(false);
+const toDraft = () => router.post(`/invoices/${inv.value.id}/draft`, {}, { onFinish: () => (askDraft.value = false) });
+const backToDraft = () => (abilities.value.makes_new ? (askDraft.value = true) : toDraft());   // one of an earlier month is cancelled and copied: say so first
 const refreshFromVisit = () => router.post(`/invoices/${inv.value.id}/refresh`, {}, { preserveScroll: true });
 const approve = () => router.post(`/invoices/${inv.value.id}/approve-discount`, {}, { preserveScroll: true });
 const destroy = () => router.delete(`/invoices/${inv.value.id}`);
@@ -158,8 +162,8 @@ const accountTotal = (e, side) => e.lines.reduce((s, l) => s + l[side], 0);
                             <tr v-for="(l, i) in rows" :key="i">
                                 <td><b>{{ nm(l) }}</b><span v-if="l.package_id" class="xs mute"> · {{ t('inv_pkg_sessions', { n: l.package_sessions }) }}</span>
                                     <div v-if="insured && l.needs_approval && l.covered" class="row" style="gap:6px;margin-top:4px"><span class="bd warn nodot">{{ t('inv_needs_approval') }}</span>
-                                        <input v-model="l.approval_number" class="inp sm" style="width:130px" dir="ltr" :placeholder="t('inv_approval_no')" @input="touch()"></div></td>
-                                <td class="num"><input v-model.number="l.quantity" class="inp sm qty" type="number" min="1" max="99" @input="touch()"></td>
+                                        <input v-model="l.approval_number" class="inp sm" style="width:130px" dir="ltr" :placeholder="t('inv_approval_no')" :aria-label="t('inv_approval_no')" @input="touch()"></div></td>
+                                <td class="num"><input v-model.number="l.quantity" class="inp sm qty" :aria-label="t('inv_qty')" type="number" min="1" max="99" @input="touch()"></td>
                                 <td class="num" dir="ltr">{{ money(l.unit_price) }}</td>
                                 <td class="num" dir="ltr"><b>{{ money(l.quantity * l.unit_price) }}</b></td>
                                 <td v-if="insured"><button v-if="!l.package_id" type="button" class="sw" :class="{ on: l.covered }" role="switch" :aria-checked="l.covered" :aria-label="t('inv_covered')" :title="l.covered ? '' : t('inv_patient_pays')" @click="l.covered = !l.covered; touch()"></button></td>
@@ -170,7 +174,7 @@ const accountTotal = (e, side) => e.lines.reduce((s, l) => s + l[side], 0);
                     </table>
                 </div>
                 <div class="row mt" style="gap:8px">
-                    <select v-model="addId" class="inp sm"><option value="">{{ t('inv_add_service') }}…</option>
+                    <select v-model="addId" class="inp sm" :aria-label="t('inv_add_service')"><option value="">{{ t('inv_add_service') }}…</option>
                         <option v-for="c in catalog" :key="'s' + c.id" :value="'s:' + c.id">{{ nm(c) }} — {{ money(c.price) }}</option>
                         <optgroup v-if="packages.length" :label="t('inv_add_package')"><option v-for="k in packages" :key="'p' + k.id" :value="'p:' + k.id">{{ nm(k) }} · {{ t('inv_pkg_sessions', { n: k.sessions }) }} — {{ money(k.price) }}</option></optgroup></select>
                     <button type="button" class="btn soft sm" :disabled="!addId" @click="addLine"><Icon name="plus" size="sm" />{{ t('vs_add') }}</button>
@@ -319,16 +323,24 @@ const accountTotal = (e, side) => e.lines.reduce((s, l) => s + l[side], 0);
         </div>
     </div>
 
-    <div v-if="cancelling" class="mb-back no-print" @click.self="cancelling = false">
+    <Modal v-if="cancelling" class="no-print" @close="cancelling = false">
         <form class="mdl" @submit.prevent="doCancel" novalidate>
             <div class="mh"><h3>{{ t('inv_cancel') }}</h3><span class="sp"></span><button class="ib" type="button" :aria-label="t('close')" @click="cancelling = false"><Icon name="x" /></button></div>
             <div class="mc"><div class="fld"><label>{{ t('inv_cancel_reason') }}</label><input v-model="reason" class="inp" required></div><div v-if="page.props.errors?.reason" class="err">{{ page.props.errors.reason }}</div></div>
             <div class="mf"><button class="btn line" type="button" @click="cancelling = false">{{ t('cancel') }}</button><button class="btn" type="submit" :disabled="!reason.trim()">{{ t('inv_cancel_confirm') }}</button></div>
         </form>
-    </div>
+    </Modal>
+
+    <Modal v-if="askDraft" class="no-print" @close="askDraft = false">
+        <form class="mdl" @submit.prevent="toDraft" novalidate>
+            <div class="mh"><h3>{{ t('inv_back_to_draft') }}</h3><span class="sp"></span><button class="ib" type="button" :aria-label="t('close')" @click="askDraft = false"><Icon name="x" /></button></div>
+            <div class="mc"><p>{{ t('inv_makes_new', { number: inv.number }) }}</p></div>
+            <div class="mf"><button class="btn line" type="button" @click="askDraft = false">{{ t('back') }}</button><button class="btn" type="submit">{{ t('inv_makes_new_confirm') }}</button></div>
+        </form>
+    </Modal>
 
     <!-- collect a payment -->
-    <div v-if="paying" class="mb-back no-print" @click.self="paying = false">
+    <Modal v-if="paying" class="no-print" @close="paying = false">
         <form class="mdl" @submit.prevent="submitPay" novalidate>
             <div class="mh"><h3>{{ t('py_collect') }}</h3><span class="sp"></span><button class="ib" type="button" :aria-label="t('close')" @click="paying = false"><Icon name="x" /></button></div>
             <div class="mc">
@@ -350,26 +362,26 @@ const accountTotal = (e, side) => e.lines.reduce((s, l) => s + l[side], 0);
             </div>
             <div class="mf"><button class="btn line" type="button" @click="paying = false">{{ t('cancel') }}</button><button class="btn green" type="submit" :disabled="pf.processing"><Icon name="check" size="sm" />{{ t('py_record') }}</button></div>
         </form>
-    </div>
+    </Modal>
 
     <!-- void a payment -->
-    <div v-if="voiding" class="mb-back no-print" @click.self="voiding = null">
+    <Modal v-if="voiding" class="no-print" @close="voiding = null">
         <form class="mdl" @submit.prevent="doVoid" novalidate>
             <div class="mh"><h3>{{ t('py_void') }} — <span dir="ltr">{{ voiding.number }}</span></h3><span class="sp"></span><button class="ib" type="button" :aria-label="t('close')" @click="voiding = null"><Icon name="x" /></button></div>
-            <div class="mc"><div class="fld"><label>{{ t('py_void_reason') }}</label><input v-model="voidReason" class="inp" required></div></div>
+            <div class="mc"><div class="fld"><label>{{ t('py_void_reason') }}</label><input v-model="voidReason" class="inp" required><FieldError of="reason payment shift" /></div></div>
             <div class="mf"><button class="btn line" type="button" @click="voiding = null">{{ t('cancel') }}</button><button class="btn red" type="submit" :disabled="!voidReason.trim()">{{ t('py_void_confirm') }}</button></div>
         </form>
-    </div>
+    </Modal>
 
     <!-- credit note / refund -->
-    <div v-if="crediting" class="mb-back no-print" @click.self="crediting = false">
+    <Modal v-if="crediting" class="no-print" @close="crediting = false">
         <form class="mdl w" @submit.prevent="submitCredit" novalidate>
             <div class="mh"><h3>{{ t('cn_new') }}</h3><span class="sp"></span><button class="ib" type="button" :aria-label="t('close')" @click="crediting = false"><Icon name="x" /></button></div>
             <div class="mc">
                 <div class="b mb">{{ t('cn_pick') }}</div>
                 <div class="tw"><table class="tbl dense"><thead><tr><th>{{ t('inv_service') }}</th><th class="num">{{ t('inv_qty') }}</th><th class="num">{{ t('cn_qty') }}</th></tr></thead>
                     <tbody><tr v-for="l in creditRows" :key="l.id"><td>{{ nm(l) }}</td><td class="num">{{ l.quantity }}<span class="xs mute"> ({{ t('cn_left', { n: l.left }) }})</span></td>
-                        <td class="num"><input v-model.number="creditQty[l.id]" class="inp sm qty" type="number" min="0" :max="l.left" :disabled="l.left === 0"></td></tr></tbody></table></div>
+                        <td class="num"><input v-model.number="creditQty[l.id]" class="inp sm qty" :aria-label="`${t('cn_qty')}: ${nm(l)}`" type="number" min="0" :max="l.left" :disabled="l.left === 0"></td></tr></tbody></table></div>
                 <div class="row mt"><b>{{ t('cn_total') }}</b><span class="sp"></span><b dir="ltr">{{ money(estimate) }} {{ currencies.main }}</b></div>
                 <div class="form mt">
                     <div class="fld full"><label>{{ t('cn_reason') }}</label><input v-model="cf.reason" class="inp"><div v-if="cf.errors.reason" class="err">{{ cf.errors.reason }}</div></div>
@@ -382,6 +394,6 @@ const accountTotal = (e, side) => e.lines.reduce((s, l) => s + l[side], 0);
             </div>
             <div class="mf"><button class="btn line" type="button" @click="crediting = false">{{ t('cancel') }}</button><button class="btn red" type="submit" :disabled="cf.processing || estimate <= 0 || !cf.reason.trim()">{{ t('cn_issue') }}</button></div>
         </form>
-    </div>
+    </Modal>
 </template>
 

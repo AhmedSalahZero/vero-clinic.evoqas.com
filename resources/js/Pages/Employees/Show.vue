@@ -3,6 +3,7 @@ import { reactive, ref } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import PageHeader from '@/Components/PageHeader.vue';
 import Card from '@/Components/Card.vue';
+import FieldError from '@/Components/FieldError.vue';
 import Icon from '@/Components/Icon.vue';
 import Person from '@/Components/Person.vue';
 import { useT } from '@/composables/useT';
@@ -39,8 +40,8 @@ const dropDoc = (d) => router.delete(`/employees/${props.e.id}/documents/${d.id}
 
     <div v-if="ending" class="card" style="margin-bottom:16px" data-end-form>
         <div class="form">
-            <div class="fld"><label>{{ t('em_end_date') }}</label><input v-model="end.end_date" class="inp" name="end_date" type="date" :min="e.join_date" :max="today" dir="ltr"></div>
-            <div class="fld"><label>{{ t('em_end_reason') }}</label><input v-model="end.end_reason" class="inp" name="end_reason"></div>
+            <div class="fld"><label>{{ t('em_end_date') }}</label><input v-model="end.end_date" class="inp" name="end_date" type="date" :min="e.join_date" :max="today" dir="ltr"><FieldError of="end_date" /></div>
+            <div class="fld"><label>{{ t('em_end_reason') }}</label><input v-model="end.end_reason" class="inp" name="end_reason"><FieldError of="end_reason" /></div>
         </div>
         <button type="button" class="btn" style="margin-top:10px" data-act="end-confirm" @click="submitEnd">{{ t('em_end_confirm') }}</button>
     </div>
@@ -89,10 +90,10 @@ const dropDoc = (d) => router.delete(`/employees/${props.e.id}/documents/${d.id}
                 </ul>
                 <div v-else class="mute small" style="margin-bottom:12px">{{ t('em_doc_none') }}</div>
                 <div class="form" style="grid-template-columns:repeat(2,1fr)">
-                    <div class="fld"><label>{{ t('em_doc_type') }}</label><select v-model="doc.type" class="inp" name="type"><option v-for="k in doc_types" :key="k" :value="k">{{ t('em_doc_t_' + k) }}</option></select></div>
-                    <div class="fld"><label>{{ t('em_doc_name') }}</label><input v-model="doc.name" class="inp" name="name"></div>
-                    <div class="fld"><label>{{ t('em_doc_expires') }}</label><input v-model="doc.expires_on" class="inp" name="expires_on" type="date" dir="ltr"></div>
-                    <div class="fld"><label>{{ t('em_doc_file') }}</label><input class="inp" name="file" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx" @change="chooseFile"></div>
+                    <div class="fld"><label>{{ t('em_doc_type') }}</label><select v-model="doc.type" class="inp" name="type"><option v-for="k in doc_types" :key="k" :value="k">{{ t('em_doc_t_' + k) }}</option></select><FieldError of="type" /></div>
+                    <div class="fld"><label>{{ t('em_doc_name') }}</label><input v-model="doc.name" class="inp" name="name"><FieldError of="name" /></div>
+                    <div class="fld"><label>{{ t('em_doc_expires') }}</label><input v-model="doc.expires_on" class="inp" name="expires_on" type="date" dir="ltr"><FieldError of="expires_on" /></div>
+                    <div class="fld"><label>{{ t('em_doc_file') }}</label><input class="inp" name="file" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx" @change="chooseFile"><FieldError of="file" /></div>
                 </div>
                 <button type="button" class="btn line sm" style="margin-top:10px" data-act="upload" :disabled="!doc.file" @click="upload"><Icon name="plus" size="sm" />{{ t('em_doc_add') }}</button>
             </Card>

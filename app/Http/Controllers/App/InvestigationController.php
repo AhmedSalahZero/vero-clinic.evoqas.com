@@ -267,8 +267,8 @@ class InvestigationController extends Controller
         abort_unless($investigation->isOpen(), 422, __('ui.lx_is_finished'));
         abort_unless($file->investigation_id === $investigation->id, 404);
 
+        abort_unless(InvestigationFile::query()->whereKey($file->id)->delete(), 404);     // two presses at once: only one removes it
         Storage::disk('local')->delete($file->path);
-        $file->delete();
         Audit::record('investigation.file_removed', "Removed a file from {$investigation->number}", $investigation, ['name' => $file->name]);
 
         return back()->with('success', __('ui.lx_file_removed'));

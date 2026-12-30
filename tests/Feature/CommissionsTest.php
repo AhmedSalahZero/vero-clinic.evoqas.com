@@ -185,6 +185,32 @@ class CommissionsTest extends TestCase
         $this->assertSame([['2010', 160.0, 0.0], ['5100', 0.0, 160.0]], $this->linesOf($second->journal_entry_id), 'the entry runs the other way');
     }
 
+    /** Paid, counted for the doctor, then the receipt was voided and the invoice corrected on a new one: he earns on one of them. */
+    public function test_an_invoice_corrected_on_a_new_one_gives_its_commission_once(): void
+    {
+        $this->ownerWithShift();
+        $doctor = $this->doctor();
+        $this->terms($doctor);
+        $invoice = $this->doctorsInvoice($doctor, [[$this->service(1000), 1]]);
+        $this->collect($invoice, 1000);
+        $this->runCommissions();
+        $this->assertEqualsWithDelta(400, CommissionService::balance($doctor->id), 0.001);
+        $this->again();
+        $this->post('/payments/'.\App\Models\Payment::query()->latest('id')->value('id').'/void', ['reason' => 'Wrong invoice'])->assertSessionHasNoErrors();
+
+        \Illuminate\Support\Carbon::setTestNow('2026-12-03 10:00:00');
+        $this->again();
+        $this->post("/invoices/{$invoice->id}/draft")->assertSessionHasNoErrors();
+        $new = \App\Models\Invoice::query()->latest('id')->firstOrFail();
+        $this->again();
+        $this->post("/invoices/{$new->id}/issue")->assertSessionHasNoErrors();
+        $this->collect($new->fresh(), 1000);
+        $this->runCommissions();
+
+        $this->assertEqualsWithDelta(400, CommissionService::balance($doctor->id), 0.001);
+        $this->assertTrue(\App\Services\BooksCheck::run($this->company->id)['all_ok']);
+    }
+
     public function test_each_doctor_earns_only_on_his_own_invoices_and_a_doctor_without_terms_earns_nothing(): void
     {
         $layla = $this->doctor('Dr. Layla'); $adel = $this->doctor('Dr. Adel'); $nobody = $this->doctor('Dr. Nobody');

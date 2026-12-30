@@ -1,8 +1,9 @@
 <script setup>
-import { reactive } from 'vue';
+import { reactive, ref } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import PageHeader from '@/Components/PageHeader.vue';
 import Card from '@/Components/Card.vue';
+import FieldError from '@/Components/FieldError.vue';
 import Icon from '@/Components/Icon.vue';
 import { useT } from '@/composables/useT';
 
@@ -15,9 +16,10 @@ const draft = reactive(Object.fromEntries(props.tests.map((s) => [s.id, s.fields
 
 const add = (id) => draft[id].push({ name: '', name_ar: '', unit: '', ref_low: '', ref_high: '' });
 const drop = (id, i) => draft[id].splice(i, 1);
-const save = (s) => router.put(`/lab/tests/${s.id}`, {
+const sent = ref(null);                                              // the test saved last: a refusal is about this one
+const save = (s) => { sent.value = s.id; router.put(`/lab/tests/${s.id}`, {
     fields: draft[s.id].filter((f) => f.name.trim() !== '').map((f) => ({ name: f.name.trim(), name_ar: f.name_ar, unit: f.unit, ref_low: f.ref_low === '' ? null : Number(f.ref_low), ref_high: f.ref_high === '' ? null : Number(f.ref_high) })),
-}, { preserveScroll: true });
+}, { preserveScroll: true }); };
 </script>
 
 <template>
@@ -44,11 +46,11 @@ const save = (s) => router.put(`/lab/tests/${s.id}`, {
 
             <div v-if="open[s.id]" style="margin-top:14px">
                 <div v-for="(f, i) in draft[s.id]" :key="i" class="form" data-field-row style="grid-template-columns:2fr 2fr 1fr 1fr 1fr auto;align-items:end;margin-bottom:10px">
-                    <div class="fld"><label>{{ t('lx_f_name') }}</label><input v-model="f.name" class="inp" name="name"></div>
-                    <div class="fld"><label>{{ t('lx_f_name_ar') }}</label><input v-model="f.name_ar" class="inp" name="name_ar" dir="rtl"></div>
-                    <div class="fld"><label>{{ t('lx_f_unit') }}</label><input v-model="f.unit" class="inp" name="unit" dir="ltr"></div>
-                    <div class="fld"><label>{{ t('lx_f_from') }}</label><input v-model="f.ref_low" class="inp" name="ref_low" type="number" step="any" dir="ltr"></div>
-                    <div class="fld"><label>{{ t('lx_f_to') }}</label><input v-model="f.ref_high" class="inp" name="ref_high" type="number" step="any" dir="ltr"></div>
+                    <div class="fld"><label>{{ t('lx_f_name') }}</label><input v-model="f.name" class="inp" name="name"><FieldError v-if="sent === s.id" :of="`fields.${i}.name`" /></div>
+                    <div class="fld"><label>{{ t('lx_f_name_ar') }}</label><input v-model="f.name_ar" class="inp" name="name_ar" dir="rtl"><FieldError v-if="sent === s.id" :of="`fields.${i}.name_ar`" /></div>
+                    <div class="fld"><label>{{ t('lx_f_unit') }}</label><input v-model="f.unit" class="inp" name="unit" dir="ltr"><FieldError v-if="sent === s.id" :of="`fields.${i}.unit`" /></div>
+                    <div class="fld"><label>{{ t('lx_f_from') }}</label><input v-model="f.ref_low" class="inp" name="ref_low" type="number" step="any" dir="ltr"><FieldError v-if="sent === s.id" :of="`fields.${i}.ref_low`" /></div>
+                    <div class="fld"><label>{{ t('lx_f_to') }}</label><input v-model="f.ref_high" class="inp" name="ref_high" type="number" step="any" dir="ltr"><FieldError v-if="sent === s.id" :of="`fields.${i}.ref_high`" /></div>
                     <button type="button" class="btn ghost sm" data-act="drop" @click="drop(s.id, i)">{{ t('lx_f_remove') }}</button>
                 </div>
                 <div class="row" style="gap:10px">

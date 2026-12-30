@@ -1,6 +1,7 @@
 <script setup>
 import { ref } from 'vue';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
+import FieldError from '@/Components/FieldError.vue';
 import PageHeader from '@/Components/PageHeader.vue';
 import AuditorTabs from '@/Components/AuditorTabs.vue';
 import { useT } from '@/composables/useT';
@@ -42,9 +43,10 @@ const reject = () => rf.post(`/auditor/closing/adjustments/${props.adjustment.id
         <button type="button" class="btn" data-test="ce-approve" @click="approve">{{ t('ce_approve') }}</button>
         <button v-if="!rejecting" type="button" class="btn line" data-test="ce-reject-open" @click="rejecting = true">{{ t('ce_reject') }}</button>
         <form v-else class="toolbar mt" @submit.prevent="reject">
-            <input v-model="rf.note" class="inp" :placeholder="t('ce_reject_note')" data-test="ce-reject-note">
+            <input v-model="rf.note" class="inp" :placeholder="t('ce_reject_note')" :aria-label="t('ce_reject_note')" data-test="ce-reject-note">
             <button class="btn" type="submit" :disabled="rf.note.trim().length < 3" data-test="ce-reject-confirm">{{ t('ce_reject_confirm') }}</button>
         </form>
+        <FieldError of="note" />
         <p v-if="page.props.errors?.decision" class="err" role="alert" data-test="ce-error">{{ page.props.errors.decision }}</p>
     </div>
 </template>

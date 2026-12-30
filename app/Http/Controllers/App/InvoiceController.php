@@ -227,11 +227,7 @@ class InvoiceController extends Controller
 
         OneAtATime::run($invoice->company_id, function () use ($invoice) {
             $invoice = $this->draft($invoice);
-            $visit = $invoice->visit()->firstOrFail();
-            InvoiceBuilder::applyPayer($invoice);
-
-            InvoiceBuilder::replaceLines($invoice->refresh(), InvoiceBuilder::itemsOf($visit, $invoice));
-            InvoiceService::recalculate($invoice);
+            InvoiceBuilder::refresh($invoice, $invoice->visit()->firstOrFail());
         });
 
         return back()->with('success', __('ui.bl_refreshed'));
@@ -239,7 +235,12 @@ class InvoiceController extends Controller
 
     public function issue(Invoice $invoice): RedirectResponse
     {
+        $old     = $invoice;
         $invoice = InvoiceService::issue($invoice, auth()->user());
+
+        if ($invoice->isNot($old)) {
+            Audit::record('invoice.cancelled', "Cancelled invoice {$old->number} to correct it", $old, ['replaced_by' => $invoice->id]);
+        }
 
         Audit::record('invoice.issued', "Issued invoice {$invoice->number}", $invoice, ['total' => (float) $invoice->total, 'patient' => (float) $invoice->patient_share, 'insurer' => (float) $invoice->insurer_share]);
 
@@ -250,7 +251,14 @@ class InvoiceController extends Controller
     {
         $this->mayChangeIssued();
 
+        $old     = $invoice;
         $invoice = InvoiceService::backToDraft($invoice, auth()->user());
+
+        if ($invoice->isNot($old)) {
+            Audit::record('invoice.cancelled', "Cancelled invoice {$old->number} to correct it", $old, ['replaced_by' => $invoice->id]);
+
+            return redirect()->route('invoices.show', $invoice)->with('success', __('ui.bl_replaced_done', ['number' => $old->number]));
+        }
 
         Audit::record('invoice.reopened', "Invoice {$invoice->number} set back to draft", $invoice);
 
@@ -425,6 +433,7 @@ class InvoiceController extends Controller
             'problems' => $invoice->isDraft() ? InvoiceService::problems($invoice, $user) : (object) [],
             'can'      => [
                 'edit' => $invoice->isDraft(), 'delete' => $invoice->isDraft() && $invoice->number === null,
+                'makes_new'     => $invoice->isIssued() && $invoice->invoice_date->lessThan(today()->startOfMonth()),      // to edit it is to cancel it and open a copy
                 'change_issued' => $invoice->isIssued() && in_array($user->role, self::CHANGE_ISSUED, true) && ! $invoice->hasPayments() && ! $invoice->inClaim() && ! $invoice->hasUsedPackages(),
                 'cancel_draft' => $invoice->isDraft() && $invoice->number !== null && in_array($user->role, self::CHANGE_ISSUED, true),
                 // a discount above what staff may give needs someone with a high enough limit to approve it

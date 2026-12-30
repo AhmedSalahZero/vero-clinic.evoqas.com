@@ -16,8 +16,8 @@ const { t, nm } = useT();
         <thead><tr><th>{{ t('px_col_date') }}</th><th>{{ t('px_col_no') }}</th><th class="num">{{ t('px_stmt_bill') }}</th><th class="num">{{ t('px_stmt_payment') }}</th><th class="num">{{ t('px_col_balance') }}</th></tr></thead>
         <tbody>
             <tr v-for="(r, i) in rows" :key="i" data-test="px-stmt-row">
-                <td dir="ltr" style="text-align:start">{{ r.date }}</td>
-                <td><Link v-if="r.id" :href="`/bills/${r.id}`" class="b" dir="ltr" style="text-align:start">{{ r.number }}</Link><span v-else dir="ltr">{{ r.number }}</span></td>
+                <td dir="ltr">{{ r.date }}</td>
+                <td><Link v-if="r.id" :href="`/bills/${r.id}`" class="b" dir="ltr">{{ r.number }}</Link><span v-else dir="ltr">{{ r.number }}</span></td>
                 <td class="num" dir="ltr">{{ r.debit ? money(r.debit) : '' }}</td><td class="num" dir="ltr">{{ r.credit ? money(r.credit) : '' }}</td><td class="num" dir="ltr">{{ money(r.balance) }}</td>
             </tr>
             <tr v-if="!rows.length"><td colspan="5" class="mute" style="text-align:center;padding:32px">{{ t('px_none') }}</td></tr>

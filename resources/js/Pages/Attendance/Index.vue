@@ -1,10 +1,12 @@
 <script setup>
-import { computed, reactive, ref } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import PageHeader from '@/Components/PageHeader.vue';
 import Card from '@/Components/Card.vue';
+import FieldError from '@/Components/FieldError.vue';
 import Icon from '@/Components/Icon.vue';
 import { useT } from '@/composables/useT';
+import { useTab } from '@/composables/useTab';
 
 // Attendance and leave: a month where everyone is present unless marked, leave requests, and the clinic's days off.
 const props = defineProps({
@@ -13,7 +15,7 @@ const props = defineProps({
 });
 const { t, nm, pn, isAr } = useT();
 
-const cur = ref(props.tab);
+const [cur, openTab] = useTab(['grid', 'leave', 'rules'], props.tab);
 const DOW = [6, 0, 1, 2, 3, 4, 5];                                   // the week as the clinic writes it: Saturday first
 
 // ── the month ───────────────────────────────────────────────────────
@@ -38,6 +40,7 @@ const clear = () => {
     const e = editing.value;
     router.put('/attendance/mark', { employee_id: e.row.id, date: e.date, status: 'present', late_minutes: 0, overtime_hours: 0, note: null }, { preserveScroll: true, onSuccess: () => { editing.value = null; } });
 };
+watch(() => props.month, () => { editing.value = null; });          // another month: the open day is not on it
 const mark = (cell) => (cell.l || cell.o ? ' •' : '');
 
 // ── leave ───────────────────────────────────────────────────────────
@@ -64,17 +67,17 @@ const saveRules = () => router.put('/attendance/rules', {
     <PageHeader :title="t('at_title')" :subtitle="t('at_sub')" />
 
     <div class="tabs">
-        <button type="button" :class="{ on: cur === 'grid' }" data-tab="grid" @click="cur = 'grid'">{{ t('at_tab_grid') }}</button>
-        <button type="button" :class="{ on: cur === 'leave' }" data-tab="leave" @click="cur = 'leave'">{{ t('at_tab_leave') }}<span v-if="pending" class="cnt hot" style="margin-inline-start:6px">{{ pending }}</span></button>
-        <button type="button" :class="{ on: cur === 'rules' }" data-tab="rules" @click="cur = 'rules'">{{ t('at_tab_rules') }}</button>
+        <button type="button" :class="{ on: cur === 'grid' }" data-tab="grid" @click="openTab('grid')">{{ t('at_tab_grid') }}</button>
+        <button type="button" :class="{ on: cur === 'leave' }" data-tab="leave" @click="openTab('leave')">{{ t('at_tab_leave') }}<span v-if="pending" class="cnt hot" style="margin-inline-start:6px">{{ pending }}</span></button>
+        <button type="button" :class="{ on: cur === 'rules' }" data-tab="rules" @click="openTab('rules')">{{ t('at_tab_rules') }}</button>
     </div>
 
     <!-- the month -->
     <template v-if="cur === 'grid'">
         <div class="row" style="gap:10px;margin-bottom:12px">
-            <Link :href="`/attendance?month=${prev}`" class="btn line sm" data-act="prev"><Icon name="chevd" size="sm" />{{ t('at_prev') }}</Link>
+            <Link :href="`/attendance?month=${prev}`" class="btn line sm" preserve-scroll preserve-state data-act="prev"><Icon name="chevd" size="sm" />{{ t('at_prev') }}</Link>
             <b dir="ltr" data-month>{{ month }}</b>
-            <Link :href="`/attendance?month=${next}`" class="btn line sm" data-act="next">{{ t('at_next') }}</Link>
+            <Link :href="`/attendance?month=${next}`" class="btn line sm" preserve-scroll preserve-state data-act="next">{{ t('at_next') }}</Link>
             <span class="sp"></span>
             <div class="legend"><span><i style="background:var(--green)"></i>{{ t('at_present') }}</span><span><i style="background:var(--red)"></i>{{ t('at_absent') }}</span><span><i style="background:var(--amber)"></i>{{ t('at_leave') }}</span><span><i style="background:var(--line2)"></i>{{ t('at_off') }}</span></div>
         </div>
@@ -84,10 +87,10 @@ const saveRules = () => router.put('/attendance/rules', {
             <div class="ch"><h3>{{ t('at_edit_title', { name: pn(editing.row), date: editing.date }) }}</h3></div>
             <div class="form">
                 <div v-if="workingDay" class="fld"><label>{{ t('at_edit_status') }}</label>
-                    <select v-model="editing.form.status" class="inp" name="status"><option value="present">{{ t('at_present') }}</option><option value="absent">{{ t('at_absent') }}</option></select></div>
-                <div v-if="workingDay && editing.form.status === 'present'" class="fld"><label>{{ t('at_edit_late') }}</label><input v-model="editing.form.late_minutes" class="inp" name="late_minutes" type="number" min="0" max="480" dir="ltr"></div>
-                <div v-if="editing.form.status === 'present'" class="fld"><label>{{ t('at_edit_ot') }}</label><input v-model="editing.form.overtime_hours" class="inp" name="overtime_hours" type="number" min="0" max="16" step="0.5" dir="ltr"></div>
-                <div class="fld"><label>{{ t('at_edit_note') }}</label><input v-model="editing.form.note" class="inp" name="note"></div>
+                    <select v-model="editing.form.status" class="inp" name="status"><option value="present">{{ t('at_present') }}</option><option value="absent">{{ t('at_absent') }}</option></select><FieldError of="status" /></div>
+                <div v-if="workingDay && editing.form.status === 'present'" class="fld"><label>{{ t('at_edit_late') }}</label><input v-model="editing.form.late_minutes" class="inp" name="late_minutes" type="number" min="0" max="480" dir="ltr"><FieldError of="late_minutes" /></div>
+                <div v-if="editing.form.status === 'present'" class="fld"><label>{{ t('at_edit_ot') }}</label><input v-model="editing.form.overtime_hours" class="inp" name="overtime_hours" type="number" min="0" max="16" step="0.5" dir="ltr"><FieldError of="overtime_hours" /></div>
+                <div class="fld"><label>{{ t('at_edit_note') }}</label><input v-model="editing.form.note" class="inp" name="note"><FieldError of="note" /></div>
             </div>
             <div class="row" style="gap:8px;margin-top:10px">
                 <button type="button" class="btn" data-act="save" @click="save">{{ t('at_edit_save') }}</button>
@@ -123,12 +126,12 @@ const saveRules = () => router.put('/attendance/rules', {
         <Card v-if="can_decide" :title="t('lv_new')" acc="blue" style="margin-bottom:16px" data-card="new-leave">
             <div class="form">
                 <div class="fld"><label>{{ t('lv_employee') }}</label>
-                    <select v-model="req.employee_id" class="inp" name="employee_id"><option value="">{{ t('lv_pick') }}</option><option v-for="p in people" :key="p.id" :value="p.id">{{ pn(p) }} · {{ p.code }}</option></select></div>
+                    <select v-model="req.employee_id" class="inp" name="employee_id"><option value="">{{ t('lv_pick') }}</option><option v-for="p in people" :key="p.id" :value="p.id">{{ pn(p) }} · {{ p.code }}</option></select><FieldError of="employee_id" /></div>
                 <div class="fld"><label>{{ t('lv_type') }}</label>
-                    <select v-model="req.type" class="inp" name="type"><option v-for="k in leave_types" :key="k" :value="k">{{ t('lv_t_' + k) }}</option></select></div>
-                <div class="fld"><label>{{ t('lv_from') }}</label><input v-model="req.starts_on" class="inp" name="starts_on" type="date" dir="ltr"></div>
-                <div class="fld"><label>{{ t('lv_to') }}</label><input v-model="req.ends_on" class="inp" name="ends_on" type="date" dir="ltr"></div>
-                <div class="fld" style="grid-column:1/-1"><label>{{ t('lv_reason') }}</label><input v-model="req.reason" class="inp" name="reason"></div>
+                    <select v-model="req.type" class="inp" name="type"><option v-for="k in leave_types" :key="k" :value="k">{{ t('lv_t_' + k) }}</option></select><FieldError of="type" /></div>
+                <div class="fld"><label>{{ t('lv_from') }}</label><input v-model="req.starts_on" class="inp" name="starts_on" type="date" dir="ltr"><FieldError of="starts_on" /></div>
+                <div class="fld"><label>{{ t('lv_to') }}</label><input v-model="req.ends_on" class="inp" name="ends_on" type="date" dir="ltr"><FieldError of="ends_on" /></div>
+                <div class="fld" style="grid-column:1/-1"><label>{{ t('lv_reason') }}</label><input v-model="req.reason" class="inp" name="reason"><FieldError of="reason" /></div>
             </div>
             <div v-if="picked" class="hint" style="margin-top:8px" data-balance>{{ t('lv_balance', { a: picked.balances.annual.left, c: picked.balances.casual.left }) }}</div>
             <label class="row" style="gap:8px;margin-top:10px"><input v-model="req.approve_now" type="checkbox" name="approve_now"> {{ t('lv_approve_now') }}</label>
@@ -162,16 +165,16 @@ const saveRules = () => router.put('/attendance/rules', {
         <div class="hint" style="margin-bottom:12px">{{ t('at_rules_hint') }}</div>
         <div class="form" style="grid-template-columns:1fr">
             <div class="fld"><label>{{ t('at_rules_off') }}</label>
-                <div class="chips"><button v-for="d in DOW" :key="d" type="button" class="chip" :class="{ on: rules.weekly_off.includes(d) }" :data-dow="d" :disabled="!can_rules" @click="toggleOff(d)">{{ t('at_dow_' + d) }}</button></div></div>
-            <div class="fld"><label>{{ t('at_rules_annual') }}</label><input v-model="rules.annual_days" class="inp" name="annual_days" type="number" min="0" max="60" dir="ltr" :disabled="!can_rules" style="max-width:140px"></div>
-            <div class="fld"><label>{{ t('at_rules_casual') }}</label><input v-model="rules.casual_days" class="inp" name="casual_days" type="number" min="0" max="30" dir="ltr" :disabled="!can_rules" style="max-width:140px"></div>
+                <div class="chips"><button v-for="d in DOW" :key="d" type="button" class="chip" :class="{ on: rules.weekly_off.includes(d) }" :data-dow="d" :disabled="!can_rules" @click="toggleOff(d)">{{ t('at_dow_' + d) }}</button></div><FieldError of="weekly_off" /></div>
+            <div class="fld"><label>{{ t('at_rules_annual') }}</label><input v-model="rules.annual_days" class="inp" name="annual_days" type="number" min="0" max="60" dir="ltr" :disabled="!can_rules" style="max-width:140px"><FieldError of="annual_days" /></div>
+            <div class="fld"><label>{{ t('at_rules_casual') }}</label><input v-model="rules.casual_days" class="inp" name="casual_days" type="number" min="0" max="30" dir="ltr" :disabled="!can_rules" style="max-width:140px"><FieldError of="casual_days" /></div>
             <div class="fld"><label>{{ t('at_rules_holidays') }}</label>
                 <div v-for="(h, i) in rules.holidays" :key="i" class="row" data-holiday style="gap:8px;margin-bottom:6px">
                     <input v-model="h.date" class="inp" name="holiday_date" type="date" dir="ltr" :disabled="!can_rules" style="max-width:170px">
-                    <input v-model="h.name" class="inp" name="holiday_name" :placeholder="t('at_rules_holiday_name')" :disabled="!can_rules">
+                    <input v-model="h.name" class="inp" name="holiday_name" :placeholder="t('at_rules_holiday_name')" :aria-label="t('at_rules_holiday_name')" :disabled="!can_rules">
                     <button v-if="can_rules" type="button" class="btn ghost xs" data-act="drop-holiday" @click="dropHoliday(i)">{{ t('at_rules_holiday_remove') }}</button>
                 </div>
-                <button v-if="can_rules" type="button" class="btn line sm" data-act="add-holiday" style="align-self:flex-start" @click="addHoliday"><Icon name="plus" size="sm" />{{ t('at_rules_holiday_add') }}</button></div>
+                <button v-if="can_rules" type="button" class="btn line sm" data-act="add-holiday" style="align-self:flex-start" @click="addHoliday"><Icon name="plus" size="sm" />{{ t('at_rules_holiday_add') }}</button><FieldError of="holidays" /></div>
             <button v-if="can_rules" type="button" class="btn" data-act="save-rules" @click="saveRules"><Icon name="check" size="sm" />{{ t('at_rules_save') }}</button>
         </div>
     </Card>

@@ -305,7 +305,7 @@ class ClaimService
                 'reason' => $reason, 'created_by' => $by->id,
             ]);
 
-            $entry = JournalService::post($claim->company_id, today(), "Claim write-off — {$claim->number}, invoice {$invoice->number}", ClaimMath::writeOffLines($amount), $writeoff, null, $by->id, 'amount');
+            $entry = JournalService::post($claim->company_id, today(), "Claim write-off — {$claim->number}, invoice {$invoice->number}", ClaimMath::writeOffLines($amount), $writeoff, $invoice->branch_id, $by->id, 'amount');
             $writeoff->update(['journal_entry_id' => $entry->id]);
 
             $line->update(['written_off' => round((float) $line->written_off + $amount, 2)]);

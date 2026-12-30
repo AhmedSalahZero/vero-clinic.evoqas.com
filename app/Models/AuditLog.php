@@ -27,7 +27,7 @@ class AuditLog extends Model
         'expense.recorded', 'expense.voided', 'expense_category.created', 'supplier.created', 'bill.recorded', 'bill.cancelled', 'bill.paid', 'bill.payment_voided', 'statements.issued', 'tax.vat_filed', 'tax.vat_reopened', 'tax.paid', 'tax.payment_voided', 'period.closed', 'period.reopened', 'year.closed', 'year.reopened', 'adjustment.created', 'adjustment.approved', 'adjustment.rejected',
         'claim.created', 'claim.submitted', 'claim.pending', 'claim.responded', 'claim.resubmitted', 'claim.released', 'claim.deleted', 'claim.payment', 'claim.payment_voided', 'claim.writeoff',
         'payment.received', 'payment.advance', 'payment.refunded', 'payment.voided', 'shift.opened', 'shift.closed', 'alert.acknowledged', 'credit_note.issued',
-        'invoice.created', 'invoice.issued', 'invoice.reopened', 'invoice.cancelled', 'invoice.discount_approved', 'invoice.deleted',
+        'invoice.created', 'invoice.issued', 'invoice.reopened', 'invoice.cancelled', 'invoice.discount_approved', 'invoice.deleted', 'invoice.visit_changes',
         'insurer.created', 'insurer.updated', 'contract.created', 'contract.updated',
         'visit.started', 'visit.vitals', 'visit.finished', 'visit.reopened', 'visit.rx_printed',
         'queue.checked_in', 'queue.moved', 'queue.left',

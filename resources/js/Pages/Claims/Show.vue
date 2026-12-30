@@ -1,9 +1,11 @@
 <script setup>
 import { computed, reactive, ref, watch } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
+import FieldError from '@/Components/FieldError.vue';
 import PageHeader from '@/Components/PageHeader.vue';
 import Card from '@/Components/Card.vue';
 import Icon from '@/Components/Icon.vue';
+import Modal from '@/Components/Modal.vue';
 import { useT } from '@/composables/useT';
 import { money, today } from '@/lib/format';
 
@@ -88,7 +90,7 @@ watch(() => props.claim.status, () => { errors.value = {}; });
                         <thead><tr><th>{{ t('cl_inv_col') }}</th><th class="num">{{ t('cl_claimed') }}</th><th class="num">{{ t('cl_approved') }}</th><th class="num">{{ t('cl_paid') }}</th><th class="num">{{ t('cl_written_off') }}</th><th class="num">{{ t('cl_outstanding') }}</th><th></th></tr></thead>
                         <tbody>
                             <tr v-for="l in lines" :key="l.id" :class="{ 'is-off': l.state === 'returned' }">
-                                <td><Link :href="`/invoices/${l.invoice.id}`" class="b" dir="ltr" style="text-align:start;white-space:nowrap">{{ l.invoice.number }}</Link>
+                                <td><Link :href="`/invoices/${l.invoice.id}`" class="b" dir="ltr" style="white-space:nowrap">{{ l.invoice.number }}</Link>
                                     <span v-if="l.state === 'returned'" class="bd mute nodot" style="margin-inline-start:6px">{{ t('cl_state_returned') }}</span>
                                     <div class="xs mute">{{ pn(l.invoice.patient) }} · <span dir="ltr">{{ l.invoice.date }}</span></div>
                                     <div v-if="l.reason" class="xs neg">{{ l.reason }}</div></td>
@@ -165,80 +167,81 @@ watch(() => props.claim.status, () => { errors.value = {}; });
     </div>
 
     <!-- send -->
-    <div v-if="sending" class="mb-back" @click.self="sending = false">
+    <Modal v-if="sending" @close="sending = false">
         <form class="mdl" @submit.prevent="submit" novalidate>
             <div class="mh"><h3>{{ t('cl_submit') }}</h3><span class="sp"></span><button class="ib" type="button" :aria-label="t('close')" @click="sending = false"><Icon name="x" /></button></div>
-            <div class="mc"><div class="form"><div class="fld"><label>{{ t('cl_submit_on') }}</label><input v-model="sf.submitted_on" class="inp" type="date" dir="ltr"></div>
-                <div class="fld"><label>{{ t('cl_reference') }}</label><input v-model="sf.reference" class="inp" dir="ltr"></div></div></div>
+            <div class="mc"><div class="form"><div class="fld"><label>{{ t('cl_submit_on') }}</label><input v-model="sf.submitted_on" class="inp" type="date" dir="ltr"><FieldError of="submitted_on" /></div>
+                <div class="fld"><label>{{ t('cl_reference') }}</label><input v-model="sf.reference" class="inp" dir="ltr"><FieldError of="reference" /></div></div><FieldError of="claim invoices" /></div>
             <div class="mf"><button class="btn line" type="button" @click="sending = false">{{ t('cancel') }}</button><button class="btn green" type="submit">{{ t('cl_submit') }}</button></div>
         </form>
-    </div>
+    </Modal>
 
     <!-- the insurer's answer -->
-    <div v-if="answering" class="mb-back" @click.self="answering = false">
+    <Modal v-if="answering" @close="answering = false">
         <form class="mdl w" @submit.prevent="answer" novalidate>
             <div class="mh"><h3>{{ t('cl_respond') }}</h3><span class="sp"></span><button class="ib" type="button" :aria-label="t('close')" @click="answering = false"><Icon name="x" /></button></div>
             <div class="mc">
                 <p class="small mute" style="margin-bottom:10px">{{ t('cl_respond_help') }}</p>
                 <div class="tw"><table class="tbl dense"><thead><tr><th>{{ t('cl_inv_col') }}</th><th class="num">{{ t('cl_claimed') }}</th><th>{{ t('cl_approved_amount') }}</th><th>{{ t('cl_reason_why') }}</th></tr></thead>
-                    <tbody><tr v-for="l in openLines" :key="l.id"><td dir="ltr" style="text-align:start">{{ l.invoice.number }}</td><td class="num" dir="ltr">{{ money(l.claimed) }}</td>
-                        <td><input v-model="answers[l.id].approved" class="inp sm" type="number" min="0" :max="l.claimed" step="0.01" dir="ltr" style="width:120px"></td>
-                        <td><input v-if="Number(answers[l.id].approved) < l.claimed" v-model="answers[l.id].reason" class="inp sm" :placeholder="t('cl_reason_why')"></td></tr></tbody></table></div>
+                    <tbody><tr v-for="l in openLines" :key="l.id"><td dir="ltr">{{ l.invoice.number }}</td><td class="num" dir="ltr">{{ money(l.claimed) }}</td>
+                        <td><input v-model="answers[l.id].approved" class="inp sm" :aria-label="t('cl_approved_amount')" type="number" min="0" :max="l.claimed" step="0.01" dir="ltr" style="width:120px"></td>
+                        <td><input v-if="Number(answers[l.id].approved) < l.claimed" v-model="answers[l.id].reason" class="inp sm" :placeholder="t('cl_reason_why')" :aria-label="t('cl_reason_why')"></td></tr></tbody></table></div><FieldError of="answers claim" />
             </div>
             <div class="mf"><button class="btn line" type="button" @click="answering = false">{{ t('cancel') }}</button><button class="btn" type="submit">{{ t('cl_respond') }}</button></div>
         </form>
-    </div>
+    </Modal>
 
     <!-- the insurer pays -->
-    <div v-if="paying" class="mb-back" @click.self="paying = false">
+    <Modal v-if="paying" @close="paying = false">
         <form class="mdl" @submit.prevent="pay" novalidate>
             <div class="mh"><h3>{{ t('cl_pay') }}</h3><span class="sp"></span><button class="ib" type="button" :aria-label="t('close')" @click="paying = false"><Icon name="x" /></button></div>
             <div class="mc">
                 <div class="row mb" style="justify-content:space-between"><span class="mute">{{ t('cl_payable') }}</span><b style="font-size:22px" dir="ltr">{{ money(claim.payable) }} {{ currency }}</b></div>
-                <div class="chips" style="margin-bottom:12px"><button v-for="m in methods" :key="m" type="button" class="chip" :class="{ on: pf.method === m }" @click="pf.method = m">{{ t('cl_m_' + m) }}</button></div>
+                <div class="chips" style="margin-bottom:12px"><button v-for="m in methods" :key="m" type="button" class="chip" :class="{ on: pf.method === m }" @click="pf.method = m">{{ t('cl_m_' + m) }}</button></div><FieldError of="method" />
                 <div class="form">
-                    <div class="fld"><label>{{ t('cl_pay_gross') }}</label><input v-model="pf.gross" class="inp" type="number" min="0" step="0.01" dir="ltr"></div>
-                    <div class="fld"><label>{{ t('cl_pay_withheld') }}</label><input class="inp" type="number" min="0" step="0.01" dir="ltr" :value="edited ? pf.withheld : estimate" @input="pf.withheld = $event.target.value; edited = true"></div>
-                    <div class="fld"><label>{{ t('cl_pay_date') }}</label><input v-model="pf.received_on" class="inp" type="date" dir="ltr"></div>
-                    <div class="fld"><label>{{ t('cl_pay_reference') }}</label><input v-model="pf.reference" class="inp" dir="ltr"></div>
+                    <div class="fld"><label>{{ t('cl_pay_gross') }}</label><input v-model="pf.gross" class="inp" type="number" min="0" step="0.01" dir="ltr"><FieldError of="gross claim" /></div>
+                    <div class="fld"><label>{{ t('cl_pay_withheld') }}</label><input class="inp" type="number" min="0" step="0.01" dir="ltr" :value="edited ? pf.withheld : estimate" @input="pf.withheld = $event.target.value; edited = true"><FieldError of="withheld" /></div>
+                    <div class="fld"><label>{{ t('cl_pay_date') }}</label><input v-model="pf.received_on" class="inp" type="date" dir="ltr"><FieldError of="received_on" /></div>
+                    <div class="fld"><label>{{ t('cl_pay_reference') }}</label><input v-model="pf.reference" class="inp" dir="ltr"><FieldError of="reference" /></div>
                 </div>
                 <div class="row mt"><b>{{ t('cl_pay_net') }}</b><span class="sp"></span><b dir="ltr">{{ money(net) }} {{ currency }}</b></div>
                 <div class="hint" style="margin-top:8px">{{ t('cl_pay_hint') }}</div>
             </div>
             <div class="mf"><button class="btn line" type="button" @click="paying = false">{{ t('cancel') }}</button><button class="btn green" type="submit">{{ t('cl_pay') }}</button></div>
         </form>
-    </div>
+    </Modal>
 
     <!-- write off -->
-    <div v-if="writing" class="mb-back" @click.self="writing = null">
+    <Modal v-if="writing" @close="writing = null">
         <form class="mdl" @submit.prevent="writeOff" novalidate>
             <div class="mh"><h3>{{ t('cl_writeoff') }} — <span dir="ltr">{{ writing.invoice.number }}</span></h3><span class="sp"></span><button class="ib" type="button" :aria-label="t('close')" @click="writing = null"><Icon name="x" /></button></div>
-            <div class="mc"><div class="form"><div class="fld"><label>{{ t('cl_writeoff_amount') }}</label><input v-model="wf.amount" class="inp" type="number" min="0" step="0.01" dir="ltr"></div>
-                <div class="fld full"><label>{{ t('cl_writeoff_why') }}</label><input v-model="wf.reason" class="inp"></div></div>
+            <div class="mc"><div class="form"><div class="fld"><label>{{ t('cl_writeoff_amount') }}</label><input v-model="wf.amount" class="inp" type="number" min="0" step="0.01" dir="ltr"><FieldError of="amount claim_invoice_id claim" /></div>
+                <div class="fld full"><label>{{ t('cl_writeoff_why') }}</label><input v-model="wf.reason" class="inp"><FieldError of="reason" /></div></div>
                 <div class="note" style="margin-top:12px"><Icon name="alert" size="sm" /><span>{{ t('cl_writeoff_note') }}</span></div></div>
             <div class="mf"><button class="btn line" type="button" @click="writing = null">{{ t('cancel') }}</button><button class="btn red" type="submit" :disabled="!wf.reason.trim()">{{ t('cl_writeoff') }}</button></div>
         </form>
-    </div>
+    </Modal>
 
     <!-- void a payment -->
-    <div v-if="voiding" class="mb-back" @click.self="voiding = null">
+    <Modal v-if="voiding" @close="voiding = null">
         <form class="mdl" @submit.prevent="voidIt" novalidate>
             <div class="mh"><h3>{{ t('cl_void') }} — <span dir="ltr">{{ voiding.number }}</span></h3><span class="sp"></span><button class="ib" type="button" :aria-label="t('close')" @click="voiding = null"><Icon name="x" /></button></div>
-            <div class="mc"><div class="fld"><label>{{ t('cl_void_reason') }}</label><input v-model="voidReason" class="inp" required></div></div>
+            <div class="mc"><div class="fld"><label>{{ t('cl_void_reason') }}</label><input v-model="voidReason" class="inp" required><FieldError of="reason payment claim" /></div></div>
             <div class="mf"><button class="btn line" type="button" @click="voiding = null">{{ t('cancel') }}</button><button class="btn red" type="submit" :disabled="!voidReason.trim()">{{ t('cl_void') }}</button></div>
         </form>
-    </div>
+    </Modal>
 
     <!-- add invoices to a draft -->
-    <div v-if="adding" class="mb-back" @click.self="adding = false">
+    <Modal v-if="adding" @close="adding = false">
         <form class="mdl w" @submit.prevent="add" novalidate>
             <div class="mh"><h3>{{ t('cl_add_invoices') }}</h3><span class="sp"></span><button class="ib" type="button" :aria-label="t('close')" @click="adding = false"><Icon name="x" /></button></div>
             <div class="mc">
                 <div v-if="!waiting.length" class="note"><Icon name="info" size="sm" /><span>{{ t('cl_no_claimable') }}</span></div>
                 <div v-else class="tw"><table class="tbl dense"><thead><tr><th style="width:36px"></th><th>{{ t('cl_inv_col') }}</th><th>{{ t('inv_col_patient') }}</th><th class="num">{{ t('cl_due') }}</th></tr></thead>
-                    <tbody><tr v-for="i in waiting" :key="i.id"><td><input v-model="chosen[i.id]" type="checkbox"></td><td dir="ltr" style="text-align:start">{{ i.number }}</td><td>{{ pn(i.patient) }}</td><td class="num" dir="ltr">{{ money(i.due) }}</td></tr></tbody></table></div>
+                    <tbody><tr v-for="i in waiting" :key="i.id"><td><input v-model="chosen[i.id]" type="checkbox" :aria-label="i.number"></td><td dir="ltr">{{ i.number }}</td><td>{{ pn(i.patient) }}</td><td class="num" dir="ltr">{{ money(i.due) }}</td></tr></tbody></table></div>
+                <FieldError of="invoice_ids invoices claim" />
             </div>
             <div class="mf"><button class="btn line" type="button" @click="adding = false">{{ t('cancel') }}</button><button class="btn" type="submit" :disabled="!addIds.length">{{ t('cl_add_invoices') }}</button></div>
         </form>
-    </div>
+    </Modal>
 </template>

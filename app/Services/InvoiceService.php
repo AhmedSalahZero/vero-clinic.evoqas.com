@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Company;
+use App\Models\Investigation;
 use App\Models\Invoice;
 use App\Models\InvoiceLine;
 use App\Models\JournalEntry;
@@ -20,7 +21,8 @@ use Illuminate\Validation\ValidationException;
  *
  *  recalculate   works out every amount of a draft from its lines (InvoiceMath)
  *  issue         checks it, gives it its number (first time only), posts its accounting entry
- *  backToDraft   reverses the entry so the invoice can be edited, then it is issued again
+ *  backToDraft   reverses the entry so the invoice can be edited, then it is issued again. An invoice of an earlier month is
+ *                cancelled instead, and a copy dated today is edited: that month and its VAT stay as they were
  *  cancel        reverses the entry and keeps the invoice as cancelled, with the reason
  *
  * Everything that touches the books needs the month to be open. An issued invoice is never erased.
@@ -115,6 +117,11 @@ class InvoiceService
             $invoice = Invoice::query()->whereKey($invoice->id)->lockForUpdate()->firstOrFail();
             abort_unless($invoice->isDraft(), 422, __('ui.bl_not_draft'));
 
+            // it was issued in an earlier month and set back to draft since: like an issued one, it is corrected on a copy dated today
+            if ($invoice->number !== null && $invoice->invoice_date->lessThan(today()->startOfMonth())) {
+                $invoice = self::correctToday(self::cancel($invoice, $by, __('ui.bl_replaced')), $by);
+            }
+
             $invoice = self::recalculate($invoice);
 
             if ($problems = self::problems($invoice, $by)) {
@@ -154,12 +161,16 @@ class InvoiceService
         });
     }
 
-    /** Set an issued invoice back to draft so it can be edited: its entry is reversed first. */
+    /** Set an issued invoice back to draft so it can be edited: its entry is reversed first. One of an earlier month gives back a new draft dated today. */
     public static function backToDraft(Invoice $invoice, User $by): Invoice
     {
         return OneAtATime::run($invoice->company_id, function () use ($invoice, $by) {
             $invoice = Invoice::query()->whereKey($invoice->id)->lockForUpdate()->firstOrFail();
             self::assertCanChangeIssued($invoice);
+
+            if ($invoice->invoice_date->lessThan(today()->startOfMonth())) {
+                return self::correctToday(self::cancel($invoice, $by, __('ui.bl_replaced')), $by);
+            }
 
             AccountingPeriods::assertOpen($invoice->company_id, $invoice->invoice_date, 'invoice_date');
             PackageService::removeForInvoice($invoice);              // refused if a session of its packages was already given
@@ -172,6 +183,22 @@ class InvoiceService
 
             return $invoice->refresh();
         });
+    }
+
+    /** The same invoice as a new draft dated today, with the tests that were billed on it. */
+    private static function correctToday(Invoice $cancelled, User $by): Invoice
+    {
+        $draft = $cancelled->replicate(['number', 'series_ym', 'seq', 'journal_entry_id', 'issued_at', 'issued_by', 'cancelled_at', 'cancelled_by', 'cancel_reason']);
+        $draft->fill(['status' => 'draft', 'invoice_date' => today()->toDateString(), 'created_by' => $by->id])
+            ->forceFill(['payer_on' => $cancelled->payer_on ?? $cancelled->invoice_date])->save();       // who pays stays as it was
+
+        foreach ($cancelled->lines()->get() as $line) {
+            $line->replicate()->fill(['invoice_id' => $draft->id])->save();
+        }
+
+        Investigation::query()->where('invoice_id', $cancelled->id)->update(['invoice_id' => $draft->id]);
+
+        return self::recalculate($draft);
     }
 
     /** Cancel an invoice, keeping it with its number and the reason. An issued one is reversed; a draft that had a number has nothing to reverse. */

@@ -3,6 +3,7 @@ import { reactive, ref } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import PageHeader from '@/Components/PageHeader.vue';
 import Card from '@/Components/Card.vue';
+import FieldError from '@/Components/FieldError.vue';
 import Icon from '@/Components/Icon.vue';
 import { useT } from '@/composables/useT';
 import { money } from '@/lib/format';
@@ -85,8 +86,9 @@ const remove = () => router.post(`/assets/${props.a.id}/cancel`, { reason: reaso
                         <span v-if="funding.loan.status === 'closed'" class="bd ok nodot">{{ t('fa_loan_status_closed') }}</span>
                         <span v-else class="small" dir="ltr" data-outstanding>{{ t('fa_loan_outstanding') }}: <b>{{ money(funding.loan.outstanding) }}</b></span></div>
                     <div v-if="funding.loan.status !== 'cancelled' && funding.loan.can_pay !== false" class="row" style="gap:8px;margin:8px 0">
-                        <select v-model="pay.paid_from" class="inp" name="paid_from" style="max-width:130px"><option value="cash">{{ t('fa_paid_cash') }}</option><option value="bank">{{ t('fa_paid_bank') }}</option></select>
-                        <input v-model="pay.paid_on" class="inp" name="paid_on" type="date" :max="today" dir="ltr" style="max-width:170px"></div>
+                        <select v-model="pay.paid_from" class="inp" name="paid_from" :aria-label="t('px_pay_from')" style="max-width:130px"><option value="cash">{{ t('fa_paid_cash') }}</option><option value="bank">{{ t('fa_paid_bank') }}</option></select>
+                        <input v-model="pay.paid_on" class="inp" name="paid_on" :aria-label="t('px_pay_date')" type="date" :max="today" dir="ltr" style="max-width:170px"></div>
+                    <FieldError of="paid_from" /><FieldError of="paid_on" />
                     <div class="tw"><table class="tbl dense"><tbody>
                         <template v-for="i in funding.loan.installments" :key="i.id">
                             <tr data-installment :class="{ 'is-off': i.status === 'paid' }">
@@ -98,8 +100,8 @@ const remove = () => router.post(`/assets/${props.a.id}/cancel`, { reason: reaso
                                     <button v-else-if="i.status !== 'paid' && funding.loan.can_pay !== false" type="button" class="btn soft xs" data-act="pay-installment" @click="payInstallment(i)">{{ t('fa_loan_pay') }}</button>
                                 </td>
                             </tr>
-                            <tr v-if="voiding === i.id" data-void-form><td colspan="3"><div class="row" style="gap:8px"><input v-model="voidReason" class="inp" name="reason" :placeholder="t('fa_loan_void_reason')">
-                                <button type="button" class="btn sm" data-act="void-confirm" :disabled="!voidReason.trim()" @click="submitVoid(i)">{{ t('fa_loan_void_confirm') }}</button></div></td></tr>
+                            <tr v-if="voiding === i.id" data-void-form><td colspan="3"><div class="row" style="gap:8px"><input v-model="voidReason" class="inp" name="reason" :placeholder="t('fa_loan_void_reason')" :aria-label="t('fa_loan_void_reason')">
+                                <button type="button" class="btn sm" data-act="void-confirm" :disabled="!voidReason.trim()" @click="submitVoid(i)">{{ t('fa_loan_void_confirm') }}</button></div><FieldError of="reason" /></td></tr>
                         </template>
                     </tbody></table></div>
                 </div>
@@ -119,13 +121,13 @@ const remove = () => router.post(`/assets/${props.a.id}/cancel`, { reason: reaso
                 <div class="form" style="grid-template-columns:1fr">
                     <div class="fld"><label>{{ t('fa_d_method') }}</label>
                         <div class="chips"><button type="button" class="chip" :class="{ on: d.method === 'sold' }" data-method="sold" @click="d.method = 'sold'">{{ t('fa_d_sold') }}</button>
-                            <button type="button" class="chip" :class="{ on: d.method === 'scrapped' }" data-method="scrapped" @click="d.method = 'scrapped'">{{ t('fa_d_scrapped') }}</button></div></div>
-                    <div class="fld"><label>{{ t('fa_d_date') }}</label><input v-model="d.date" class="inp" name="date" type="date" :min="a.purchase_date" :max="today" dir="ltr"></div>
+                            <button type="button" class="chip" :class="{ on: d.method === 'scrapped' }" data-method="scrapped" @click="d.method = 'scrapped'">{{ t('fa_d_scrapped') }}</button></div><FieldError of="method" /></div>
+                    <div class="fld"><label>{{ t('fa_d_date') }}</label><input v-model="d.date" class="inp" name="date" type="date" :min="a.purchase_date" :max="today" dir="ltr"><FieldError of="date" /></div>
                     <template v-if="d.method === 'sold'">
-                        <div class="fld"><label>{{ t('fa_d_proceeds') }} ({{ currency }})</label><input v-model="d.proceeds" class="inp" name="proceeds" type="number" min="0" step="0.01" dir="ltr"></div>
-                        <div v-if="Number(d.proceeds) > 0" class="fld"><label>{{ t('fa_d_to') }}</label><select v-model="d.proceeds_to" class="inp" name="proceeds_to"><option value="cash">{{ t('fa_paid_cash') }}</option><option value="bank">{{ t('fa_paid_bank') }}</option></select></div>
+                        <div class="fld"><label>{{ t('fa_d_proceeds') }} ({{ currency }})</label><input v-model="d.proceeds" class="inp" name="proceeds" type="number" min="0" step="0.01" dir="ltr"><FieldError of="proceeds" /></div>
+                        <div v-if="Number(d.proceeds) > 0" class="fld"><label>{{ t('fa_d_to') }}</label><select v-model="d.proceeds_to" class="inp" name="proceeds_to"><option value="cash">{{ t('fa_paid_cash') }}</option><option value="bank">{{ t('fa_paid_bank') }}</option></select><FieldError of="proceeds_to" /></div>
                     </template>
-                    <div class="fld"><label>{{ t('fa_d_note') }}</label><input v-model="d.note" class="inp" name="note"></div>
+                    <div class="fld"><label>{{ t('fa_d_note') }}</label><input v-model="d.note" class="inp" name="note"><FieldError of="note" /></div>
                     <div class="hint">{{ t('fa_d_hint') }}</div>
                     <button type="button" class="btn" data-act="dispose" @click="dispose"><Icon name="check" size="sm" />{{ t('fa_d_btn') }}</button>
                 </div>
@@ -134,8 +136,9 @@ const remove = () => router.post(`/assets/${props.a.id}/cancel`, { reason: reaso
             <Card v-if="active && !locked && can_cancel" :title="t('fa_cancel_title')" acc="red" data-card="remove">
                 <div class="hint" style="margin-bottom:8px">{{ t('fa_cancel_hint') }}</div>
                 <button v-if="!removing" type="button" class="btn line" data-act="ask-remove" @click="removing = true">{{ t('fa_cancel_btn') }}</button>
-                <div v-else class="row" style="gap:8px"><input v-model="reason" class="inp" name="reason" :placeholder="t('fa_cancel_reason')">
+                <div v-else class="row" style="gap:8px"><input v-model="reason" class="inp" name="reason" :placeholder="t('fa_cancel_reason')" :aria-label="t('fa_cancel_reason')">
                     <button type="button" class="btn sm" data-act="remove" :disabled="!reason.trim()" @click="remove">{{ t('fa_cancel_confirm') }}</button></div>
+                <FieldError of="reason" />
             </Card>
         </div>
     </div>

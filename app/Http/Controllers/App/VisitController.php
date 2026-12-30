@@ -237,10 +237,9 @@ class VisitController extends Controller
         $this->editable($visit);
         abort_unless($diagnosis->visit_id === $visit->id, 404);
 
-        if ($diagnosis->diagnosis_id) {
+        if (VisitDiagnosis::query()->whereKey($diagnosis->id)->delete() && $diagnosis->diagnosis_id) {
             Diagnosis::query()->whereKey($diagnosis->diagnosis_id)->where('uses', '>', 0)->decrement('uses');
         }
-        $diagnosis->delete();
 
         return back();
     }
@@ -386,7 +385,8 @@ class VisitController extends Controller
     {
         $this->editable($visit);
 
-        OneAtATime::run($visit->company_id, function () use ($visit) {
+        // the bill is part of it: a visit is never finished with something left off its bill
+        [$invoice, $changed] = OneAtATime::run($visit->company_id, function () use ($visit) {
             $this->editable($visit->refresh());
 
             $entry = $visit->queueEntry()->first();
@@ -400,11 +400,20 @@ class VisitController extends Controller
             if ($entry?->status === 'inconsult') {
                 QueueService::advance($entry);
             }
+
+            // the bill is ready for the cashier: a draft made from the services of the visit; one that was opened again changes the bill it has
+            return [InvoiceBuilder::forVisit($visit->refresh(), auth()->user()), InvoiceBuilder::afterReopening($visit, auth()->user())];
         });
 
-        // the bill is ready for the cashier: a draft made from the services of the visit
-        if ($invoice = InvoiceBuilder::forVisit($visit->refresh(), auth()->user())) {
+        if ($invoice) {
             Audit::record('invoice.created', "Draft invoice for {$visit->patient->code} from the visit", $invoice, ['visit_id' => $visit->id]);
+        }
+
+        if ($changed['draft']) {
+            Audit::record('invoice.visit_changes', "Bill of {$visit->patient->code} follows the visit that was opened again", $changed['draft'], ['visit_id' => $visit->id]);
+        }
+        if ($changed['less']) {
+            session()->flash('warning', __('ui.vs_bill_has_more'));
         }
 
         Audit::record('visit.finished', "Visit finished for {$visit->patient->code}", $visit, ['diagnoses' => $visit->diagnoses()->count(), 'drugs' => $visit->prescriptions()->count()]);
@@ -419,9 +428,12 @@ class VisitController extends Controller
     {
         $this->clinical();
         abort_unless($this->mine($visit), 403, __('ui.vs_other_branch'));
-        abort_unless($visit->isFinished(), 422, __('ui.vs_not_finished'));
 
-        $visit->update(['status' => 'open', 'finished_at' => null, 'finished_by' => null]);
+        OneAtATime::run($visit->company_id, function () use ($visit) {
+            abort_unless($visit->refresh()->isFinished(), 422, __('ui.vs_not_finished'));
+
+            $visit->update(['status' => 'open', 'finished_at' => null, 'finished_by' => null, 'reopened_services' => $visit->billableServices()]);
+        });
 
         Audit::record('visit.reopened', "Visit of {$visit->patient->code} reopened", $visit);
 

@@ -89,6 +89,34 @@ class ReportsTest extends TestCase
         return Visit::create(['company_id' => $this->company->id, 'patient_id' => $patient->id, 'doctor_id' => $doctor->id, 'visit_date' => $date, 'status' => 'finished']);
     }
 
+    /** The table by branch comes from the books, so its rows add up to the net revenue above it, credit notes and all. */
+    public function test_the_revenue_of_the_branches_adds_up_to_the_net_revenue(): void
+    {
+        $this->aDay();
+        $second = Branch::create(['company_id' => $this->company->id, 'name' => 'Heliopolis', 'code' => 'HEL']);
+        \App\Services\JournalService::post($this->company->id, today(), 'Revenue of the second branch', [['account' => '1100', 'debit' => 300, 'credit' => 0], ['account' => '4010', 'debit' => 0, 'credit' => 300]], null, $second->id);
+        \App\Services\JournalService::post($this->company->id, today(), 'Revenue of no branch', [['account' => '1100', 'debit' => 50, 'credit' => 0], ['account' => '4010', 'debit' => 0, 'credit' => 50]]);
+
+        $r    = $this->report('revenue', 'from=2026-11-01&to=2026-11-02');
+        $rows = collect($this->block($r, 'by_branch')['rows']);
+
+        $this->assertTrue($this->near(2350, $this->kpi($r, 'net_revenue')['value']));
+        $this->assertTrue($this->near(2350, $rows->sum('revenue')), 'the branches add up to '.$rows->sum('revenue'));
+        $this->assertTrue($this->near(300, $rows->firstWhere('name', 'Heliopolis')['revenue']));
+    }
+
+    /** The top bar is on one branch; "All branches" on the report itself shows them all. */
+    public function test_all_branches_picked_on_the_report_wins_over_the_top_bar(): void
+    {
+        $this->aDay();
+        $second = Branch::create(['company_id' => $this->company->id, 'name' => 'Heliopolis', 'code' => 'HEL']);
+        $this->post('/branch', ['branch_id' => $second->id])->assertSessionHasNoErrors();
+
+        $q = 'from=2026-11-01&to=2026-11-02';
+        $this->assertTrue($this->near(0, $this->kpi($this->report('revenue', $q), 'net_revenue')['value']), 'control: the top bar still decides when nothing is picked');
+        $this->assertTrue($this->near(2000, $this->kpi($this->report('revenue', $q.'&branch=all'), 'net_revenue')['value']));
+    }
+
     // ── the Reports centre ──────────────────────────────────────────────
 
     public function test_the_reports_centre_lists_only_what_a_person_may_open(): void

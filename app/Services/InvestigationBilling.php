@@ -5,7 +5,6 @@ namespace App\Services;
 use App\Models\Investigation;
 use App\Models\Invoice;
 use App\Models\InvoiceLine;
-use App\Models\Package;
 use App\Models\Patient;
 use App\Models\Service;
 use App\Models\User;
@@ -55,10 +54,14 @@ class InvestigationBilling
 
         $existing = Invoice::query()->where('visit_id', $visit->id)->where('status', '!=', 'cancelled')->orderBy('id')->first();
 
-        // the doctor already put this test on the visit by hand: it is on the bill, or will be when the bill is made
-        $typed = VisitService::withoutGlobalScopes()->where('visit_id', $visit->id)->where('service_id', $service->id)->exists();
-        if ($typed && (! $existing || $existing->lines()->where('service_id', $service->id)->whereNull('package_id')->exists())) {
-            return $existing;
+        // the doctor already put this test on the visit by hand: it is on a bill of the visit, or will be when the bill is made
+        $typed = (int) VisitService::withoutGlobalScopes()->where('visit_id', $visit->id)->where('service_id', $service->id)->sum('quantity');
+        if ($typed && ! $existing) {
+            return null;
+        }
+
+        if ($existing && ($bill = self::billedAlready($inv, $visit, $service, $typed))) {
+            return $bill;
         }
 
         $typed || VisitService::create([
@@ -73,34 +76,51 @@ class InvestigationBilling
         }
 
         if ($existing->isDraft()) {
-            return self::addTo($existing, $service, $inv);
+            return InvoiceBuilder::change($existing, [$service->id => 1]);
         }
 
         return self::standalone($inv, $service, $by);              // the visit's bill is already issued: a new draft, the issued one stays as it is
     }
 
-    /** A draft bill for the patient (the day's draft with no visit, or a new one) carrying this test. */
+    /** The bill of the visit that has this test already, typed by the doctor or the desk; null when it still has to be added. */
+    private static function billedAlready(Investigation $inv, Visit $visit, Service $service, int $typed): ?Invoice
+    {
+        $bills  = InvoiceBuilder::billsOf($visit)->orderBy('id')->get()->keyBy('id');
+        $lines  = InvoiceLine::query()->whereIn('invoice_id', $bills->keys())->where('service_id', $service->id)->whereNull('package_id')->get(['invoice_id', 'quantity'])->groupBy('invoice_id')->map(fn ($rows) => (int) $rows->sum('quantity'));
+        $others = Investigation::withoutGlobalScopes()->where('visit_id', $visit->id)->where('service_id', $service->id)->whereKeyNot($inv->id)->get(['invoice_id', 'charged_at']);
+        $done   = $others->whereNotNull('charged_at');
+        $billed = $lines->sum() + $done->whereNotNull('invoice_id')->whereNotIn('invoice_id', $bills->keys())->count();
+
+        // as many as the doctor typed (a test the lab has not started waits for its own start), and at least one for each test done
+        if ($billed < max($typed - $others->whereNull('charged_at')->count(), $done->count() + 1)) {
+            return null;
+        }
+
+        $id = $lines->keys()->first(fn (int $id) => $done->where('invoice_id', $id)->count() < $lines[$id]) ?? $lines->keys()->first();
+
+        return $id ? $bills[$id] : null;
+    }
+
+    /** A draft bill for the patient carrying this test: the one with what was added later to the same visit, the day's draft that belongs to no visit, or a new one. */
     private static function standalone(Investigation $inv, Service $service, ?User $by): Invoice
     {
-        $patient = Patient::query()->findOrFail($inv->patient_id);
-        $today   = today()->toDateString();
-
-        $draft = Invoice::query()->where('patient_id', $patient->id)->whereNull('visit_id')->where('status', 'draft')->whereDate('invoice_date', $today)
-            ->when($inv->branch_id, fn ($q) => $q->where('branch_id', $inv->branch_id))->orderBy('id')->first();
+        $today  = today()->toDateString();
+        $drafts = fn () => Invoice::query()->where('patient_id', $inv->patient_id)->whereNull('visit_id')->where('status', 'draft')->whereDate('invoice_date', $today)
+            ->when($inv->branch_id, fn ($q) => $q->where('branch_id', $inv->branch_id))->orderBy('id');
 
         // a walk-in is requested by the person at the lab: only someone who treats patients goes on the bill as its doctor
         $doctor = $inv->ordered_by && User::query()->practicing()->whereKey($inv->ordered_by)->exists() ? $inv->ordered_by : null;
-        $draft ??= InvoiceBuilder::blank($patient, $today, $by, $doctor, $inv->branch_id);
+        $draft  = ($inv->visit_id ? $drafts()->where('later_visit_id', $inv->visit_id)->first() : null) ?? $drafts()->whereNull('later_visit_id')->first()
+            ?? InvoiceBuilder::blank(Patient::query()->findOrFail($inv->patient_id), $today, $by, $doctor, $inv->branch_id);
 
-        return self::addTo($draft, $service, $inv);
+        // what is on the visit's own bills was looked at already; on another draft somebody may have typed the test before the work started
+        return $inv->visit_id && $draft->later_visit_id === $inv->visit_id ? InvoiceBuilder::change($draft, [$service->id => 1]) : self::addTo($draft, $service, $inv);
     }
 
     /** Add one line to a draft bill, keeping what it already has (prices, coverage, packages), and work the totals out again. */
     private static function addTo(Invoice $invoice, Service $service, Investigation $inv): Invoice
     {
-        $lines = $invoice->lines()->get();
-
-        $there = $lines->first(fn (InvoiceLine $l) => $l->service_id === $service->id && ! $l->package_id);
+        $there = $invoice->lines()->where('service_id', $service->id)->whereNull('package_id')->first();
 
         if ($there) {
             $charged = Investigation::withoutGlobalScopes()->where('invoice_id', $invoice->id)->where('service_id', $service->id)->whereNotNull('charged_at')->whereKeyNot($inv->id)->count();
@@ -110,28 +130,6 @@ class InvestigationBilling
             }
         }
 
-        $packages = Package::query()->with('service')->whereIn('id', $lines->pluck('package_id')->filter())->get()->keyBy('id');
-
-        $items = $lines->map(function (InvoiceLine $l) use ($packages, $there) {
-            $quantity = $l->quantity + ($there?->is($l) ? 1 : 0);
-
-            if ($l->package_id && $packages->has($l->package_id)) {
-                return ['package' => $packages[$l->package_id], 'quantity' => $l->quantity];
-            }
-
-            $svc = $l->service_id ? Service::query()->find($l->service_id) : null;
-
-            return $svc
-                ? ['service' => $svc, 'quantity' => $quantity, 'covered' => (bool) $l->covered, 'approval_number' => $l->approval_number]
-                : ['service' => null, 'quantity' => $l->quantity, 'fallback' => ['name' => $l->name, 'name_ar' => $l->name_ar, 'price' => (float) $l->unit_price]];
-        })->all();
-
-        if (! $there) {
-            $items[] = ['service' => $service, 'quantity' => 1];
-        }
-
-        InvoiceBuilder::replaceLines($invoice->refresh(), $items);
-
-        return InvoiceService::recalculate($invoice);
+        return InvoiceBuilder::change($invoice, [$service->id => 1]);
     }
 }

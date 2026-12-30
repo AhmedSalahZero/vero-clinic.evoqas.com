@@ -27,7 +27,7 @@ const exitOrg = () => router.post('/exit-organization');
 
 // Bottom bar on phones: the first four menu items + "More" (opens the drawer).
 const quick = computed(() => page.props.nav.flatMap((g) => g.items).slice(0, 4));
-const isOn = (href) => page.url === href;
+const isOn = (href) => page.url.split('?')[0] === href;
 </script>
 
 <template>

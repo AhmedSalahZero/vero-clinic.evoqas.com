@@ -45,6 +45,12 @@ class PaymentService
                 throw ValidationException::withMessages(['shift' => __('ui.bl_shift_open')]);
             }
 
+            // the float is money the books already hold for this branch, and that is not in another open drawer
+            $free = round(max(0, CashBalance::ledger($by->company_id, $branch) - self::inOpenDrawers($by->company_id, $branch)), 2);
+            if (round($float, 2) > $free + 0.004) {
+                throw ValidationException::withMessages(['opening_float' => __('ui.bl_float_not_in_books', ['available' => number_format($free, 2)])]);
+            }
+
             $now = now();
             $ym  = Numbering::ym($now->year, $now->month);
             $seq = ((int) CashierShift::withoutGlobalScopes()->where('company_id', $by->company_id)->where('series_ym', $ym)->max('seq')) + 1;
@@ -82,6 +88,13 @@ class PaymentService
             'expected' => ShiftMath::expected((float) $shift->opening_float, $cashIn, $cashOut)];
     }
 
+    /** The cash that should be in the open drawers of a branch, one of them left out when asked. */
+    private static function inOpenDrawers(int $companyId, ?int $branchId, ?int $except = null): float
+    {
+        return (float) CashierShift::withoutGlobalScopes()->where('company_id', $companyId)->where('branch_id', $branchId)->where('status', 'open')->when($except, fn ($q) => $q->whereKeyNot($except))
+            ->get()->sum(fn (CashierShift $s) => self::totals($s)['expected']);
+    }
+
     /** Count the drawer and close the shift. A difference is posted to Cash over/short and alerts the managers. */
     public static function closeShift(CashierShift $shift, User $by, array $counts, ?float $counted = null, ?string $notes = null): CashierShift
     {
@@ -94,7 +107,11 @@ class PaymentService
             $variance = ShiftMath::variance($counted, $totals['expected']);
             $entry    = null;
 
-            if ($lines = ShiftMath::entry($variance)) {
+            // a shortage takes no more from the books than they hold above the cash that is really there: what was counted, and the other open drawers.
+            // An expense paid from the drawer has left the books already, and they never go below zero (D-7). The shift and the alert show the whole difference
+            $posted = $variance < 0 ? max($variance, -max(0, round(CashBalance::ledger($shift->company_id, $shift->branch_id) - $counted - self::inOpenDrawers($shift->company_id, $shift->branch_id, $shift->id), 2))) : $variance;
+
+            if ($lines = ShiftMath::entry($posted)) {
                 $entry = JournalService::post($shift->company_id, now(), "Cash over/short — shift {$shift->number}", $lines, $shift, $shift->branch_id, $by->id, 'counted_cash');
             }
 

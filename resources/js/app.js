@@ -16,6 +16,7 @@ import { createApp, h } from 'vue';
 import { createInertiaApp } from '@inertiajs/vue3';
 import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import ShellLayout from '@/Layouts/ShellLayout.vue';
+import { tieLabels } from '@/lib/labels';
 
 // PWA: register the service worker that vite-plugin-pwa writes to /sw.js
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
@@ -38,6 +39,7 @@ createInertiaApp({
 
     setup({ el, App, props, plugin }) {
         createApp({ render: () => h(App, props) }).use(plugin).mount(el);
+        tieLabels();
     },
 
     progress: { color: '#0E9AAE' },

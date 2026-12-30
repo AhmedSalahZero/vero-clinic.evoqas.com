@@ -1,10 +1,12 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
+import FieldError from '@/Components/FieldError.vue';
 import PageHeader from '@/Components/PageHeader.vue';
 import Card from '@/Components/Card.vue';
 import Tile from '@/Components/Tile.vue';
 import Icon from '@/Components/Icon.vue';
+import Modal from '@/Components/Modal.vue';
 import Person from '@/Components/Person.vue';
 import PatientPicker from '@/Components/PatientPicker.vue';
 import { useT } from '@/composables/useT';
@@ -99,7 +101,7 @@ if (props.prefill) startWalkin(props.prefill);   // arriving from "Save and chec
         </div>
     </Card>
 
-    <div v-if="open" class="mb-back" @click.self="open = false">
+    <Modal v-if="open" @close="open = false">
         <form class="mdl" @submit.prevent="submit" novalidate>
             <div class="mh"><h3>{{ t('qu_form_title') }}</h3><span class="sp"></span><button class="ib" type="button" :aria-label="t('close')" @click="open = false"><Icon name="x" /></button></div>
             <div class="mc">
@@ -110,7 +112,7 @@ if (props.prefill) startWalkin(props.prefill);   // arriving from "Save and chec
                         <select v-model="form.doctor_id" class="inp"><option v-for="d in doctors" :key="d.id" :value="d.id">{{ nm(d) }}<template v-if="d.specialty"> · {{ tt(d.specialty, d.specialty_ar) }}</template></option></select>
                         <div v-if="form.errors.doctor_id" class="err">{{ form.errors.doctor_id }}</div></div>
                     <div class="fld"><label>{{ t('qu_service') }}</label>
-                        <select v-model="form.service_id" class="inp"><option value="">{{ t('ap_service_none') }}</option><option v-for="s in services" :key="s.id" :value="s.id">{{ nm(s) }}</option></select></div>
+                        <select v-model="form.service_id" class="inp"><option value="">{{ t('ap_service_none') }}</option><option v-for="s in services" :key="s.id" :value="s.id">{{ nm(s) }}</option></select><FieldError of="service_id" /></div>
                 </div>
             </div>
             <div class="mf">
@@ -118,5 +120,5 @@ if (props.prefill) startWalkin(props.prefill);   // arriving from "Save and chec
                 <button class="btn" type="submit" :disabled="!patient || !form.doctor_id || form.processing">{{ t('qu_checkin_btn') }}</button>
             </div>
         </form>
-    </div>
+    </Modal>
 </template>

@@ -2,6 +2,7 @@
 import { ref } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import PageHeader from '@/Components/PageHeader.vue';
+import FieldError from '@/Components/FieldError.vue';
 import Icon from '@/Components/Icon.vue';
 import { useT } from '@/composables/useT';
 import { money } from '@/lib/format';
@@ -26,8 +27,8 @@ const period = () => (props.s.period_start ? t('dc_stmt_period', { from: props.s
     </PageHeader>
 
     <div v-if="asking" class="card no-print" style="margin-bottom:16px" data-cancel-form>
-        <div class="row" style="gap:8px"><input v-model="reason" class="inp" name="reason" :placeholder="t('dc_cancel_reason')">
-            <button type="button" class="btn" data-act="cancel" :disabled="!reason.trim()" @click="cancel">{{ t('dc_cancel_confirm') }}</button></div>
+        <div class="row" style="gap:8px"><input v-model="reason" class="inp" name="reason" :placeholder="t('dc_cancel_reason')" :aria-label="t('dc_cancel_reason')">
+            <button type="button" class="btn" data-act="cancel" :disabled="!reason.trim()" @click="cancel">{{ t('dc_cancel_confirm') }}</button></div><FieldError of="reason" />
     </div>
     <div v-if="can_manage && can_cancel && s.status === 'accrued' && cancel_problem" class="note no-print" style="margin-bottom:16px" data-cancel-problem><Icon name="info" size="sm" /><span>{{ cancel_problem }}</span></div>
 

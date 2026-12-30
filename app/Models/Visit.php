@@ -17,14 +17,20 @@ class Visit extends Model
 
     protected $fillable = [
         'company_id', 'branch_id', 'patient_id', 'doctor_id', 'queue_entry_id', 'appointment_id', 'visit_date', 'status',
-        'chief_complaint', 'examination', 'plan', 'follow_up_days', 'sick_leave_days', 'finished_at', 'finished_by', 'created_by',
+        'chief_complaint', 'examination', 'plan', 'follow_up_days', 'sick_leave_days', 'finished_at', 'finished_by', 'created_by', 'reopened_services',
     ];
 
-    protected $casts = ['visit_date' => 'date', 'finished_at' => 'datetime', 'follow_up_days' => 'integer', 'sick_leave_days' => 'integer'];
+    protected $casts = ['visit_date' => 'date', 'finished_at' => 'datetime', 'follow_up_days' => 'integer', 'sick_leave_days' => 'integer', 'reopened_services' => 'array'];
 
     public function isFinished(): bool
     {
         return $this->status === 'finished';
+    }
+
+    /** @return array<int, int> service id => how many the visit lists now */
+    public function billableServices(): array
+    {
+        return $this->services()->whereNotNull('service_id')->get(['service_id', 'quantity'])->groupBy('service_id')->map(fn ($rows) => (int) $rows->sum('quantity'))->all();
     }
 
     public function patient(): BelongsTo

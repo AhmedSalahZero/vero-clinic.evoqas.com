@@ -3,6 +3,7 @@ import { ref } from 'vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import PageHeader from '@/Components/PageHeader.vue';
 import Icon from '@/Components/Icon.vue';
+import Modal from '@/Components/Modal.vue';
 import { useT } from '@/composables/useT';
 import { money, percentOf } from '@/lib/format';
 
@@ -44,13 +45,13 @@ const state = (c) => (!c.is_active ? ['bad', 'sub_suspended'] : c.lapsed ? ['bad
                 <tr v-for="c in companies.data" :key="c.id">
                     <td style="min-width:190px"><b>{{ nm(c) }}</b>
                         <div class="xs mute">{{ t('type_' + c.clinic_type) }}</div></td>
-                    <td dir="ltr" style="text-align:start;min-width:120px">
+                    <td dir="ltr" style="min-width:120px">
                         <b>{{ c.users_count }}</b><span class="mute"> / {{ c.max_users ?? '∞' }}</span>
                         <div v-if="c.max_users" class="pbar org-use"><i :style="{ width: pct(c) + '%' }" :class="{ hot: pct(c) >= 90 }"></i></div>
                     </td>
                     <td class="num" dir="ltr">{{ money(c.price_per_user) }} <span class="xs mute">{{ c.currency }}</span></td>
                     <td class="num" dir="ltr"><b>{{ money(c.monthly_total) }}</b> <span class="xs mute">{{ c.currency }}</span></td>
-                    <td dir="ltr" style="text-align:start;white-space:nowrap">
+                    <td dir="ltr" style="white-space:nowrap">
                         <template v-if="c.ends_at">
                             {{ c.ends_at }}
                             <div class="xs" :class="c.lapsed ? 'dn' : 'mute'">{{ c.lapsed ? t('sub_lapsed') : t('days_left', { n: c.days_left }) }}</div>
@@ -75,7 +76,7 @@ const state = (c) => (!c.is_active ? ['bad', 'sub_suspended'] : c.lapsed ? ['bad
         </table>
     </div>
 
-    <div v-if="doomed" class="mb-back" @click.self="doomed = null">
+    <Modal v-if="doomed" @close="doomed = null">
         <form class="mdl" @submit.prevent="confirmDelete" novalidate>
             <div class="mh"><h3>{{ t('delete_org_title') }} — {{ nm(doomed) }}</h3><span class="sp"></span>
                 <button class="ib" type="button" :aria-label="t('close')" @click="doomed = null"><Icon name="x" /></button></div>
@@ -100,5 +101,5 @@ const state = (c) => (!c.is_active ? ['bad', 'sub_suspended'] : c.lapsed ? ['bad
                 <button class="btn red" type="submit" :disabled="del.processing || !nameMatches()">{{ t('delete_forever') }}</button>
             </div>
         </form>
-    </div>
+    </Modal>
 </template>

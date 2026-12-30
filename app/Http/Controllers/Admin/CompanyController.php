@@ -350,7 +350,11 @@ class CompanyController extends Controller
             'entries'  => DB::table('journal_entries')->where('company_id', $company->id)->count(),
         ];
 
-        DB::transaction(function () use ($company) {
+        $deleted = DB::transaction(function () use ($company) {
+            if (! Company::query()->whereKey($company->id)->lockForUpdate()->exists()) {
+                return false;                                       // the button was pressed twice: it is gone already
+            }
+
             $users  = User::query()->where('company_id', $company->id);
             $ids    = (clone $users)->pluck('id');
             $emails = (clone $users)->pluck('email');
@@ -366,7 +370,13 @@ class CompanyController extends Controller
             // Everything else carries the organization's id and goes with it (branches, accounts,
             // journal entries and lines, deletion log, subscription history).
             $company->delete();
+
+            return true;
         });
+
+        if (! $deleted) {
+            return redirect()->route('platform.organizations.index')->with('success', __('ui.org_deleted'));
+        }
 
         // Uploaded files (patient documents …) live on disk, outside the database: remove them too.
         Storage::disk('local')->deleteDirectory("companies/{$company->id}");

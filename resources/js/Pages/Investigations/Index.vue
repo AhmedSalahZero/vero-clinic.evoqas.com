@@ -2,6 +2,7 @@
 import { reactive, ref } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import PageHeader from '@/Components/PageHeader.vue';
+import FieldError from '@/Components/FieldError.vue';
 import Icon from '@/Components/Icon.vue';
 import Pager from '@/Components/Pager.vue';
 import Tile from '@/Components/Tile.vue';
@@ -53,16 +54,16 @@ const turnaround = () => (props.tiles.turnaround_hours === null ? '—' : t('lx_
     <section v-if="adding" class="card" style="--acc:var(--blue);margin-bottom:16px" data-panel="new-request">
         <div class="ch"><h3>{{ t('lx_new_title') }}</h3></div>
         <div class="form">
-            <div class="fld" style="grid-column:1/-1"><label>{{ t('lx_col_patient') }}</label><PatientPicker v-model="patient" :search-url="`${base}/patients`" /></div>
+            <div class="fld" style="grid-column:1/-1"><label>{{ t('lx_col_patient') }}</label><PatientPicker v-model="patient" :search-url="`${base}/patients`" /><FieldError of="patient_id" /></div>
             <div class="fld"><label>{{ t(isLab ? 'lx_pick_test' : 'lx_pick_scan') }}</label>
-                <select v-model="testId" class="inp" name="service_id"><option value="">{{ t('lx_pick_supplier') }}</option><option v-for="s in tests" :key="s.id" :value="s.id">{{ nm(s) }}</option></select></div>
+                <select v-model="testId" class="inp" name="service_id"><option value="">{{ t('lx_pick_supplier') }}</option><option v-for="s in tests" :key="s.id" :value="s.id">{{ nm(s) }}</option></select><FieldError of="service_id" /></div>
         </div>
         <div class="hint" style="margin:10px 0">{{ t('lx_new_hint') }}</div>
         <button type="button" class="btn" :disabled="!patient || !testId" data-act="create-request" @click="create"><Icon name="plus" size="sm" />{{ t('lx_create') }}</button>
     </section>
 
     <div class="toolbar">
-        <div class="sch"><Icon name="search" size="sm" class="ic" /><input v-model="f.q" class="inp" :placeholder="t('lx_search')" @input="typing"></div>
+        <div class="sch"><Icon name="search" size="sm" class="ic" /><input v-model="f.q" class="inp" :placeholder="t('lx_search')" :aria-label="t('lx_search')" @input="typing"></div>
         <div class="chips">
             <button type="button" class="chip" :class="{ on: on('all') }" @click="pick('all')">{{ t('lx_f_all') }} <span class="n">{{ counts.all }}</span></button>
             <button v-for="s in steps" :key="s" type="button" class="chip" :class="{ on: on(s) }" @click="pick(s)">{{ t('lx_st_' + s) }} <span class="n">{{ counts[s] }}</span></button>
@@ -78,7 +79,7 @@ const turnaround = () => (props.tiles.turnaround_hours === null ? '—' : t('lx_
             </tr></thead>
             <tbody>
                 <tr v-for="r in rows.data" :key="r.id">
-                    <td><span class="b" dir="ltr">{{ r.number }}</span><div class="xs mute" dir="ltr" style="text-align:start">{{ r.requested_date }} {{ r.requested }}</div></td>
+                    <td><span class="b" dir="ltr">{{ r.number }}</span><div class="xs mute" dir="ltr">{{ r.requested_date }} {{ r.requested }}</div></td>
                     <td><Person :name="pn(r.patient)" :idx="r.patient.id"><template #sub><span dir="ltr">{{ r.patient.code }}</span></template></Person></td>
                     <td>{{ nm(r) }}
                         <div class="xs"><span v-if="r.external" class="bd vio nodot">{{ t('lx_outside') }}</span> <span v-if="!r.from_visit" class="bd mute nodot">{{ t('lx_walkin') }}</span></div></td>

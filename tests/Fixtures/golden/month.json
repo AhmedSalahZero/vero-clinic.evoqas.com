@@ -4495,7 +4495,7 @@
   [
    {
     "date": "2035-12-18",
-    "branch": null,
+    "branch": "maadi",
     "lines": [
      [
       "5920",
@@ -4720,7 +4720,7 @@
   [
    {
     "date": "2035-12-22",
-    "branch": "maadi",
+    "branch": "heliopolis",
     "lines": [
      [
       "2000",
@@ -6335,15 +6335,16 @@
       "5310": 1000.0,
       "5330": 300.0,
       "5350": 700.0,
-      "5910": 50.0
+      "5910": 50.0,
+      "5920": 272.0
      },
-     "operating_profit": 4435.63,
+     "operating_profit": 4163.63,
      "other_income": {},
      "other_expense": {
       "5370": 400.0,
       "5940": 600.0
      },
-     "net_profit": 3435.63
+     "net_profit": 3163.63
     },
     "month_heliopolis": {
      "revenue": {
@@ -7289,7 +7290,7 @@
      "by_branch": {
       "maadi": [
        11,
-       10814.97
+       7998.31
       ],
       "heliopolis": [
        4,
@@ -8063,15 +8064,16 @@
       "5330": 300.0,
       "5350": 700.0,
       "5400": 500.0,
-      "5910": 50.0
+      "5910": 50.0,
+      "5920": 272.0
      },
-     "operating_profit": -7989.37,
+     "operating_profit": -8261.37,
      "other_income": {},
      "other_expense": {
       "5370": 400.0,
       "5940": 600.0
      },
-     "net_profit": -8989.37
+     "net_profit": -9261.37
     },
     "month_heliopolis": {
      "revenue": {
@@ -9049,7 +9051,7 @@
      "by_branch": {
       "maadi": [
        11,
-       10814.97
+       7998.31
       ],
       "heliopolis": [
        4,
@@ -9737,15 +9739,16 @@
       "5330": 300.0,
       "5350": 700.0,
       "5400": 500.0,
-      "5910": 50.0
+      "5910": 50.0,
+      "5920": 272.0
      },
-     "operating_profit": -7989.37,
+     "operating_profit": -8261.37,
      "other_income": {},
      "other_expense": {
       "5370": 400.0,
       "5940": 600.0
      },
-     "net_profit": -8989.37
+     "net_profit": -9261.37
     },
     "month_heliopolis": {
      "revenue": {
@@ -10723,7 +10726,7 @@
      "by_branch": {
       "maadi": [
        11,
-       10814.97
+       7998.31
       ],
       "heliopolis": [
        4,

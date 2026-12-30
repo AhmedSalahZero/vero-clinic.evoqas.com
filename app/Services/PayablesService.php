@@ -305,7 +305,7 @@ class PayablesService
             }
 
             AccountingPeriods::assertOpen($bill->company_id, $date, 'paid_on');
-            $branch = self::branchFor($by, $d['branch_id'] ?? null);
+            $branch = $bill->branch_id ?: self::branchFor($by, $d['branch_id'] ?? null);   // a bill is paid by the branch it belongs to
             self::assertCanPay($bill->company_id, $d['paid_from'], $branch, $amount, $date, 'amount');
 
             $payment = SupplierPayment::withoutGlobalScopes()->create([

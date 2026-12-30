@@ -191,6 +191,8 @@ await part('doctor: the visit', where, async () => {
     await p.getByRole('button', { name: T.vs_add, exact: true }).click();
     await p.waitForTimeout(1500); await settle(p);
     await p.reload(); await settle(p);
+    check('visit: a reload stays on the open tab', /tab=b/.test(p.url()) && await p.locator('.tabs button').nth(3).evaluate((b) => b.classList.contains('on')));
+    await p.locator('.tabs button').first().click();
     check('visit: the notes are there after a reload', (await (await control(p.locator('main'), T.vs_complaint)).inputValue()) === 'Skin rash and tiredness' && (await text(p)).includes('Eczema'));
     await p.locator('.tabs button').nth(3).click();
     sees('visit: 500 + 1,000 so far', await text(p), 1500);
@@ -431,6 +433,7 @@ await part('accountant: suppliers, bills, an expense', where, async () => {
         await follow(p, '/bills/new');
         const form = p.locator('main form').first();
         await put(form, { [T.px_bf_supplier]: 'Delta Supplies', [T.px_bf_date]: date, [T.px_bf_due]: TODAY, [T.px_bf_line_desc]: what, [T.px_bf_line_amount]: net });
+        await by(p, 'px-line-category').first().selectOption({ index: 1 });
         const flip = async (id, on) => { if (((await by(p, id).getAttribute('aria-checked')) === 'true') !== on) await by(p, id).click(); };
         await flip('px-vat', true); await flip('px-wht', wht);
         if (wht) await by(p, 'px-wht-rate').fill('1');
@@ -455,6 +458,7 @@ await part('accountant: suppliers, bills, an expense', where, async () => {
     await menu(p, '/expenses');
     await p.getByRole('button', { name: T.px_cat_new }).click();
     await by(p, 'px-cat-name').fill('Electricity');
+    await by(p, 'px-cat-account').selectOption({ index: 1 });
     saved('expense kind', await save(p, by(p, 'px-cat-save')));
     await p.getByRole('button', { name: T.px_exp_new }).first().click();
     await by(p, 'px-category').selectOption({ label: 'Electricity' });
@@ -649,7 +653,7 @@ await part('owner: closing last month', where, async () => {
     const a = await go(mail('accountant'));
     await menu(a, '/expenses');
     await a.getByRole('button', { name: T.px_exp_new }).first().click();
-    await by(a, 'px-date').fill(IN_BEFORE); await by(a, 'px-what').fill('Too late'); await by(a, 'px-net').fill('5'); await by(a, 'px-from-bank').click();
+    await by(a, 'px-date').fill(IN_BEFORE); await by(a, 'px-category').selectOption({ index: 1 }); await by(a, 'px-what').fill('Too late'); await by(a, 'px-net').fill('5'); await by(a, 'px-from-bank').click();
     const no = await save(a, a.locator('.mdl button[type=submit]'));
     check('month-end: an expense in the closed month is refused, and it says so', one(`select count(*) from expenses where company_id=${S.company}`) === '1' && (no.errors.length > 0 || no.toast.length > 0), JSON.stringify(no));
 });

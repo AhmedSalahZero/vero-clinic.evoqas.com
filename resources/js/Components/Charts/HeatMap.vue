@@ -1,7 +1,7 @@
 <script setup>
 import { computed } from 'vue';
 
-// When people arrive: weekdays down, hours across, the darker the busier. Plain HTML grid.
+// When people arrive: weekdays down, hours across, the darker the busier (never so dark that the number is lost). Plain HTML grid.
 const props = defineProps({
     hours: { type: Array, required: true },                            // [8, 9, …]
     data: { type: Array, required: true },                             // 7 rows (Monday first) of counts, one per hour
@@ -9,7 +9,7 @@ const props = defineProps({
 });
 
 const max = computed(() => Math.max(1, ...props.data.flat()));
-const shade = (v) => (v === 0 ? 'transparent' : `color-mix(in srgb, var(--c1) ${Math.round(18 + (v / max.value) * 72)}%, transparent)`);
+const shade = (v) => (v === 0 ? 'transparent' : `color-mix(in srgb, var(--c1) ${Math.round(18 + (v / max.value) * 42)}%, transparent)`);
 </script>
 
 <template>

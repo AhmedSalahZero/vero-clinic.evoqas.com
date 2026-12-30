@@ -3,14 +3,14 @@ import { R, TAG, TODAY, last, mine, one, reason, send, sql } from './saves-core.
 
 export default async function () {
     const cash = (id) => ({ method: 'cash', amount: 100 });
-    await R('POST cashier/shifts', { by: 'cashier', body: () => ({ opening_float: 500 }), count: ['cashier_shifts'], bad: [[{ opening_float: '' }, ['opening_float']], [{ opening_float: -5 }, ['opening_float']]], vue: 'Pages/Cashier/Index' });
+    await R('POST cashier/shifts', { by: 'cashier', body: () => ({ opening_float: 0 }), count: ['cashier_shifts'], bad: [[{ opening_float: '' }, ['opening_float']], [{ opening_float: -5 }, ['opening_float']]], vue: 'Pages/Cashier/Index' });
 
     // ── an invoice from draft to money: consultation 450 + laser 1,500 + 14% VAT 210 = 2,160 ──
     const inv = () => mine('invoices', "number is null or number like 'INV-20%'"), at = () => `/invoices/${inv()}`;
     const lines = { lines: [{ service_id: 1, quantity: 1 }, { service_id: 15, quantity: 1 }], discount_type: 'percent', discount_value: 0, invoice_date: TODAY };
     await R('POST invoices', { by: 'cashier', deny: ['pharmacy', 'doctor'], body: () => ({ patient_id: 1 }), count: ['invoices'], bad: [[{ patient_id: null }, ['patient_id']]], vue: 'Pages/Invoices/Index' });
     await R('PUT invoices/{invoice}', { by: 'cashier', deny: ['pharmacy', 'doctor'], json: true, path: at, body: () => lines, count: ['invoice_lines'], rows: 2, bad: [[{ lines: [{ service_id: 1, quantity: 0 }] }, ['lines']], [{ discount_type: 'x' }, ['discount_type']]] });
-    await R('POST invoices/{invoice}/refresh', { by: 'cashier', deny: ['pharmacy', 'doctor'], json: true, many: true, path: () => `${at()}/refresh` });
+    await R('POST invoices/{invoice}/refresh', { by: 'cashier', deny: ['pharmacy', 'doctor'], json: true, many: true, path: () => `/invoices/${one("select min(id) from invoices where status='draft' and visit_id is not null and branch_id=1")}/refresh` });
     // 50% off is above what the desk may give: a manager approves it
     await send('cashier', 'PUT', at(), { ...lines, discount_value: 50, discount_reason: 'Family' }, { json: true });
     await R('POST invoices/{invoice}/approve-discount', { by: 'owner', deny: ['pharmacy', 'cashier'], path: () => `${at()}/approve-discount`, after: [`select discount_approved_by is not null from invoices where id=${inv() ?? 0}`, 1] });

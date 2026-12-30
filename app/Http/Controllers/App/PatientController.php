@@ -341,8 +341,8 @@ class PatientController extends Controller
         $this->requireClinical();
         abort_unless($document->patient_id === $patient->id, 404);
 
+        abort_unless(PatientDocument::query()->whereKey($document->id)->delete(), 404);   // two presses at once: only one removes it
         Storage::disk('local')->delete($document->path);
-        $document->delete();
 
         Audit::record('patient.document_removed', "Removed a document of {$patient->code}", $patient, ['name' => $document->name]);
 

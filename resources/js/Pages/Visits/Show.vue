@@ -2,8 +2,11 @@
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import Card from '@/Components/Card.vue';
+import FieldError from '@/Components/FieldError.vue';
 import Icon from '@/Components/Icon.vue';
+import Modal from '@/Components/Modal.vue';
 import { useT } from '@/composables/useT';
+import { useTab } from '@/composables/useTab';
 import { money } from '@/lib/format';
 
 const props = defineProps({
@@ -15,7 +18,7 @@ const { t, tt, nm, pn } = useT();
 
 const finished = computed(() => props.visit.status === 'finished');
 const readonly = computed(() => finished.value || !props.can_edit);
-const tab = ref(props.tab);
+const [tab, openTab] = useTab(['c', 'o', 'r', 'b'], props.tab);
 const TABS = [['c', 'vs_tab_c'], ['o', 'vs_tab_o'], ['r', 'vs_tab_r'], ['b', 'vs_tab_b']];
 const COLORS = ['var(--c1)', 'var(--c2)', 'var(--c3)', 'var(--c4)', 'var(--c5)', 'var(--c6)', 'var(--c7)', 'var(--c8)'];
 const initials = computed(() => pn(props.patient).replace(/^(Dr\.|د\.)\s*/, '').split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase());
@@ -23,6 +26,7 @@ const initials = computed(() => pn(props.patient).replace(/^(Dr\.|د\.)\s*/, '')
 // ── saving as you type ───────────────────────────────────────────────
 const state = ref('');            // '' | saving | saved | error
 const savedAt = ref('');
+const refused = ref('');           // why the server did not take it
 const savers = [];
 function saver(method, url, payload, after) {
     let timer; let dirty = false;
@@ -35,7 +39,7 @@ function saver(method, url, payload, after) {
             const { data } = await window.axios[method](url, payload());
             state.value = 'saved'; savedAt.value = data.saved_at || new Date().toTimeString().slice(0, 5);
             after?.(data);
-        } catch (e) { state.value = 'error'; dirty = true; }
+        } catch (e) { state.value = 'error'; refused.value = Object.values(e.response?.data?.errors ?? {}).flat()[0] ?? ''; dirty = true; }
     };
     const s = { touch() { if (readonly.value) return; dirty = true; state.value = 'saving'; clearTimeout(timer); timer = setTimeout(send, 900); }, flush: send, stop: () => clearTimeout(timer) };
     savers.push(s);
@@ -168,9 +172,9 @@ const finishError = computed(() => page.props?.errors?.visit);
             <div v-else-if="finished" class="note" role="status"><Icon name="lock" size="sm" /><span>{{ t('vs_finished_note') }}</span>
                 <button type="button" class="btn line sm" style="margin-inline-start:auto" @click="reopen">{{ t('vs_reopen') }}</button></div>
 
-            <div class="tabs"><button v-for="[k, key] in TABS" :key="k" type="button" :class="{ on: tab === k }" @click="tab = k">{{ t(key) }}</button></div>
+            <div class="tabs"><button v-for="[k, key] in TABS" :key="k" type="button" :class="{ on: tab === k }" @click="openTab(k)">{{ t(key) }}</button></div>
             <div class="xs mute" style="text-align:end;min-height:16px;margin-bottom:6px" role="status">
-                <template v-if="state === 'saving'">{{ t('vs_saving') }}</template><template v-else-if="state === 'saved'">{{ t('vs_saved', { time: savedAt }) }}</template>
+                <template v-if="state === 'saving'">{{ t('vs_saving') }}</template><template v-else-if="state === 'saved'">{{ t('vs_saved', { time: savedAt }) }}</template><span v-else-if="state === 'error'" class="neg">{{ t('vs_not_saved') }} {{ refused }}</span>
             </div>
 
             <!-- Consultation -->
@@ -186,10 +190,11 @@ const finishError = computed(() => page.props?.errors?.visit);
                         </div>
                         <div v-if="!readonly" class="dxbox">
                             <div class="row wrap" style="gap:8px">
-                                <div class="sch" style="flex:1 1 220px"><input v-model="dxText" class="inp" :placeholder="t('vs_dx_ph')" autocomplete="off" @input="dxOpen = true; dxSearch()" @focus="dxOpen = true; dxSearch()" @keydown.enter.prevent="addDx(dxText, dxCode)"></div>
-                                <input v-model="dxCode" class="inp" style="max-width:130px" dir="ltr" :placeholder="t('vs_dx_code')" maxlength="20" @keydown.enter.prevent="addDx(dxText, dxCode)">
+                                <div class="sch" style="flex:1 1 220px"><input v-model="dxText" class="inp" :placeholder="t('vs_dx_ph')" :aria-label="t('vs_dx_ph')" autocomplete="off" @input="dxOpen = true; dxSearch()" @focus="dxOpen = true; dxSearch()" @keydown.enter.prevent="addDx(dxText, dxCode)"></div>
+                                <input v-model="dxCode" class="inp" style="max-width:130px" dir="ltr" :placeholder="t('vs_dx_code')" :aria-label="t('vs_dx_code')" maxlength="20" @keydown.enter.prevent="addDx(dxText, dxCode)">
                                 <button type="button" class="btn soft sm" @click="addDx(dxText, dxCode)"><Icon name="plus" size="sm" />{{ t('vs_dx_add') }}</button>
                             </div>
+                            <FieldError of="name" /><FieldError of="code" />
                             <ul v-if="dxOpen && dxHits.length" class="ptresults" style="position:static;margin-top:6px">
                                 <li v-for="h in dxHits" :key="h.id"><button type="button" @click="addDx(h.name, h.code ?? '')">{{ h.name }}<span v-if="h.code" class="mute" dir="ltr"> · {{ h.code }}</span></button></li>
                             </ul>
@@ -250,7 +255,7 @@ const finishError = computed(() => page.props?.errors?.visit);
                 <div v-if="!rx.length" class="small mute">{{ t('vs_rx_empty') }}</div>
 
                 <div v-if="!readonly" class="dxbox mt">
-                    <div class="row" style="gap:8px"><input v-model="drugText" class="inp sm" :placeholder="t('vs_rx_ph')" autocomplete="off" @input="drugSearch" @keydown.enter.prevent="addDrug()"><button type="button" class="btn soft sm" @click="addDrug()"><Icon name="plus" size="sm" />{{ t('vs_rx_add') }}</button></div>
+                    <div class="row" style="gap:8px"><input v-model="drugText" class="inp sm" :placeholder="t('vs_rx_ph')" :aria-label="t('vs_rx_ph')" autocomplete="off" @input="drugSearch" @keydown.enter.prevent="addDrug()"><button type="button" class="btn soft sm" @click="addDrug()"><Icon name="plus" size="sm" />{{ t('vs_rx_add') }}</button></div>
                     <ul v-if="drugHits.length" class="ptresults" style="position:static;margin-top:6px"><li v-for="h in drugHits" :key="h"><button type="button" @click="addDrug(h)">{{ h }}</button></li></ul>
                     <div class="hint" style="margin-top:6px">{{ t('vs_rx_hint') }}</div>
                 </div>
@@ -264,7 +269,7 @@ const finishError = computed(() => page.props?.errors?.visit);
                         <tbody>
                             <tr v-for="(l, i) in lines" :key="i">
                                 <td>{{ nm(l) }}</td>
-                                <td class="num"><input v-model.number="l.quantity" class="inp sm qty" type="number" min="1" max="99" :disabled="readonly" @input="svcSaver.touch()"></td>
+                                <td class="num"><input v-model.number="l.quantity" class="inp sm qty" :aria-label="t('vs_svc_qty')" type="number" min="1" max="99" :disabled="readonly" @input="svcSaver.touch()"></td>
                                 <td class="num" dir="ltr">{{ money(l.unit_price) }}</td>
                                 <td class="num" dir="ltr"><b>{{ money(l.quantity * l.unit_price) }}</b></td>
                                 <td class="num"><button v-if="!readonly" type="button" class="ib" :aria-label="t('vs_remove')" @click="dropService(i)"><Icon name="trash" size="sm" /></button></td>
@@ -274,7 +279,7 @@ const finishError = computed(() => page.props?.errors?.visit);
                     </table>
                 </div>
                 <div v-if="!readonly" class="row mt" style="gap:8px">
-                    <select v-model="addService" class="inp sm"><option value="">{{ t('vs_svc_add') }}…</option><option v-for="c in catalog" :key="c.id" :value="c.id">{{ nm(c) }} — {{ money(c.price) }}</option></select>
+                    <select v-model="addService" class="inp sm" :aria-label="t('vs_svc_add')"><option value="">{{ t('vs_svc_add') }}…</option><option v-for="c in catalog" :key="c.id" :value="c.id">{{ nm(c) }} — {{ money(c.price) }}</option></select>
                     <button type="button" class="btn soft sm" :disabled="!addService" @click="pushService"><Icon name="plus" size="sm" />{{ t('vs_add') }}</button>
                 </div>
                 <div class="row mt"><span class="b">{{ t('vs_svc_total') }}</span><span class="sp"></span><span class="b" style="font-size:18px" dir="ltr">{{ money(total) }} {{ currency }}</span></div>
@@ -298,11 +303,11 @@ const finishError = computed(() => page.props?.errors?.visit);
                 <form v-else class="form" style="grid-template-columns:1fr 1fr" @submit.prevent="saveVitals" novalidate>
                     <div class="fld"><label>{{ t('vs_bp') }} ↑</label><input v-model="vf.bp_systolic" class="inp sm" type="number" inputmode="numeric" dir="ltr" placeholder="120"></div>
                     <div class="fld"><label>{{ t('vs_bp') }} ↓</label><input v-model="vf.bp_diastolic" class="inp sm" type="number" inputmode="numeric" dir="ltr" placeholder="80"></div>
-                    <div class="fld"><label>{{ t('vs_pulse') }}</label><input v-model="vf.pulse" class="inp sm" type="number" inputmode="numeric" dir="ltr"></div>
-                    <div class="fld"><label>{{ t('vs_temp') }} °C</label><input v-model="vf.temperature" class="inp sm" type="number" step="0.1" inputmode="decimal" dir="ltr"></div>
-                    <div class="fld"><label>{{ t('vs_spo2') }} %</label><input v-model="vf.spo2" class="inp sm" type="number" inputmode="numeric" dir="ltr"></div>
-                    <div class="fld"><label>{{ t('vs_weight') }} kg</label><input v-model="vf.weight" class="inp sm" type="number" step="0.1" inputmode="decimal" dir="ltr"></div>
-                    <div class="fld"><label>{{ t('vs_height') }} cm</label><input v-model="vf.height" class="inp sm" type="number" inputmode="numeric" dir="ltr"></div>
+                    <div class="fld"><label>{{ t('vs_pulse') }}</label><input v-model="vf.pulse" class="inp sm" type="number" inputmode="numeric" dir="ltr"><FieldError of="pulse" /></div>
+                    <div class="fld"><label>{{ t('vs_temp') }} °C</label><input v-model="vf.temperature" class="inp sm" type="number" step="0.1" inputmode="decimal" dir="ltr"><FieldError of="temperature" /></div>
+                    <div class="fld"><label>{{ t('vs_spo2') }} %</label><input v-model="vf.spo2" class="inp sm" type="number" inputmode="numeric" dir="ltr"><FieldError of="spo2" /></div>
+                    <div class="fld"><label>{{ t('vs_weight') }} kg</label><input v-model="vf.weight" class="inp sm" type="number" step="0.1" inputmode="decimal" dir="ltr"><FieldError of="weight" /></div>
+                    <div class="fld"><label>{{ t('vs_height') }} cm</label><input v-model="vf.height" class="inp sm" type="number" inputmode="numeric" dir="ltr"><FieldError of="height" /></div>
                     <div class="full err" v-if="vf.errors.bp_systolic || vf.errors.bp_diastolic">{{ vf.errors.bp_systolic || vf.errors.bp_diastolic }}</div>
                     <div class="full row" style="gap:8px"><button class="btn sm" type="submit" :disabled="vf.processing">{{ t('vs_vitals_save') }}</button><button class="btn line sm" type="button" @click="editingVitals = false">{{ t('cancel') }}</button></div>
                 </form>
@@ -320,7 +325,7 @@ const finishError = computed(() => page.props?.errors?.visit);
     </div>
 
     <!-- the prescription on paper -->
-    <div v-if="preview" class="mb-back" @click.self="preview = false">
+    <Modal v-if="preview" @close="preview = false">
         <div class="mdl w">
             <div class="mh"><h3>{{ t('vs_rx_preview') }}</h3><span class="sp"></span><button class="ib no-print" type="button" :aria-label="t('close')" @click="preview = false"><Icon name="x" /></button></div>
             <div class="mc">
@@ -343,5 +348,5 @@ const finishError = computed(() => page.props?.errors?.visit);
             </div>
             <div class="mf no-print"><button class="btn line" type="button" @click="preview = false">{{ t('close') }}</button><button class="btn" type="button" @click="printRx"><Icon name="print" size="sm" />{{ t('vs_rx_print_btn') }}</button></div>
         </div>
-    </div>
+    </Modal>
 </template>

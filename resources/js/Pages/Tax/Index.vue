@@ -1,6 +1,7 @@
 <script setup>
 import { computed, reactive, ref } from 'vue';
 import { Head, router, useForm } from '@inertiajs/vue3';
+import FieldError from '@/Components/FieldError.vue';
 import PageHeader from '@/Components/PageHeader.vue';
 import { useT } from '@/composables/useT';
 import { money } from '@/lib/format';
@@ -100,7 +101,7 @@ const err = () => pf.errors.amount || pf.errors.paid_on || pf.errors.kind;
         <template v-else-if="can_reopen">
             <button v-if="!reopening" type="button" class="btn line" data-test="tx-reopen-open" @click="reopening = true">{{ t('tx_reopen') }}</button>
             <form v-else class="toolbar" @submit.prevent="reopen">
-                <input v-model="rf.reason" class="inp" :placeholder="t('tx_reopen_reason')" data-test="tx-reopen-reason">
+                <input v-model="rf.reason" class="inp" :placeholder="t('tx_reopen_reason')" :aria-label="t('tx_reopen_reason')" data-test="tx-reopen-reason">
                 <button class="btn" type="submit" :disabled="rf.reason.trim().length < 3" data-test="tx-reopen-confirm">{{ t('tx_reopen') }}</button>
             </form>
         </template>
@@ -115,7 +116,7 @@ const err = () => pf.errors.amount || pf.errors.paid_on || pf.errors.kind;
                 <div class="fld"><label>{{ t('tx_f_from') }}</label>
                     <div class="chips"><button type="button" class="chip" :class="{ on: pf.paid_from === 'cash' }" data-test="tx-pay-cash" @click="pf.paid_from = 'cash'">{{ t('tx_from_cash') }}</button><button type="button" class="chip" :class="{ on: pf.paid_from === 'bank' }" data-test="tx-pay-bank" @click="pf.paid_from = 'bank'">{{ t('tx_from_bank') }}</button></div></div>
                 <div class="fld"><label>{{ t('tx_f_date') }}</label><input v-model="pf.paid_on" class="inp" type="date" :max="today" dir="ltr" data-test="tx-pay-date"></div>
-                <div class="fld"><label>{{ t('tx_f_ref') }}</label><input v-model="pf.reference" class="inp" maxlength="100" data-test="tx-pay-ref"></div>
+                <div class="fld"><label>{{ t('tx_f_ref') }}</label><input v-model="pf.reference" class="inp" maxlength="100" data-test="tx-pay-ref"><FieldError of="reference" /></div>
                 <button class="btn" type="submit" :disabled="pf.processing || !(Number(pf.amount) > 0)" data-test="tx-pay-save">{{ t('tx_pay_save') }}</button>
                 <button class="btn line" type="button" @click="paying = false">{{ t('tx_cancel') }}</button>
             </div>
@@ -135,7 +136,7 @@ const err = () => pf.errors.amount || pf.errors.paid_on || pf.errors.kind;
     </tbody></table></div>
 
     <form v-if="voiding" class="toolbar mt" @submit.prevent="doVoid">
-        <input v-model="vf.reason" class="inp" :placeholder="t('tx_void_reason')" data-test="tx-void-reason">
+        <input v-model="vf.reason" class="inp" :placeholder="t('tx_void_reason')" :aria-label="t('tx_void_reason')" data-test="tx-void-reason">
         <button class="btn" type="submit" :disabled="vf.reason.trim().length < 3" data-test="tx-void-confirm">{{ t('tx_void_confirm') }}</button>
         <button class="btn line" type="button" @click="voiding = null">{{ t('tx_cancel') }}</button>
         <span v-if="vf.errors.reason" class="err">{{ vf.errors.reason }}</span>

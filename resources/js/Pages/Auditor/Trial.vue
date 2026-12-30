@@ -29,7 +29,7 @@ const apply = () => router.get('/auditor/trial', { as_of: asOf.value || undefine
         <thead><tr><th>{{ t('au_col_name') }}</th><th class="num">{{ t('au_col_debit') }}</th><th class="num">{{ t('au_col_credit') }}</th></tr></thead>
         <tbody>
             <tr v-for="r in trial.rows" :key="r.code" data-test="au-trial-row">
-                <td><Link :href="`/auditor/ledger/${r.code}`" class="b" dir="ltr" style="text-align:start">{{ r.code }}</Link> {{ nm(r) }}</td>
+                <td><Link :href="`/auditor/ledger/${r.code}`" class="b" dir="ltr">{{ r.code }}</Link> {{ nm(r) }}</td>
                 <td class="num" dir="ltr">{{ r.debit ? money(r.debit) : '' }}</td><td class="num" dir="ltr">{{ r.credit ? money(r.credit) : '' }}</td>
             </tr>
             <tr v-if="!trial.rows.length"><td colspan="3" class="mute" style="text-align:center;padding:32px">{{ t('au_none') }}</td></tr>

@@ -65,7 +65,7 @@ const canUse = computed(() => props.type === 'opening' && props.preview && !prop
             </Card>
             <Card :title="t('im_step2')" acc="green" data-card="upload">
                 <p class="mute small" style="margin-bottom:10px">{{ t('im_step2_hint', { n: max_rows }) }}</p>
-                <input class="inp" type="file" name="file" accept=".xlsx,.csv,.txt" data-file @change="file = $event.target.files[0]">
+                <input class="inp" type="file" name="file" :aria-label="t('im_h_file')" accept=".xlsx,.csv,.txt" data-file @change="file = $event.target.files[0]">
                 <div v-if="err" class="err" data-error>{{ err }}</div>
                 <button type="button" class="btn" style="margin-top:12px" data-act="upload" :disabled="!file || busy" @click="upload"><Icon name="check" size="sm" />{{ t('im_check') }}</button>
                 <p class="hint" style="margin-top:10px">{{ t('im_nothing_saved') }}</p>

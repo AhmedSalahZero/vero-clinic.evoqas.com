@@ -3,6 +3,7 @@ import { computed, reactive, ref } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import PageHeader from '@/Components/PageHeader.vue';
 import Card from '@/Components/Card.vue';
+import FieldError from '@/Components/FieldError.vue';
 import Icon from '@/Components/Icon.vue';
 import Tile from '@/Components/Tile.vue';
 import { useT } from '@/composables/useT';
@@ -68,8 +69,8 @@ const paidTotal = computed(() => props.lines.reduce((a, l) => a + l.paid_amount,
     <div v-if="run.status === 'cancelled'" class="note" style="margin-bottom:12px" data-cancelled><Icon name="info" size="sm" /><span>{{ t('pr_cancelled_note') }} {{ run.cancel_reason }}</span></div>
 
     <div v-if="cancelling" class="card" style="margin-bottom:16px" data-cancel-form>
-        <div class="row" style="gap:8px"><input v-model="reason" class="inp" name="reason" :placeholder="t('pr_cancel_reason')">
-            <button type="button" class="btn" data-act="cancel" :disabled="!reason.trim()" @click="cancel">{{ t('pr_cancel_confirm') }}</button></div>
+        <div class="row" style="gap:8px"><input v-model="reason" class="inp" name="reason" :placeholder="t('pr_cancel_reason')" :aria-label="t('pr_cancel_reason')">
+            <button type="button" class="btn" data-act="cancel" :disabled="!reason.trim()" @click="cancel">{{ t('pr_cancel_confirm') }}</button></div><FieldError of="reason" />
     </div>
 
     <div class="tiles">
@@ -82,10 +83,10 @@ const paidTotal = computed(() => props.lines.reduce((a, l) => a + l.paid_amount,
     <div v-if="editing" class="card" style="margin-bottom:16px;--acc:var(--blue)" data-editor>
         <div class="ch"><h3>{{ t('pr_adjust') }} — {{ pn(editing) }}</h3></div>
         <div class="form">
-            <div class="fld"><label>{{ t('pr_adj_bonus') }}</label><input v-model="adj.bonus" class="inp" name="bonus" type="number" min="0" step="0.01" dir="ltr"></div>
-            <div class="fld"><label>{{ t('pr_adj_ded') }}</label><input v-model="adj.other_deduction" class="inp" name="other_deduction" type="number" min="0" step="0.01" dir="ltr"></div>
-            <div class="fld"><label>{{ t('pr_adj_tax') }}</label><input v-model="adj.income_tax" class="inp" name="income_tax" type="number" min="0" step="0.01" dir="ltr"><div class="hint">{{ t('pr_adj_tax_hint') }}</div></div>
-            <div class="fld"><label>{{ t('pr_adj_note') }}</label><input v-model="adj.note" class="inp" name="note"></div>
+            <div class="fld"><label>{{ t('pr_adj_bonus') }}</label><input v-model="adj.bonus" class="inp" name="bonus" type="number" min="0" step="0.01" dir="ltr"><FieldError of="bonus" /></div>
+            <div class="fld"><label>{{ t('pr_adj_ded') }}</label><input v-model="adj.other_deduction" class="inp" name="other_deduction" type="number" min="0" step="0.01" dir="ltr"><FieldError of="other_deduction" /></div>
+            <div class="fld"><label>{{ t('pr_adj_tax') }}</label><input v-model="adj.income_tax" class="inp" name="income_tax" type="number" min="0" step="0.01" dir="ltr"><div class="hint">{{ t('pr_adj_tax_hint') }}</div><FieldError of="income_tax" /></div>
+            <div class="fld"><label>{{ t('pr_adj_note') }}</label><input v-model="adj.note" class="inp" name="note"><FieldError of="note" /></div>
         </div>
         <label class="row" style="gap:8px;margin-top:10px"><input v-model="adj.excluded" type="checkbox" name="excluded"> {{ t('pr_adj_left_out') }}</label>
         <div class="row" style="gap:8px;margin-top:10px"><button type="button" class="btn" data-act="save-line" @click="saveLine">{{ t('pr_adj_save') }}</button>
@@ -125,9 +126,9 @@ const paidTotal = computed(() => props.lines.reduce((a, l) => a + l.paid_amount,
         <div class="col" style="gap:16px;min-width:0">
             <Card v-if="posted && can_post" :title="t('pr_pay_title')" acc="green" data-card="pay">
                 <div v-if="owed > 0.004" class="form">
-                    <div class="fld"><label>{{ t('pr_pay_from') }}</label><select v-model="pay.paid_from" class="inp" name="paid_from"><option value="cash">{{ t('pr_cash') }}</option><option value="bank">{{ t('pr_bank') }}</option></select></div>
-                    <div class="fld"><label>{{ t('pr_pay_date') }}</label><input v-model="pay.paid_on" class="inp" name="paid_on" type="date" :max="today" dir="ltr"></div>
-                    <div class="fld"><label>{{ t('pr_pay_ref') }}</label><input v-model="pay.reference" class="inp" name="reference"></div>
+                    <div class="fld"><label>{{ t('pr_pay_from') }}</label><select v-model="pay.paid_from" class="inp" name="paid_from"><option value="cash">{{ t('pr_cash') }}</option><option value="bank">{{ t('pr_bank') }}</option></select><FieldError of="paid_from" /></div>
+                    <div class="fld"><label>{{ t('pr_pay_date') }}</label><input v-model="pay.paid_on" class="inp" name="paid_on" type="date" :max="today" dir="ltr"><FieldError of="paid_on" /></div>
+                    <div class="fld"><label>{{ t('pr_pay_ref') }}</label><input v-model="pay.reference" class="inp" name="reference"><FieldError of="reference" /></div>
                 </div>
                 <div v-if="owed > 0.004" class="row" style="gap:10px;margin-top:10px"><button type="button" class="btn" data-act="pay-all" @click="payAll"><Icon name="cash" size="sm" />{{ t('pr_pay_all') }}</button>
                     <span class="small mute" dir="ltr">{{ t('pr_pay_left', { amount: money(owed) }) }}</span></div>
@@ -143,8 +144,8 @@ const paidTotal = computed(() => props.lines.reduce((a, l) => a + l.paid_amount,
                             <td class="num"><span v-if="p.status === 'voided'" class="bd mute nodot">{{ t('pr_status_cancelled') }}</span>
                                 <button v-else-if="can_post" type="button" class="btn ghost xs" data-act="void" @click="voiding = voiding === p.id ? null : p.id">{{ t('pr_void') }}</button></td>
                         </tr>
-                        <tr v-if="voiding === p.id" data-void-form><td colspan="3"><div class="row" style="gap:8px"><input v-model="voidReason" class="inp" name="reason" :placeholder="t('pr_void_reason')">
-                            <button type="button" class="btn sm" data-act="void-confirm" :disabled="!voidReason.trim()" @click="submitVoid(p)">{{ t('pr_void_confirm') }}</button></div></td></tr>
+                        <tr v-if="voiding === p.id" data-void-form><td colspan="3"><div class="row" style="gap:8px"><input v-model="voidReason" class="inp" name="reason" :placeholder="t('pr_void_reason')" :aria-label="t('pr_void_reason')">
+                            <button type="button" class="btn sm" data-act="void-confirm" :disabled="!voidReason.trim()" @click="submitVoid(p)">{{ t('pr_void_confirm') }}</button></div><FieldError of="reason" /></td></tr>
                     </template>
                 </tbody></table></div>
             </Card>

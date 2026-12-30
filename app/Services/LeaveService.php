@@ -176,28 +176,34 @@ class LeaveService
 
     public static function decline(LeaveRequest $leave, User $by, ?string $note): LeaveRequest
     {
-        if ($leave->status !== 'pending') {
-            throw ValidationException::withMessages(['status' => __('ui.lv_not_pending')]);
-        }
+        return DB::transaction(function () use ($leave, $by, $note) {
+            $leave = LeaveRequest::query()->whereKey($leave->id)->lockForUpdate()->firstOrFail();
 
-        $leave->update(['status' => 'declined', 'decided_by' => $by->id, 'decided_at' => now(), 'decision_note' => $note]);
+            if ($leave->status !== 'pending') {
+                throw ValidationException::withMessages(['status' => __('ui.lv_not_pending')]);
+            }
 
-        return $leave->refresh();
+            $leave->update(['status' => 'declined', 'decided_by' => $by->id, 'decided_at' => now(), 'decision_note' => $note]);
+
+            return $leave->refresh();
+        });
     }
 
     /** Take a leave back: a waiting one, or an approved one that has not ended. The doctor's calendar opens again. */
     public static function cancel(LeaveRequest $leave, User $by): LeaveRequest
     {
-        if (! in_array($leave->status, ['pending', 'approved'], true) || ($leave->status === 'approved' && $leave->ends_on->lessThan(today()))) {
-            throw ValidationException::withMessages(['status' => __('ui.lv_cannot_cancel')]);
-        }
+        return DB::transaction(function () use ($leave, $by) {
+            $leave = LeaveRequest::query()->whereKey($leave->id)->lockForUpdate()->firstOrFail();
 
-        DB::transaction(function () use ($leave, $by) {
+            if (! in_array($leave->status, ['pending', 'approved'], true) || ($leave->status === 'approved' && $leave->ends_on->lessThan(today()))) {
+                throw ValidationException::withMessages(['status' => __('ui.lv_cannot_cancel')]);
+            }
+
             DoctorLeave::query()->where('leave_request_id', $leave->id)->delete();
             $leave->update(['status' => 'cancelled', 'decided_by' => $by->id, 'decided_at' => now()]);
-        });
 
-        return $leave->refresh();
+            return $leave->refresh();
+        });
     }
 
     // ── helpers ─────────────────────────────────────────────────────────

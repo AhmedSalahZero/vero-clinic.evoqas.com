@@ -37,7 +37,7 @@ const job = (e) => (nm(e, 'job_title') || '');
     </div>
 
     <div class="toolbar">
-        <div class="sch"><Icon name="search" size="sm" class="ic" /><input v-model="f.q" class="inp" :placeholder="t('em_search')" @input="typing"></div>
+        <div class="sch"><Icon name="search" size="sm" class="ic" /><input v-model="f.q" class="inp" :placeholder="t('em_search')" :aria-label="t('em_search')" @input="typing"></div>
         <div class="chips">
             <button type="button" class="chip" :class="{ on: onDept('all') }" data-dept="all" @click="pickDept('all')">{{ t('em_f_all') }} <span class="n">{{ counts.all }}</span></button>
             <button v-for="d in departments" :key="d" type="button" class="chip" :class="{ on: onDept(d) }" :data-dept="d" @click="pickDept(d)">{{ t('em_dep_' + d) }} <span class="n">{{ counts[d] }}</span></button>

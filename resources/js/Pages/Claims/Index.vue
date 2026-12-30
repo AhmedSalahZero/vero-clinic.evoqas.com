@@ -4,7 +4,9 @@ import { Head, Link, router } from '@inertiajs/vue3';
 import PageHeader from '@/Components/PageHeader.vue';
 import Card from '@/Components/Card.vue';
 import Tile from '@/Components/Tile.vue';
+import FieldError from '@/Components/FieldError.vue';
 import Icon from '@/Components/Icon.vue';
+import Modal from '@/Components/Modal.vue';
 import Pager from '@/Components/Pager.vue';
 import { useT } from '@/composables/useT';
 import { money, compact } from '@/lib/format';
@@ -63,7 +65,7 @@ const create = () => router.post('/claims', { insurer_id: form.insurer_id, invoi
         </div>
 
         <div class="toolbar">
-            <div class="sch"><Icon name="search" size="sm" class="ic" /><input v-model="f.q" class="inp" :placeholder="t('cl_search')" @input="typing"></div>
+            <div class="sch"><Icon name="search" size="sm" class="ic" /><input v-model="f.q" class="inp" :placeholder="t('cl_search')" :aria-label="t('cl_search')" @input="typing"></div>
             <div class="chips"><button v-for="k in STATUSES" :key="k" type="button" class="chip" :class="{ on: on(k) }" @click="pick(k)">{{ t('cl_f_' + k) }} <span class="n">{{ counts[k] }}</span></button></div>
         </div>
 
@@ -72,7 +74,7 @@ const create = () => router.post('/claims', { insurer_id: form.insurer_id, invoi
                 <thead><tr><th>{{ t('cl_col_claim') }}</th><th>{{ t('cl_col_insurer') }}</th><th class="num">{{ t('cl_col_invoices') }}</th><th class="num">{{ t('cl_col_amount') }}</th><th>{{ t('cl_col_status') }}</th><th>{{ t('cl_col_note') }}</th><th></th></tr></thead>
                 <tbody>
                     <tr v-for="c in claims.data" :key="c.id" class="rowlink" @click="router.visit(`/claims/${c.id}`)">
-                        <td><Link :href="`/claims/${c.id}`" class="b" dir="ltr" style="text-align:start" @click.stop>{{ c.number }}</Link><div class="xs mute" dir="ltr" style="text-align:start">{{ c.date }}</div></td>
+                        <td><Link :href="`/claims/${c.id}`" class="b" dir="ltr" @click.stop>{{ c.number }}</Link><div class="xs mute" dir="ltr">{{ c.date }}</div></td>
                         <td>{{ nm(c.insurer) }}</td>
                         <td class="num">{{ c.invoices }}</td>
                         <td class="num" dir="ltr"><b>{{ money(c.claimed) }}</b></td>
@@ -109,25 +111,25 @@ const create = () => router.post('/claims', { insurer_id: form.insurer_id, invoi
         <div v-if="aging.unclaimed > 0" class="small mute" style="margin-top:8px">{{ t('cl_aging_unclaimed', { n: `${money(aging.unclaimed)} ${currency}` }) }}</div>
     </template>
 
-    <div v-if="open" class="mb-back" @click.self="open = false">
+    <Modal v-if="open" @close="open = false">
         <form class="mdl w" @submit.prevent="create" novalidate>
             <div class="mh"><h3>{{ t('cl_new_title') }}</h3><span class="sp"></span><button class="ib" type="button" :aria-label="t('close')" @click="open = false"><Icon name="x" /></button></div>
             <div class="mc">
                 <div class="form">
                     <div class="fld"><label>{{ t('cl_pick_insurer') }}</label>
-                        <select v-model="form.insurer_id" class="inp"><option value="">—</option><option v-for="i in insurers" :key="i.id" :value="i.id">{{ nm(i) }} ({{ i.claimable }})</option></select></div>
-                    <div class="fld"><label>{{ t('cl_reference') }}</label><input v-model="form.reference" class="inp" dir="ltr"></div>
+                        <select v-model="form.insurer_id" class="inp"><option value="">—</option><option v-for="i in insurers" :key="i.id" :value="i.id">{{ nm(i) }} ({{ i.claimable }})</option></select><FieldError of="insurer_id" /></div>
+                    <div class="fld"><label>{{ t('cl_reference') }}</label><input v-model="form.reference" class="inp" dir="ltr"><FieldError of="reference" /></div>
                 </div>
                 <div v-if="form.insurer_id && !loading && !waiting.length" class="note" style="margin-top:12px"><Icon name="info" size="sm" /><span>{{ t('cl_no_claimable') }}</span></div>
                 <div v-if="waiting.length" class="tw mt"><table class="tbl dense">
                     <thead><tr><th style="width:36px"><input v-model="all" type="checkbox" :aria-label="t('cl_select_all')"></th><th>{{ t('cl_inv_col') }}</th><th>{{ t('inv_col_patient') }}</th><th class="num">{{ t('cl_due') }}</th></tr></thead>
-                    <tbody><tr v-for="i in waiting" :key="i.id"><td><input v-model="chosen[i.id]" type="checkbox"></td><td><span dir="ltr">{{ i.number }}</span><div class="xs mute" dir="ltr">{{ i.date }}</div></td><td>{{ pn(i.patient) }}</td><td class="num" dir="ltr">{{ money(i.due) }}</td></tr></tbody>
+                    <tbody><tr v-for="i in waiting" :key="i.id"><td><input v-model="chosen[i.id]" type="checkbox" :aria-label="i.number"></td><td><span dir="ltr">{{ i.number }}</span><div class="xs mute" dir="ltr">{{ i.date }}</div></td><td>{{ pn(i.patient) }}</td><td class="num" dir="ltr">{{ money(i.due) }}</td></tr></tbody>
                 </table></div>
                 <div v-if="waiting.length" class="row mt"><b>{{ t('cl_selected', { n: ids.length, amount: `${money(amount)} ${currency}` }) }}</b></div>
                 <div v-if="errors.invoices || errors.invoice_ids" class="err" style="margin-top:8px">{{ errors.invoices || errors.invoice_ids }}</div>
-                <div class="fld mt"><label>{{ t('cl_notes') }}</label><input v-model="form.notes" class="inp"></div>
+                <div class="fld mt"><label>{{ t('cl_notes') }}</label><input v-model="form.notes" class="inp"><FieldError of="notes" /></div>
             </div>
             <div class="mf"><button class="btn line" type="button" @click="open = false">{{ t('cancel') }}</button><button class="btn" type="submit" :disabled="!ids.length">{{ t('cl_create') }}</button></div>
         </form>
-    </div>
+    </Modal>
 </template>

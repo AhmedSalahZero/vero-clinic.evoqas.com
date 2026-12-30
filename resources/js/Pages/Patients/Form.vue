@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { Head, Link, useForm } from '@inertiajs/vue3';
+import FieldError from '@/Components/FieldError.vue';
 import PageHeader from '@/Components/PageHeader.vue';
 import Card from '@/Components/Card.vue';
 import Icon from '@/Components/Icon.vue';
@@ -70,10 +71,10 @@ const insured = computed(() => form.payer_type !== 'cash');
                     <div class="fld"><label>{{ t('pt_l_dob') }}</label><input v-model="form.date_of_birth" class="inp" type="date" dir="ltr"><div v-if="form.errors.date_of_birth" class="err">{{ form.errors.date_of_birth }}</div></div>
                     <div class="fld"><label>{{ t('pt_l_mobile') }}</label><input v-model="form.phone" class="inp" dir="ltr" placeholder="+20 10X XXX XXXX"><div v-if="form.errors.phone" class="err">{{ form.errors.phone }}</div></div>
                     <div class="fld"><label>{{ t('pt_l_email') }}</label><input v-model="form.email" class="inp" type="email" dir="ltr"><div v-if="form.errors.email" class="err">{{ form.errors.email }}</div></div>
-                    <div class="fld"><label>{{ t('pt_l_nid') }}</label><input v-model="form.national_id" class="inp" dir="ltr"></div>
+                    <div class="fld"><label>{{ t('pt_l_nid') }}</label><input v-model="form.national_id" class="inp" dir="ltr"><FieldError of="national_id" /></div>
                     <div class="fld"><label>{{ t('pt_l_source') }}</label>
                         <select v-model="form.source" class="inp"><option value=""></option><option v-for="s in sources" :key="s" :value="s">{{ t('pt_src_' + s) }}</option></select></div>
-                    <div class="fld full"><label>{{ t('pt_l_address') }}</label><input v-model="form.address" class="inp"></div>
+                    <div class="fld full"><label>{{ t('pt_l_address') }}</label><input v-model="form.address" class="inp"><FieldError of="address" /></div>
                 </div>
             </Card>
 
@@ -88,8 +89,8 @@ const insured = computed(() => form.payer_type !== 'cash');
                     <div v-if="insured && !insurers.length" class="note full" role="status"><Icon name="info" size="sm" /><span>{{ t('pt_no_insurers') }} <Link v-if="can_manage_insurers" href="/insurers/create" class="b">{{ t('pt_add_insurer') }}</Link></span></div>
                     <template v-if="insured">
                         <div class="fld"><label>{{ t('pt_l_insurer') }}</label><select v-model="form.insurer_id" class="inp"><option value="">{{ t('pt_insurer_pick') }}</option><option v-for="i in insurers" :key="i.id" :value="i.id">{{ nm(i) }}</option></select><div v-if="form.errors.insurer_id" class="err">{{ form.errors.insurer_id }}</div></div>
-                        <div class="fld"><label>{{ t('pt_l_member') }}</label><input v-model="form.member_number" class="inp" dir="ltr"></div>
-                        <div class="fld"><label>{{ t('pt_l_card_exp') }}</label><input v-model="form.card_expiry" class="inp" type="date" dir="ltr"></div>
+                        <div class="fld"><label>{{ t('pt_l_member') }}</label><input v-model="form.member_number" class="inp" dir="ltr"><FieldError of="member_number" /></div>
+                        <div class="fld"><label>{{ t('pt_l_card_exp') }}</label><input v-model="form.card_expiry" class="inp" type="date" dir="ltr"><FieldError of="card_expiry" /></div>
                     </template>
                     <div v-else class="full mute">{{ t('pt_pays_direct') }}</div>
                 </div>
@@ -100,13 +101,13 @@ const insured = computed(() => form.payer_type !== 'cash');
                     <template v-if="can_clinical">
                         <div class="fld"><label>{{ t('pt_l_blood') }}</label>
                             <select v-model="form.blood_group" class="inp"><option value="">?</option><option v-for="b in blood_groups" :key="b" :value="b">{{ b }}</option></select></div>
-                        <div class="fld"><label>{{ t('pt_l_allergies') }}</label><input v-model="form.allergies" class="inp" :placeholder="t('pt_ph_allergy')"></div>
-                        <div class="fld full"><label>{{ t('pt_l_chronic') }}</label><input v-model="form.chronic_conditions" class="inp"></div>
-                        <div class="fld full"><label>{{ t('pt_l_surgeries') }}</label><input v-model="form.surgeries" class="inp"></div>
-                        <div class="fld full"><label>{{ t('pt_l_family') }}</label><input v-model="form.family_history" class="inp"></div>
+                        <div class="fld"><label>{{ t('pt_l_allergies') }}</label><input v-model="form.allergies" class="inp" :placeholder="t('pt_ph_allergy')"><FieldError of="allergies" /></div>
+                        <div class="fld full"><label>{{ t('pt_l_chronic') }}</label><input v-model="form.chronic_conditions" class="inp"><FieldError of="chronic_conditions" /></div>
+                        <div class="fld full"><label>{{ t('pt_l_surgeries') }}</label><input v-model="form.surgeries" class="inp"><FieldError of="surgeries" /></div>
+                        <div class="fld full"><label>{{ t('pt_l_family') }}</label><input v-model="form.family_history" class="inp"><FieldError of="family_history" /></div>
                     </template>
-                    <div class="fld"><label>{{ t('pt_l_emerg') }}</label><input v-model="form.emergency_contact" class="inp"></div>
-                    <div class="fld"><label>{{ t('pt_l_emerg2') }}</label><input v-model="form.emergency_details" class="inp" dir="ltr"></div>
+                    <div class="fld"><label>{{ t('pt_l_emerg') }}</label><input v-model="form.emergency_contact" class="inp"><FieldError of="emergency_contact" /></div>
+                    <div class="fld"><label>{{ t('pt_l_emerg2') }}</label><input v-model="form.emergency_details" class="inp" dir="ltr"><FieldError of="emergency_details" /></div>
                 </div>
                 <div v-if="!can_clinical" class="hint" style="margin-top:10px">{{ t('pt_clinical_locked') }}</div>
             </Card>

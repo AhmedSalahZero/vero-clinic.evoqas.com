@@ -236,7 +236,7 @@ class DashboardService
                 'cash'        => ['value' => round(CashBalance::ledger($cid, $branch, '1000') + CashBalance::ledger($cid, null, '1010'), 2)],
                 'receivables' => ['value' => round(BooksCheck::ledger($cid, '1100') + BooksCheck::ledger($cid, '1110'), 2), 'insurers' => round(BooksCheck::ledger($cid, '1110'), 2)],
                 'payables'    => ['value' => round(-BooksCheck::ledger($cid, '2000'), 2)],
-                'vat'         => ['value' => round(-BooksCheck::ledger($cid, '2100'), 2)],
+                'vat'         => ['value' => TaxService::vatPosition($cid, today()->toDateString())],
                 'profit'      => ['value' => $ytd['net_profit']],
             ],
             'checklist' => $checklist,

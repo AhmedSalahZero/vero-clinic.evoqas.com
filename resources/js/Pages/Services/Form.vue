@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import PageHeader from '@/Components/PageHeader.vue';
 import Card from '@/Components/Card.vue';
+import FieldError from '@/Components/FieldError.vue';
 import Icon from '@/Components/Icon.vue';
 import { useT } from '@/composables/useT';
 
@@ -35,13 +36,13 @@ const submit = () => (editing ? form.patch(`/services/${props.service.id}`, { pr
             <Card :title="t('sv_card_service')" acc="blue">
                 <div class="form">
                     <div class="fld"><label>{{ t('sv_l_name_en') }}</label><input v-model="form.name" class="inp" required><div v-if="form.errors.name" class="err">{{ form.errors.name }}</div></div>
-                    <div class="fld"><label>{{ t('sv_l_name_ar') }}</label><input v-model="form.name_ar" class="inp" dir="rtl"></div>
+                    <div class="fld"><label>{{ t('sv_l_name_ar') }}</label><input v-model="form.name_ar" class="inp" dir="rtl"><FieldError of="name_ar" /></div>
                     <div class="fld"><label>{{ t('sv_l_category') }}</label>
-                        <select v-model="form.category" class="inp"><option v-for="c in categories" :key="c" :value="c">{{ t('sv_cat_' + c) }}</option></select></div>
+                        <select v-model="form.category" class="inp"><option v-for="c in categories" :key="c" :value="c">{{ t('sv_cat_' + c) }}</option></select><FieldError of="category" /></div>
                     <div class="fld"><label>{{ t('sv_l_duration') }}</label><input v-model="form.duration_minutes" class="inp" type="number" min="5" max="480" step="5" dir="ltr">
                         <div class="hint">{{ t('sv_hint_duration') }}</div><div v-if="form.errors.duration_minutes" class="err">{{ form.errors.duration_minutes }}</div></div>
                     <div class="fld"><label>{{ t('sv_l_price') }} ({{ currency }})</label><input v-model="form.price" class="inp" type="number" min="0" step="0.01" dir="ltr" required><div v-if="form.errors.price" class="err">{{ form.errors.price }}</div></div>
-                    <div class="fld"><label>{{ t('sv_l_cost') }} ({{ currency }})</label><input v-model="form.cost" class="inp" type="number" min="0" step="0.01" dir="ltr"><div class="hint">{{ t('sv_hint_cost') }}</div></div>
+                    <div class="fld"><label>{{ t('sv_l_cost') }} ({{ currency }})</label><input v-model="form.cost" class="inp" type="number" min="0" step="0.01" dir="ltr"><div class="hint">{{ t('sv_hint_cost') }}</div><FieldError of="cost" /></div>
                 </div>
             </Card>
 

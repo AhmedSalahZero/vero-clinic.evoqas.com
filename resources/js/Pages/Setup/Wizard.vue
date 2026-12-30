@@ -3,6 +3,7 @@ import { ref } from 'vue';
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import PageHeader from '@/Components/PageHeader.vue';
 import Card from '@/Components/Card.vue';
+import FieldError from '@/Components/FieldError.vue';
 import Icon from '@/Components/Icon.vue';
 import { useT } from '@/composables/useT';
 
@@ -49,15 +50,15 @@ const steps = ['setup_step_1', 'setup_step_2', 'setup_step_3'];
     <Card v-if="step === 1" :title="t('setup_step_1')" :sub="t('setup_step_1_sub')">
         <form class="form" @submit.prevent="next(s1, 1)" novalidate>
             <div class="fld"><label>{{ t('name_en') }}</label><input v-model="s1.name" class="inp" required><div v-if="s1.errors.name" class="err">{{ s1.errors.name }}</div></div>
-            <div class="fld"><label>{{ t('name_ar') }}</label><input v-model="s1.name_ar" class="inp" dir="rtl"></div>
+            <div class="fld"><label>{{ t('name_ar') }}</label><input v-model="s1.name_ar" class="inp" dir="rtl"><FieldError of="name_ar" /></div>
             <div class="fld"><label>{{ t('clinic_type') }}</label>
-                <select v-model="s1.clinic_type" class="inp"><option v-for="k in ['general','dental','pediatrics','dermatology','physio','other']" :key="k" :value="k">{{ t('type_' + k) }}</option></select></div>
+                <select v-model="s1.clinic_type" class="inp"><option v-for="k in ['general','dental','pediatrics','dermatology','physio','other']" :key="k" :value="k">{{ t('type_' + k) }}</option></select><FieldError of="clinic_type" /></div>
             <div class="fld"><label>{{ t('country') }}</label>
-                <select v-model="s1.country" class="inp"><option v-for="c in ['EG','SA','AE','KW','QA','BH','OM','JO','LB','OTHER']" :key="c" :value="c === 'OTHER' ? 'XX' : c">{{ t('country_' + c.toLowerCase()) }}</option></select></div>
+                <select v-model="s1.country" class="inp"><option v-for="c in ['EG','SA','AE','KW','QA','BH','OM','JO','LB','OTHER']" :key="c" :value="c === 'OTHER' ? 'XX' : c">{{ t('country_' + c.toLowerCase()) }}</option></select><FieldError of="country" /></div>
             <div class="fld"><label>{{ t('currency') }}</label><input v-model="s1.currency" class="inp" dir="ltr" maxlength="8" :disabled="currency_locked">
-                <div v-if="currency_locked" class="xs mute">{{ t('currency_locked') }}</div></div>
+                <div v-if="currency_locked" class="xs mute">{{ t('currency_locked') }}</div><FieldError of="currency" /></div>
             <div class="fld"><label>{{ t('default_language') }}</label>
-                <select v-model="s1.default_language" class="inp"><option value="en">English</option><option value="ar">العربية</option></select></div>
+                <select v-model="s1.default_language" class="inp"><option value="en">English</option><option value="ar">العربية</option></select><FieldError of="default_language" /></div>
             <div class="fld" style="grid-column:1/-1;align-items:flex-start"><button class="btn" type="submit" :disabled="s1.processing">{{ t('save_and_continue') }}</button></div>
         </form>
     </Card>
@@ -96,16 +97,16 @@ const steps = ['setup_step_1', 'setup_step_2', 'setup_step_3'];
     <Card v-if="step === 3" :title="t('setup_step_3')" :sub="t('setup_step_3_sub')">
         <form class="form" @submit.prevent="finish" novalidate>
             <div class="fld"><label>{{ t('fiscal_year_start') }}</label>
-                <select v-model="s3.fiscal_year_start" class="inp"><option v-for="m in months" :key="m" :value="m">{{ t('month_' + m) }}</option></select></div>
+                <select v-model="s3.fiscal_year_start" class="inp"><option v-for="m in months" :key="m" :value="m">{{ t('month_' + m) }}</option></select><FieldError of="fiscal_year_start" /></div>
             <div class="fld"><label>{{ t('rounding') }}</label>
-                <select v-model="s3.rounding" class="inp"><option value="two">{{ t('round_two') }}</option><option value="whole">{{ t('round_whole') }}</option></select></div>
+                <select v-model="s3.rounding" class="inp"><option value="two">{{ t('round_two') }}</option><option value="whole">{{ t('round_whole') }}</option></select><FieldError of="rounding" /></div>
             <div class="fld"><label>{{ t('vat_rate') }} (%)</label><input v-model="s3.vat_rate" class="inp" type="number" min="0" max="100" step="0.01" dir="ltr"><div v-if="s3.errors.vat_rate" class="err">{{ s3.errors.vat_rate }}</div></div>
-            <div class="fld"><label>{{ t('wht_sales') }} (%)</label><input v-model="s3.wht_sales" class="inp" type="number" min="0" max="100" step="0.01" dir="ltr"></div>
-            <div class="fld"><label>{{ t('wht_purchases') }} (%)</label><input v-model="s3.wht_purchases" class="inp" type="number" min="0" max="100" step="0.01" dir="ltr"></div>
+            <div class="fld"><label>{{ t('wht_sales') }} (%)</label><input v-model="s3.wht_sales" class="inp" type="number" min="0" max="100" step="0.01" dir="ltr"><FieldError of="wht_sales" /></div>
+            <div class="fld"><label>{{ t('wht_purchases') }} (%)</label><input v-model="s3.wht_purchases" class="inp" type="number" min="0" max="100" step="0.01" dir="ltr"><FieldError of="wht_purchases" /></div>
             <div class="fld"><label>{{ t('posting_mode') }}</label>
-                <select v-model="s3.posting_mode" class="inp"><option value="auto">{{ t('post_auto') }}</option><option value="manual">{{ t('post_manual') }}</option></select></div>
+                <select v-model="s3.posting_mode" class="inp"><option value="auto">{{ t('post_auto') }}</option><option value="manual">{{ t('post_manual') }}</option></select><FieldError of="posting_mode" /></div>
             <div class="fld"><label>{{ t('period_lock') }}</label>
-                <select v-model="s3.period_lock" class="inp"><option value="monthly">{{ t('lock_monthly') }}</option><option value="quarterly">{{ t('lock_quarterly') }}</option></select></div>
+                <select v-model="s3.period_lock" class="inp"><option value="monthly">{{ t('lock_monthly') }}</option><option value="quarterly">{{ t('lock_quarterly') }}</option></select><FieldError of="period_lock" /></div>
             <div class="fld" style="grid-column:1/-1;flex-direction:row;gap:10px">
                 <button class="btn line" type="button" @click="step = 2">{{ t('back') }}</button>
                 <button class="btn green" type="submit" :disabled="s3.processing"><Icon name="check" size="sm" />{{ t('finish_setup') }}</button>

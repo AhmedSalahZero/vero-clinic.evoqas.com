@@ -1,6 +1,7 @@
 <script setup>
 import { computed, reactive, ref, watch } from 'vue';
 import { Head, Link, useForm } from '@inertiajs/vue3';
+import FieldError from '@/Components/FieldError.vue';
 import PageHeader from '@/Components/PageHeader.vue';
 import Card from '@/Components/Card.vue';
 import Icon from '@/Components/Icon.vue';
@@ -129,9 +130,9 @@ const err = (k) => form.errors[k];
                     <button type="button" class="btn line sm" data-act="fill-plan" :disabled="financed <= 0" @click="fillPlan">{{ t('fa_plan_fill') }}</button>
                 </div>
                 <div v-for="(r, i) in plan" :key="i" class="row" data-plan-row style="gap:8px;margin-bottom:6px">
-                    <select v-model="r.mode" class="inp" name="plan_mode" style="max-width:150px"><option value="percent">{{ t('fa_plan_percent') }}</option><option value="amount">{{ t('fa_plan_amount') }}</option></select>
-                    <input v-model="r.value" class="inp" name="plan_value" type="number" min="0" step="0.01" :placeholder="t('fa_plan_value')" dir="ltr" style="max-width:120px">
-                    <input v-model="r.due_date" class="inp" name="plan_due" type="date" dir="ltr" style="max-width:170px">
+                    <select v-model="r.mode" class="inp" name="plan_mode" :aria-label="`${t('fa_plan_percent')} / ${t('fa_plan_amount')}`" style="max-width:150px"><option value="percent">{{ t('fa_plan_percent') }}</option><option value="amount">{{ t('fa_plan_amount') }}</option></select>
+                    <input v-model="r.value" class="inp" name="plan_value" type="number" min="0" step="0.01" :placeholder="t('fa_plan_value')" :aria-label="t('fa_plan_value')" dir="ltr" style="max-width:120px">
+                    <input v-model="r.due_date" class="inp" name="plan_due" type="date" :aria-label="t('fa_plan_due')" dir="ltr" style="max-width:170px">
                     <button type="button" class="btn ghost xs" data-act="drop-plan" @click="dropPlanRow(i)">{{ t('fa_plan_remove') }}</button>
                 </div>
                 <button type="button" class="btn line sm" data-act="add-plan" @click="addPlanRow"><Icon name="plus" size="sm" />{{ t('fa_plan_add') }}</button>
@@ -140,7 +141,7 @@ const err = (k) => form.errors[k];
                     <span v-if="!planCheck.problem">{{ t('fa_plan_ok') }} {{ t('fa_plan_credit') }}: <b dir="ltr">{{ money(financed) }}</b></span>
                     <span v-else>{{ t('fa_plan_credit') }}: <b dir="ltr">{{ money(financed) }}</b> · {{ t('fa_plan_sum_label') }}: <b dir="ltr">{{ money(planCheck.sum) }}</b> · {{ t('fa_plan_diff_label') }}: <b dir="ltr">{{ money(planCheck.diff) }}</b></span>
                 </div>
-                <div v-if="err('plan')" class="err">{{ err('plan') }}</div>
+                <FieldError of="plan" />
             </div>
 
             <!-- through a bank loan: a repayment schedule -->
@@ -157,9 +158,9 @@ const err = (k) => form.errors[k];
                     <button type="button" class="btn line sm" data-act="fill-loan" :disabled="financed <= 0" @click="fillLoan">{{ t('fa_plan_fill') }}</button>
                 </div>
                 <div v-for="(r, i) in loanRows" :key="i" class="row" data-loan-row style="gap:8px;margin-bottom:6px">
-                    <input v-model="r.due_date" class="inp" name="loan_due" type="date" dir="ltr" style="max-width:170px">
-                    <input v-model="r.principal" class="inp" name="loan_principal" type="number" min="0" step="0.01" :placeholder="t('fa_loan_principal')" dir="ltr" style="max-width:150px">
-                    <input v-model="r.interest" class="inp" name="loan_interest" type="number" min="0" step="0.01" :placeholder="t('fa_loan_interest')" dir="ltr" style="max-width:130px">
+                    <input v-model="r.due_date" class="inp" name="loan_due" type="date" :aria-label="t('fa_plan_due')" dir="ltr" style="max-width:170px">
+                    <input v-model="r.principal" class="inp" name="loan_principal" type="number" min="0" step="0.01" :placeholder="t('fa_loan_principal')" :aria-label="t('fa_loan_principal')" dir="ltr" style="max-width:150px">
+                    <input v-model="r.interest" class="inp" name="loan_interest" type="number" min="0" step="0.01" :placeholder="t('fa_loan_interest')" :aria-label="t('fa_loan_interest')" dir="ltr" style="max-width:130px">
                     <button type="button" class="btn ghost xs" data-act="drop-loan" @click="dropLoanRow(i)">{{ t('fa_plan_remove') }}</button>
                 </div>
                 <button type="button" class="btn line sm" data-act="add-loan" @click="addLoanRow"><Icon name="plus" size="sm" />{{ t('fa_loan_add') }}</button>
@@ -167,7 +168,7 @@ const err = (k) => form.errors[k];
                     <Icon :name="loanCheck.ok ? 'check' : 'alert'" size="sm" />
                     <span>{{ t('fa_loan_sum_label') }}: <b dir="ltr">{{ money(loanCheck.principal) }}</b> / <b dir="ltr">{{ money(financed) }}</b> · {{ t('fa_loan_interest') }}: <b dir="ltr">{{ money(loanCheck.interest) }}</b></span>
                 </div>
-                <div v-if="err('loan_rows')" class="err">{{ err('loan_rows') }}</div>
+                <FieldError of="loan_rows" />
             </div>
         </Card>
         <div><button class="btn" type="submit" data-act="save" :disabled="form.processing"><Icon name="check" size="sm" />{{ t('fa_save') }}</button></div>

@@ -23,7 +23,7 @@ const of = (type) => props.accounts.filter((a) => a.type === type);
         <Card v-for="type in TYPES" :key="type" :title="t('au_type_' + type)" acc="blue">
             <div class="tw"><table class="tbl dense"><tbody>
                 <tr v-for="a in of(type)" :key="a.code" data-test="au-coa">
-                    <td style="width:90px"><Link :href="`/auditor/ledger/${a.code}`" class="b" dir="ltr" style="text-align:start">{{ a.code }}</Link></td>
+                    <td style="width:90px"><Link :href="`/auditor/ledger/${a.code}`" class="b" dir="ltr">{{ a.code }}</Link></td>
                     <td>{{ nm(a) }}</td>
                     <td class="mute xs" style="text-align:end">{{ a.used ? '' : t('au_unused') }}</td>
                 </tr>

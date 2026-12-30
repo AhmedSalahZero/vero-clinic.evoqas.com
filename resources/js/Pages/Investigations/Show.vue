@@ -3,6 +3,7 @@ import { computed, reactive } from 'vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import PageHeader from '@/Components/PageHeader.vue';
 import Card from '@/Components/Card.vue';
+import FieldError from '@/Components/FieldError.vue';
 import Icon from '@/Components/Icon.vue';
 import Person from '@/Components/Person.vue';
 import { useT } from '@/composables/useT';
@@ -78,7 +79,7 @@ const BADGE = { requested: 'warn', sample: 'info', scanned: 'info', released: 'o
                         <tbody>
                             <tr v-for="r in inv.results" :key="r.id">
                                 <td class="b">{{ nm(r) }}</td>
-                                <td><input v-if="can_write" v-model="form.values[r.id]" class="inp sm" style="min-width:90px" :name="`value-${r.id}`" :placeholder="t('lx_result_ph')" dir="ltr" autocomplete="off">
+                                <td><input v-if="can_write" v-model="form.values[r.id]" class="inp sm" style="min-width:90px" :name="`value-${r.id}`" :placeholder="t('lx_result_ph')" :aria-label="t('lx_result_ph')" dir="ltr" autocomplete="off">
                                     <b v-else dir="ltr">{{ r.value ?? '—' }}</b></td>
                                 <td dir="ltr">{{ r.unit || '' }}</td>
                                 <td dir="ltr">{{ r.range }}</td>
@@ -96,16 +97,16 @@ const BADGE = { requested: 'warn', sample: 'info', scanned: 'info', released: 'o
             <Card v-else :title="t('lx_findings')" acc="violet">
                 <div class="form" style="grid-template-columns:1fr">
                     <div class="fld"><label>{{ t('lx_findings') }}</label>
-                        <textarea v-if="can_write" v-model="form.findings" class="inp" name="findings" rows="7" :placeholder="t('lx_findings_ph')"></textarea>
+                        <textarea v-if="can_write" v-model="form.findings" class="inp" name="findings" rows="7" :placeholder="t('lx_findings_ph')" :aria-label="t('lx_findings_ph')"></textarea>
                         <div v-else style="white-space:pre-wrap">{{ inv.findings }}</div></div>
                     <div class="fld"><label>{{ t('lx_impression') }}</label>
-                        <textarea v-if="can_write" v-model="form.impression" class="inp" name="impression" rows="4" :placeholder="t('lx_impression_ph')"></textarea>
-                        <div v-else style="white-space:pre-wrap">{{ inv.impression }}</div></div>
+                        <textarea v-if="can_write" v-model="form.impression" class="inp" name="impression" rows="4" :placeholder="t('lx_impression_ph')" :aria-label="t('lx_impression_ph')"></textarea>
+                        <div v-else style="white-space:pre-wrap">{{ inv.impression }}</div><FieldError of="impression" /></div>
                 </div>
             </Card>
 
             <Card v-if="can_write || inv.comment" :title="t('lx_comment')" acc="blue">
-                <textarea v-if="can_write" v-model="form.comment" class="inp" name="comment" rows="3"></textarea>
+                <textarea v-if="can_write" v-model="form.comment" class="inp" name="comment" :aria-label="t('lx_comment')" rows="3"></textarea>
                 <div v-else style="white-space:pre-wrap">{{ inv.comment }}</div>
             </Card>
 
@@ -119,7 +120,7 @@ const BADGE = { requested: 'warn', sample: 'info', scanned: 'info', released: 'o
                 </ul>
                 <div v-else class="mute small" style="margin-bottom:10px">{{ t('lx_file_none') }}</div>
                 <template v-if="can_write">
-                    <label class="btn line sm" style="cursor:pointer"><Icon name="clip" size="sm" />{{ t('lx_file_add') }}<input type="file" name="file" accept=".pdf,.jpg,.jpeg,.png,.webp" style="display:none" @change="attach"></label>
+                    <label class="btn line sm" style="cursor:pointer"><Icon name="clip" size="sm" />{{ t('lx_file_add') }}<input type="file" name="file" accept=".pdf,.jpg,.jpeg,.png,.webp" style="display:none" @change="attach"></label><FieldError of="file" />
                     <div class="hint" style="margin-top:6px">{{ t('lx_file_hint') }}</div>
                 </template>
             </Card>
@@ -152,7 +153,7 @@ const BADGE = { requested: 'warn', sample: 'info', scanned: 'info', released: 'o
                         <div class="fld"><label>{{ t('lx_outside_supplier') }}</label>
                             <select v-model="form.supplier_id" class="inp" name="supplier_id"><option value="">{{ t('lx_pick_supplier') }}</option><option v-for="s in suppliers" :key="s.id" :value="s.id">{{ nm(s) }}</option></select></div>
                         <div class="fld"><label>{{ t('lx_outside_cost') }}</label><input v-model="form.external_cost" class="inp" name="external_cost" type="number" min="0" step="0.01" dir="ltr"></div>
-                        <div class="fld"><label>{{ t('lx_outside_ref') }}</label><input v-model="form.external_ref" class="inp" name="external_ref" dir="ltr"></div>
+                        <div class="fld"><label>{{ t('lx_outside_ref') }}</label><input v-model="form.external_ref" class="inp" name="external_ref" dir="ltr"><FieldError of="external_ref" /></div>
                         <div class="hint">{{ t('lx_outside_hint') }}</div>
                     </div>
                 </template>

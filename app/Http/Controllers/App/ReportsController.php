@@ -73,6 +73,10 @@ class ReportsController extends Controller
             return (int) $user->branch_id;                         // a person tied to one branch sees that branch
         }
 
+        if ($request->query('branch') === 'all') {
+            return 0;                                              // asked for every branch, whatever the top bar says
+        }
+
         $asked = (int) $request->query('branch', 0);
 
         return $asked && Branch::query()->whereKey($asked)->exists() ? $asked : Branches::current();

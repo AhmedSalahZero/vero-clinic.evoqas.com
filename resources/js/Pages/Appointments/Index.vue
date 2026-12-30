@@ -4,6 +4,7 @@ import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import PageHeader from '@/Components/PageHeader.vue';
 import Card from '@/Components/Card.vue';
 import Icon from '@/Components/Icon.vue';
+import Modal from '@/Components/Modal.vue';
 import Person from '@/Components/Person.vue';
 import PatientPicker from '@/Components/PatientPicker.vue';
 import AppointmentModal from '@/Components/AppointmentModal.vue';
@@ -98,7 +99,7 @@ const weekBadge = (n) => (n === 0 ? 'mute' : n > 9 ? 'warn' : 'info');
         </div>
         <div class="datenav">
             <button type="button" class="ib" :aria-label="t('previous')" @click="go(shift(-step))"><Icon :name="isAr() ? 'chevr' : 'chevl'" /></button>
-            <input type="date" class="inp" :value="date" dir="ltr" @change="go($event.target.value)">
+            <input type="date" class="inp" :value="date" :aria-label="t('ap_date')" dir="ltr" @change="go($event.target.value)">
             <button type="button" class="ib" :aria-label="t('next')" @click="go(shift(step))"><Icon :name="isAr() ? 'chevl' : 'chevr'" /></button>
             <button v-if="!isToday" type="button" class="btn line sm" @click="go(today)">{{ t('ap_today') }}</button>
         </div>
@@ -189,7 +190,7 @@ const weekBadge = (n) => (n === 0 ? 'mute' : n > 9 ? 'warn' : 'info');
         :insurance-on="insurance_on" :current-branch="current_branch" :branch-locked="branch_locked" @close="booking = null" />
 
     <!-- One appointment -->
-    <div v-if="details" class="mb-back" @click.self="details = null">
+    <Modal v-if="details" @close="details = null">
         <div class="mdl">
             <div class="mh"><h3>{{ t('ap_details') }}</h3><span class="sp"></span><button class="ib" type="button" :aria-label="t('close')" @click="details = null"><Icon name="x" /></button></div>
             <div class="mc">
@@ -222,10 +223,10 @@ const weekBadge = (n) => (n === 0 ? 'mute' : n > 9 ? 'warn' : 'info');
                 </template>
             </div>
         </div>
-    </div>
+    </Modal>
 
     <!-- Add to the waiting list -->
-    <div v-if="addingWait" class="mb-back" @click.self="addingWait = false">
+    <Modal v-if="addingWait" @close="addingWait = false">
         <form class="mdl" @submit.prevent="saveWait" novalidate>
             <div class="mh"><h3>{{ t('ap_waiting_add') }}</h3><span class="sp"></span><button class="ib" type="button" :aria-label="t('close')" @click="addingWait = false"><Icon name="x" /></button></div>
             <div class="mc"><div class="form">
@@ -239,5 +240,5 @@ const weekBadge = (n) => (n === 0 ? 'mute' : n > 9 ? 'warn' : 'info');
                 <button class="btn" type="submit" :disabled="!wpatient || wf.processing">{{ t('save') }}</button>
             </div>
         </form>
-    </div>
+    </Modal>
 </template>

@@ -73,7 +73,21 @@ class PreventDuplicateSubmission
             return back()->with('error', __('errors.duplicate_submission'));
         }
 
-        return $next($request);
+        $response = $next($request);
+
+        // A refused form saved nothing, so pressing Save again is not a
+        // repeat: the person gets the real reason a second time.
+        if ($this->wasRefused($request, $response)) {
+            Cache::forget($key);
+        }
+
+        return $response;
+    }
+
+    private function wasRefused(Request $request, Response $response): bool
+    {
+        return $response->getStatusCode() >= 400
+            || array_intersect(['errors', 'error'], $request->session()->get('_flash.new', [])) !== [];
     }
 
     /**

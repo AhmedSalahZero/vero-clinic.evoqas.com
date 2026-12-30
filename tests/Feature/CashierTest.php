@@ -83,7 +83,7 @@ class CashierTest extends TestCase
         $this->assertEquals([['1000', 0.0, 50.0], ['5910', 50.0, 0.0]], $this->linesOf($shift->journal_entry_id));
         $this->assertSame(CashierShift::class, JournalEntry::withoutGlobalScopes()->findOrFail($shift->journal_entry_id)->source_type);
         $this->assertSame(50.0, $this->ledger('5910'));
-        $this->assertSame(400.0, $this->ledger('1000'), '450 collected less the 50 that is missing');
+        $this->assertSame(2400.0, $this->ledger('1000'), 'a float of 2,000 and 450 collected less the 50 that is missing');
 
         $alert = Alert::firstOrFail();
         $this->assertSame('cash_variance', $alert->kind);
@@ -105,7 +105,7 @@ class CashierTest extends TestCase
         $this->assertEquals(20, $shift->variance);
         $this->assertEquals([['1000', 20.0, 0.0], ['5910', 0.0, 20.0]], $this->linesOf($shift->journal_entry_id));
         $this->assertSame('warning', Alert::firstOrFail()->severity);
-        $this->assertSame(470.0, $this->ledger('1000'));
+        $this->assertSame(2470.0, $this->ledger('1000'));
     }
 
     public function test_the_managers_see_the_alert_on_their_dashboard_until_they_note_it(): void

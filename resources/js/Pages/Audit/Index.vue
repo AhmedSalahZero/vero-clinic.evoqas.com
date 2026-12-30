@@ -51,12 +51,12 @@ const evTone = (e) => (/deactivated|suspended/.test(e) ? 'bad' : /created|invite
             </tr></thead>
             <tbody>
                 <tr v-for="l in logs.data" :key="l.id">
-                    <td dir="ltr" style="text-align:start;white-space:nowrap">{{ l.at }}</td>
+                    <td dir="ltr" style="white-space:nowrap">{{ l.at }}</td>
                     <td><span class="bd nodot" :class="evTone(l.event)">{{ evName(l.event) }}</span></td>
                     <td>{{ l.description }}</td>
                     <td>{{ l.user ?? '—' }}</td>
                     <td v-if="platform">{{ l.company ? nm(l.company) : '—' }}</td>
-                    <td dir="ltr" class="mute" style="text-align:start">{{ l.ip }}</td>
+                    <td dir="ltr" class="mute">{{ l.ip }}</td>
                 </tr>
                 <tr v-if="!logs.data.length"><td :colspan="platform ? 6 : 5" class="mute" style="text-align:center;padding:32px">{{ t('no_activity') }}</td></tr>
             </tbody>

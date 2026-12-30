@@ -3,7 +3,9 @@ import { computed, ref } from 'vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import PageHeader from '@/Components/PageHeader.vue';
 import Card from '@/Components/Card.vue';
+import FieldError from '@/Components/FieldError.vue';
 import Icon from '@/Components/Icon.vue';
+import Modal from '@/Components/Modal.vue';
 import LineChart from '@/Components/LineChart.vue';
 import CreditSources from '@/Components/CreditSources.vue';
 import { useT } from '@/composables/useT';
@@ -223,7 +225,7 @@ const remove = (d) => router.delete(`/patients/${props.patient.id}/documents/${d
     </Card>
     <Card v-if="cur === 'bill' && packages.length" :title="t('pt_packages')" acc="teal" class="mb" pad0>
         <div class="tw"><table class="tbl dense"><tbody>
-            <tr v-for="k in packages" :key="k.id"><td><Link :href="`/packages/${k.id}`" class="b">{{ nm(k) }}</Link><span v-if="k.elsewhere" class="bd mute nodot" data-elsewhere style="margin-inline-start:6px">{{ nm(k.elsewhere) }}</span><div class="xs mute" dir="ltr" style="text-align:start">{{ k.number }}</div></td>
+            <tr v-for="k in packages" :key="k.id"><td><Link :href="`/packages/${k.id}`" class="b">{{ nm(k) }}</Link><span v-if="k.elsewhere" class="bd mute nodot" data-elsewhere style="margin-inline-start:6px">{{ nm(k.elsewhere) }}</span><div class="xs mute" dir="ltr">{{ k.number }}</div></td>
                 <td class="num" dir="ltr">{{ k.used }} / {{ k.total }}</td><td><span class="bd nodot" :class="{ active: 'ok', completed: 'mute', expired: 'warn', cancelled: 'bad' }[k.status]">{{ t('pk_state_' + k.status) }}</span></td></tr>
         </tbody></table></div>
     </Card>
@@ -233,7 +235,7 @@ const remove = (d) => router.delete(`/patients/${props.patient.id}/documents/${d
                 <thead><tr><th>{{ t('inv_col_no') }}</th><th class="num">{{ t('inv_col_total') }}</th><th class="num">{{ t('inv_col_patient_share') }}</th><th class="num">{{ t('inv_col_insurer_share') }}</th><th v-if="show_due" class="num">{{ t('inv_col_due') }}</th><th>{{ t('inv_col_status') }}</th></tr></thead>
                 <tbody>
                     <tr v-for="i in invoices" :key="i.id">
-                        <td><component :is="i.elsewhere ? 'span' : Link" :href="i.elsewhere ? undefined : `/invoices/${i.id}`" class="b" dir="ltr" style="text-align:start">{{ i.number ?? t('inv_no_number') }}</component><span v-if="i.elsewhere" class="bd mute nodot" data-elsewhere style="margin-inline-start:6px">{{ nm(i.elsewhere) }}</span><div class="xs mute" dir="ltr" style="text-align:start">{{ i.date }}</div></td>
+                        <td><component :is="i.elsewhere ? 'span' : Link" :href="i.elsewhere ? undefined : `/invoices/${i.id}`" class="b" dir="ltr">{{ i.number ?? t('inv_no_number') }}</component><span v-if="i.elsewhere" class="bd mute nodot" data-elsewhere style="margin-inline-start:6px">{{ nm(i.elsewhere) }}</span><div class="xs mute" dir="ltr">{{ i.date }}</div></td>
                         <td class="num" dir="ltr"><b>{{ money(i.total) }}</b> <span class="xs mute">{{ i.currency }}</span></td>
                         <td class="num" dir="ltr">{{ money(i.patient_share) }}</td>
                         <td class="num" dir="ltr">{{ i.insurer_share ? money(i.insurer_share) : '—' }}</td>
@@ -260,10 +262,11 @@ const remove = (d) => router.delete(`/patients/${props.patient.id}/documents/${d
         </Card>
         <button type="button" class="card dashed" @click="picker.click()"><Icon name="upload" />{{ t('pt_docs_upload') }}</button>
         <input ref="picker" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx" hidden @change="upload">
+        <FieldError of="file" />
         <div v-if="!documents.length" class="small mute" style="grid-column:1/-1">{{ t('pt_docs_none') }}</div>
     </div>
 
-    <div v-if="payerOpen" class="mb-back" @click.self="payerOpen = false">
+    <Modal v-if="payerOpen" @close="payerOpen = false">
         <form class="mdl" @submit.prevent="savePayer" novalidate>
             <div class="mh"><h3>{{ t('pt_payer_change') }} — {{ pn(patient) }}</h3><span class="sp"></span>
                 <button class="ib" type="button" :aria-label="t('close')" @click="payerOpen = false"><Icon name="x" /></button></div>
@@ -276,11 +279,11 @@ const remove = (d) => router.delete(`/patients/${props.patient.id}/documents/${d
                 <div class="form">
                     <template v-if="pf.payer_type !== 'cash'">
                         <div class="fld"><label>{{ t('pt_l_insurer') }}</label><select v-model="pf.insurer_id" class="inp"><option value="">{{ t('pt_insurer_pick') }}</option><option v-for="i in insurers" :key="i.id" :value="i.id">{{ nm(i) }}</option></select><div v-if="pf.errors.insurer_id" class="err">{{ pf.errors.insurer_id }}</div></div>
-                        <div class="fld"><label>{{ t('pt_l_member') }}</label><input v-model="pf.member_number" class="inp" dir="ltr"></div>
-                        <div class="fld"><label>{{ t('pt_l_card_exp') }}</label><input v-model="pf.card_expiry" class="inp" type="date" dir="ltr"></div>
+                        <div class="fld"><label>{{ t('pt_l_member') }}</label><input v-model="pf.member_number" class="inp" dir="ltr"><FieldError of="member_number" /></div>
+                        <div class="fld"><label>{{ t('pt_l_card_exp') }}</label><input v-model="pf.card_expiry" class="inp" type="date" dir="ltr"><FieldError of="card_expiry" /></div>
                     </template>
                     <div class="fld"><label>{{ t('pt_payer_effective') }}</label><input v-model="pf.starts_on" class="inp" type="date" dir="ltr" :max="today()"><div v-if="pf.errors.starts_on" class="err">{{ pf.errors.starts_on }}</div></div>
-                    <div class="fld full"><label>{{ t('pt_payer_note') }}</label><input v-model="pf.note" class="inp"></div>
+                    <div class="fld full"><label>{{ t('pt_payer_note') }}</label><input v-model="pf.note" class="inp"><FieldError of="note" /></div>
                     <label class="full row small" style="gap:10px;cursor:pointer"><span class="cb" :class="{ on: pf.correction }" role="checkbox" :aria-checked="pf.correction" tabindex="0" @click="pf.correction = !pf.correction" @keydown.space.prevent="pf.correction = !pf.correction"></span>{{ t('pt_payer_correction') }}</label>
                 </div>
             </div>
@@ -289,9 +292,9 @@ const remove = (d) => router.delete(`/patients/${props.patient.id}/documents/${d
                 <button class="btn" type="submit" :disabled="pf.processing">{{ t('save') }}</button>
             </div>
         </form>
-    </div>
+    </Modal>
 
-    <div v-if="adv" class="mb-back" @click.self="adv = false">
+    <Modal v-if="adv" @close="adv = false">
         <form class="mdl" @submit.prevent="submitAdvance" novalidate>
             <div class="mh"><h3>{{ t('pc_advance') }}</h3><span class="sp"></span><button class="ib" type="button" :aria-label="t('close')" @click="adv = false"><Icon name="x" /></button></div>
             <div class="mc">
@@ -301,25 +304,25 @@ const remove = (d) => router.delete(`/patients/${props.patient.id}/documents/${d
                     <div v-if="credit.currencies.extra.length" class="fld"><label>{{ t('py_currency') }}</label>
                         <select :value="af.currency" class="inp" @change="chooseAdvCurrency($event.target.value)"><option :value="credit.currencies.main">{{ credit.currencies.main }}</option><option v-for="c in credit.currencies.extra" :key="c" :value="c">{{ c }}</option></select></div>
                     <div v-if="af.currency && af.currency !== credit.currencies.main" class="fld"><label>{{ t('py_rate', { main: credit.currencies.main, code: af.currency }) }}</label><input v-model="af.exchange_rate" class="inp" type="number" min="0" step="0.0001" dir="ltr"><div v-if="af.errors.exchange_rate" class="err">{{ af.errors.exchange_rate }}</div></div>
-                    <div class="fld"><label>{{ t('py_reference') }}</label><input v-model="af.reference" class="inp" dir="ltr"></div>
+                    <div class="fld"><label>{{ t('py_reference') }}</label><input v-model="af.reference" class="inp" dir="ltr"><FieldError of="reference" /></div>
                 </div>
                 <div class="hint" style="margin-top:8px">{{ t('py_credit_hint') }}</div><div v-if="af.errors.shift" class="err">{{ af.errors.shift }}</div>
             </div>
             <div class="mf"><button class="btn line" type="button" @click="adv = false">{{ t('cancel') }}</button><button class="btn green" type="submit" :disabled="af.processing">{{ t('py_record') }}</button></div>
         </form>
-    </div>
+    </Modal>
 
-    <div v-if="rfd" class="mb-back" @click.self="rfd = false">
+    <Modal v-if="rfd" @close="rfd = false">
         <form class="mdl" @submit.prevent="submitRefund" novalidate>
             <div class="mh"><h3>{{ t('pc_refund') }}</h3><span class="sp"></span><button class="ib" type="button" :aria-label="t('close')" @click="rfd = false"><Icon name="x" /></button></div>
             <div class="mc">
                 <div class="chips" style="margin-bottom:12px"><button v-for="k in METHODS" :key="k" type="button" class="chip" :class="{ on: rf.method === k }" @click="rf.method = k">{{ t('py_m_' + k) }}</button></div>
                 <div class="form"><div class="fld"><label>{{ t('py_amount') }}</label><input v-model="rf.amount" class="inp" type="number" min="0" step="0.01" dir="ltr"><div v-if="rf.errors.amount" class="err">{{ rf.errors.amount }}</div></div>
-                    <div class="fld"><label>{{ t('py_reference') }}</label><input v-model="rf.reference" class="inp" dir="ltr"></div></div>
+                    <div class="fld"><label>{{ t('py_reference') }}</label><input v-model="rf.reference" class="inp" dir="ltr"><FieldError of="reference" /></div></div>
                 <div v-if="rf.errors.shift" class="err" style="margin-top:8px">{{ rf.errors.shift }}</div>
             </div>
             <div class="mf"><button class="btn line" type="button" @click="rfd = false">{{ t('cancel') }}</button><button class="btn red" type="submit" :disabled="rf.processing">{{ t('pc_refund') }}</button></div>
         </form>
-    </div>
+    </Modal>
 </template>
 

@@ -1,7 +1,7 @@
 /* 12 · print --------------------------------------------------------------- */
 @media print{
   :root{--bg:#fff}body{background:#fff}
-  .side,.top,.bnav,.ph .acts,.toolbar,.tabs,button.chip,a.chip,.pager .btn,.tbl .btn,#toast,.mb-back .mf,.no-print{display:none!important}
+  .side,.top,.bnav,.ph .acts,.toolbar,.tabs,button.chip,a.chip,.btn,#toast,.mb-back .mf,.no-print{display:none!important}
   .shell{display:block}.page{padding:0;max-width:none;animation:none}.paper{box-shadow:none;border:0;max-width:none;padding:0}
   .tile{box-shadow:none;break-inside:avoid}.card:not(:has(.tbl)){break-inside:avoid}.card,.tw{box-shadow:none}.tw,.tw-paper,.card.pad0{overflow:visible}
   .tbl{font-size:11.5px}.tbl th,.tbl.dense td,.tbl td{padding:5px 6px}.tbl th{position:static;white-space:normal}.tbl tr{break-inside:avoid}

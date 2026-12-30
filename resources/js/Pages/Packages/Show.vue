@@ -1,9 +1,11 @@
 <script setup>
 import { computed, ref } from 'vue';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
+import FieldError from '@/Components/FieldError.vue';
 import PageHeader from '@/Components/PageHeader.vue';
 import Card from '@/Components/Card.vue';
 import Icon from '@/Components/Icon.vue';
+import Modal from '@/Components/Modal.vue';
 import { useT } from '@/composables/useT';
 import { money, today } from '@/lib/format';
 
@@ -102,36 +104,36 @@ const accountTotal = (e, side) => e.lines.reduce((s, l) => s + l[side], 0);
         </div>
     </div>
 
-    <div v-if="giving" class="mb-back" @click.self="giving = false">
+    <Modal v-if="giving" @close="giving = false">
         <form class="mdl" @submit.prevent="give" novalidate>
             <div class="mh"><h3>{{ t('pk_session_title') }}</h3><span class="sp"></span><button class="ib" type="button" :aria-label="t('close')" @click="giving = false"><Icon name="x" /></button></div>
             <div class="mc">
                 <div class="form">
                     <div class="fld"><label>{{ t('pk_performed_on') }}</label><input v-model="sf.performed_on" class="inp" type="date" dir="ltr"><div v-if="sf.errors.performed_on" class="err">{{ sf.errors.performed_on }}</div></div>
                     <div class="fld"><label>{{ t('pk_doctor') }}</label><select v-model="sf.doctor_id" class="inp"><option value="">—</option><option v-for="d in doctors" :key="d.id" :value="d.id">{{ d.name }}</option></select></div>
-                    <div class="fld full"><label>{{ t('pk_notes') }}</label><input v-model="sf.notes" class="inp"></div>
+                    <div class="fld full"><label>{{ t('pk_notes') }}</label><input v-model="sf.notes" class="inp"><FieldError of="notes" /></div>
                 </div>
                 <div class="small mute" style="margin-top:10px">{{ t('pk_session_value', { amount: `${money(package.next_value)} ${currency}` }) }}</div>
                 <div v-if="sf.errors.package" class="err" style="margin-top:8px">{{ sf.errors.package }}</div>
             </div>
             <div class="mf"><button class="btn line" type="button" @click="giving = false">{{ t('cancel') }}</button><button class="btn green" type="submit" :disabled="sf.processing">{{ t('pk_record') }}</button></div>
         </form>
-    </div>
+    </Modal>
 
-    <div v-if="undoing" class="mb-back" @click.self="undoing = null">
+    <Modal v-if="undoing" @close="undoing = null">
         <form class="mdl" @submit.prevent="undo" novalidate>
             <div class="mh"><h3>{{ t('pk_void') }} — {{ t('pk_session_n', { n: undoing.number }) }}</h3><span class="sp"></span><button class="ib" type="button" :aria-label="t('close')" @click="undoing = null"><Icon name="x" /></button></div>
-            <div class="mc"><div class="fld"><label>{{ t('pk_void_reason') }}</label><input v-model="undoReason" class="inp" required></div></div>
+            <div class="mc"><div class="fld"><label>{{ t('pk_void_reason') }}</label><input v-model="undoReason" class="inp" required><FieldError of="reason package" /></div></div>
             <div class="mf"><button class="btn line" type="button" @click="undoing = null">{{ t('cancel') }}</button><button class="btn red" type="submit" :disabled="!undoReason.trim()">{{ t('pk_void_confirm') }}</button></div>
         </form>
-    </div>
+    </Modal>
 
-    <div v-if="cancelling" class="mb-back" @click.self="cancelling = false">
+    <Modal v-if="cancelling" @close="cancelling = false">
         <form class="mdl" @submit.prevent="cancel" novalidate>
             <div class="mh"><h3>{{ t('pk_cancel') }}</h3><span class="sp"></span><button class="ib" type="button" :aria-label="t('close')" @click="cancelling = false"><Icon name="x" /></button></div>
             <div class="mc"><div class="note" style="margin-bottom:12px"><Icon name="info" size="sm" /><span>{{ t('pk_cancel_note') }}</span></div>
-                <div class="fld"><label>{{ t('pk_cancel_reason') }}</label><input v-model="cancelReason" class="inp" required></div></div>
+                <div class="fld"><label>{{ t('pk_cancel_reason') }}</label><input v-model="cancelReason" class="inp" required><FieldError of="reason package" /></div></div>
             <div class="mf"><button class="btn line" type="button" @click="cancelling = false">{{ t('cancel') }}</button><button class="btn red" type="submit" :disabled="!cancelReason.trim()">{{ t('pk_cancel_confirm') }}</button></div>
         </form>
-    </div>
+    </Modal>
 </template>

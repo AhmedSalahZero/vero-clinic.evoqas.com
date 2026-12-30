@@ -5,6 +5,7 @@ import PageHeader from '@/Components/PageHeader.vue';
 import AuditorTabs from '@/Components/AuditorTabs.vue';
 import Card from '@/Components/Card.vue';
 import Icon from '@/Components/Icon.vue';
+import Modal from '@/Components/Modal.vue';
 import { useT } from '@/composables/useT';
 import { money } from '@/lib/format';
 
@@ -35,7 +36,7 @@ const partyName = (p) => (p ? nm(p) : null);
                     <thead><tr><th>{{ t('au_col_account') }}</th><th class="num">{{ t('au_col_debit') }}</th><th class="num">{{ t('au_col_credit') }}</th></tr></thead>
                     <tbody>
                         <tr v-for="(l, i) in entry.lines" :key="i" data-test="au-line">
-                            <td><Link :href="`/auditor/ledger/${l.code}`" class="b" dir="ltr" style="text-align:start">{{ l.code }}</Link> {{ nm(l) }}</td>
+                            <td><Link :href="`/auditor/ledger/${l.code}`" class="b" dir="ltr">{{ l.code }}</Link> {{ nm(l) }}</td>
                             <td class="num" dir="ltr">{{ l.debit ? money(l.debit) : '' }}</td><td class="num" dir="ltr">{{ l.credit ? money(l.credit) : '' }}</td>
                         </tr>
                         <tr><td><b>{{ t('au_total') }}</b></td><td class="num" dir="ltr"><b>{{ money(total('debit')) }}</b></td><td class="num" dir="ltr"><b>{{ money(total('credit')) }}</b></td></tr>
@@ -65,12 +66,12 @@ const partyName = (p) => (p ? nm(p) : null);
         </div>
     </div>
 
-    <div v-if="reversing" class="mb-back no-print" @click.self="reversing = false">
+    <Modal v-if="reversing" class="no-print" @close="reversing = false">
         <form class="mdl" @submit.prevent="doReverse" novalidate>
             <div class="mh"><h3>{{ t('au_reverse_title', { number: entry.number }) }}</h3><span class="sp"></span><button class="ib" type="button" :aria-label="t('close')" @click="reversing = false"><Icon name="x" /></button></div>
             <div class="mc"><p class="mute mb">{{ t('au_reverse_text') }}</p><div class="fld"><label>{{ t('au_reverse_reason') }}</label><input v-model="reason" class="inp" required data-test="au-reason"></div>
                 <div v-if="errors().reason" class="err" data-test="au-reverse-error">{{ errors().reason }}</div></div>
             <div class="mf"><button class="btn line" type="button" @click="reversing = false">{{ t('cancel') }}</button><button class="btn red" type="submit" :disabled="!reason.trim()" data-test="au-reverse-confirm">{{ t('au_reverse_confirm') }}</button></div>
         </form>
-    </div>
+    </Modal>
 </template>

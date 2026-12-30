@@ -7,13 +7,14 @@ import Icon from '@/Components/Icon.vue';
 import Tile from '@/Components/Tile.vue';
 import Person from '@/Components/Person.vue';
 import { useT } from '@/composables/useT';
+import { useTab } from '@/composables/useTab';
 import { money } from '@/lib/format';
 
 // Doctors & commissions: who earned what, what we owe each doctor, and how each is paid.
 const props = defineProps({ tab: String, doctors: Array, tiles: Object, recent: Array, currency: String, can_manage: Boolean });
 const { t, nm, pn } = useT();
 
-const cur = ref(props.tab);
+const [cur, openTab] = useTab(['st', 'ct'], props.tab);
 const run = () => router.post('/doctors/run', {}, { preserveScroll: true });
 
 const terms = (c) => {
@@ -41,8 +42,8 @@ const spec = (d) => (d.specialty ? nm(d, 'specialty') : '');
     </div>
 
     <div class="tabs">
-        <button type="button" :class="{ on: cur === 'st' }" data-tab="st" @click="cur = 'st'">{{ t('dc_tab_st') }}</button>
-        <button type="button" :class="{ on: cur === 'ct' }" data-tab="ct" @click="cur = 'ct'">{{ t('dc_tab_ct') }}</button>
+        <button type="button" :class="{ on: cur === 'st' }" data-tab="st" @click="openTab('st')">{{ t('dc_tab_st') }}</button>
+        <button type="button" :class="{ on: cur === 'ct' }" data-tab="ct" @click="openTab('ct')">{{ t('dc_tab_ct') }}</button>
     </div>
 
     <template v-if="cur === 'st'">

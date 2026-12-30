@@ -2,6 +2,7 @@
 .mb-back{position:fixed;inset:0;z-index:120;background:rgba(6,14,28,.55);backdrop-filter:blur(4px);display:flex;align-items:flex-start;justify-content:center;padding:6vh 16px;overflow:auto;animation:fadeb .18s}
 @keyframes fadeb{from{opacity:0}to{opacity:1}}
 .mdl{width:100%;max-width:640px;background:var(--card);border-radius:var(--r-l);box-shadow:var(--shadow-pop);border:1px solid var(--line);animation:up .22s ease-out}
+.mdl:focus{outline:none}
 .mdl.w{max-width:900px}.mdl.xw{max-width:1100px}.mdl.s{max-width:460px}
 @keyframes up{from{opacity:0;transform:translateY(16px) scale(.98)}to{opacity:1;transform:none}}
 .mdl .mh{display:flex;align-items:center;gap:12px;padding:18px 22px;border-bottom:1px solid var(--line)}.mdl .mh h3{font-size:17px;font-weight:700}

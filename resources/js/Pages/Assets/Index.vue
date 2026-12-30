@@ -3,17 +3,19 @@ import { reactive, ref } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import PageHeader from '@/Components/PageHeader.vue';
 import Card from '@/Components/Card.vue';
+import FieldError from '@/Components/FieldError.vue';
 import Icon from '@/Components/Icon.vue';
 import Pager from '@/Components/Pager.vue';
 import Tile from '@/Components/Tile.vue';
 import { useT } from '@/composables/useT';
+import { useTab } from '@/composables/useTab';
 import { money } from '@/lib/format';
 
 // Fixed assets: the register, and depreciation run for you each month.
 const props = defineProps({ assets: Object, filters: Object, tiles: Object, agreement: Object, month: String, preview: Object, runs: Array, latest_run: Number, financing: Object, tab: String, currency: String, this_month: String, can_depreciate: { type: Boolean, default: true } });   // depreciation charges every branch at once
 const { t, nm } = useT();
 
-const cur = ref(props.tab);
+const [cur, openTab] = useTab(['register', ...(props.can_depreciate ? ['depreciation'] : []), 'financing'], props.tab);
 const f = reactive({ q: props.filters.q, status: props.filters.status });
 let timer;
 const refresh = () => router.get('/assets', { q: f.q || undefined, status: f.status === 'active' ? undefined : f.status }, { preserveScroll: true, preserveState: true, replace: true });
@@ -46,14 +48,14 @@ const years = (a) => t('fa_years', { n: a.life_years });
     </div>
 
     <div class="tabs">
-        <button type="button" :class="{ on: cur === 'register' }" data-tab="register" @click="cur = 'register'">{{ t('fa_tab_register') }}</button>
-        <button v-if="can_depreciate" type="button" :class="{ on: cur === 'depreciation' }" data-tab="depreciation" @click="cur = 'depreciation'">{{ t('fa_tab_dep') }}<span v-if="preview.rows.length" class="cnt hot" style="margin-inline-start:6px">{{ preview.rows.length }}</span></button>
-        <button type="button" :class="{ on: cur === 'financing' }" data-tab="financing" @click="cur = 'financing'">{{ t('fa_tab_fin') }}</button>
+        <button type="button" :class="{ on: cur === 'register' }" data-tab="register" @click="openTab('register')">{{ t('fa_tab_register') }}</button>
+        <button v-if="can_depreciate" type="button" :class="{ on: cur === 'depreciation' }" data-tab="depreciation" @click="openTab('depreciation')">{{ t('fa_tab_dep') }}<span v-if="preview.rows.length" class="cnt hot" style="margin-inline-start:6px">{{ preview.rows.length }}</span></button>
+        <button type="button" :class="{ on: cur === 'financing' }" data-tab="financing" @click="openTab('financing')">{{ t('fa_tab_fin') }}</button>
     </div>
 
     <template v-if="cur === 'register'">
         <div class="toolbar">
-            <div class="sch"><Icon name="search" size="sm" class="ic" /><input v-model="f.q" class="inp" :placeholder="t('fa_search')" @input="typing"></div>
+            <div class="sch"><Icon name="search" size="sm" class="ic" /><input v-model="f.q" class="inp" :placeholder="t('fa_search')" :aria-label="t('fa_search')" @input="typing"></div>
             <div class="chips"><button v-for="s in ['active', 'disposed', 'all']" :key="s" type="button" class="chip" :class="{ on: f.status === s }" :data-status="s" @click="pickStatus(s)">{{ t('fa_s_' + s) }}</button></div>
         </div>
         <div class="tw">
@@ -118,7 +120,7 @@ const years = (a) => t('fa_years', { n: a.life_years });
     <template v-else>
         <Card :title="t('fa_dep_title')" acc="teal" data-card="run">
             <div class="row" style="gap:10px;align-items:flex-end;flex-wrap:wrap">
-                <div class="fld"><label>{{ t('fa_dep_month') }}</label><input v-model="month" class="inp" name="month" type="month" :max="this_month" dir="ltr" @change="showMonth"></div>
+                <div class="fld"><label>{{ t('fa_dep_month') }}</label><input v-model="month" class="inp" name="month" type="month" :max="this_month" dir="ltr" @change="showMonth"><FieldError of="month" /></div>
                 <button type="button" class="btn" data-act="run" :disabled="!preview.rows.length" @click="run"><Icon name="refresh" size="sm" />{{ t('fa_dep_run') }}</button>
             </div>
             <div class="hint" style="margin:8px 0">{{ t('fa_dep_hint') }}</div>
@@ -141,8 +143,8 @@ const years = (a) => t('fa_years', { n: a.life_years });
                         <td><span class="bd nodot" :class="r.status === 'posted' ? 'ok' : 'mute'">{{ t('fa_run_status_' + r.status) }}</span></td>
                         <td class="num"><button v-if="r.id === latest_run" type="button" class="btn ghost xs" data-act="ask-cancel" @click="cancelling = !cancelling">{{ t('fa_run_cancel') }}</button></td>
                     </tr>
-                    <tr v-if="cancelling && r.id === latest_run" data-cancel-form><td colspan="4"><div class="row" style="gap:8px"><input v-model="reason" class="inp" name="reason" :placeholder="t('fa_run_cancel_reason')">
-                        <button type="button" class="btn sm" data-act="cancel-run" :disabled="!reason.trim()" @click="cancelRun(r)">{{ t('fa_run_cancel_confirm') }}</button></div></td></tr>
+                    <tr v-if="cancelling && r.id === latest_run" data-cancel-form><td colspan="4"><div class="row" style="gap:8px"><input v-model="reason" class="inp" name="reason" :placeholder="t('fa_run_cancel_reason')" :aria-label="t('fa_run_cancel_reason')">
+                        <button type="button" class="btn sm" data-act="cancel-run" :disabled="!reason.trim()" @click="cancelRun(r)">{{ t('fa_run_cancel_confirm') }}</button></div><FieldError of="reason" /></td></tr>
                 </template>
                 <tr v-if="!runs.length"><td class="mute" style="text-align:center;padding:20px">{{ t('fa_none') }}</td></tr>
             </tbody></table></div>

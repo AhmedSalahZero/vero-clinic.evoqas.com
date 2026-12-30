@@ -1,6 +1,7 @@
 <script setup>
 import { computed, reactive, ref } from 'vue';
 import { Head, Link, useForm } from '@inertiajs/vue3';
+import FieldError from '@/Components/FieldError.vue';
 import PageHeader from '@/Components/PageHeader.vue';
 import Card from '@/Components/Card.vue';
 import Icon from '@/Components/Icon.vue';
@@ -48,7 +49,7 @@ const submit = () => {
                     <div class="fld"><label>{{ t('ins_cf_start') }}</label><input v-model="form.starts_on" class="inp" type="date" dir="ltr" required><div v-if="form.errors.starts_on" class="err">{{ form.errors.starts_on }}</div></div>
                     <div class="fld"><label>{{ t('ins_cf_end') }}</label><input v-model="form.ends_on" class="inp" type="date" dir="ltr"><div v-if="form.errors.ends_on" class="err">{{ form.errors.ends_on }}</div></div>
                     <div class="fld"><label>{{ t('ins_cf_copay') }}</label><input v-model="form.copay_percent" class="inp" type="number" min="0" max="100" step="0.01" dir="ltr"><div v-if="form.errors.copay_percent" class="err">{{ form.errors.copay_percent }}</div></div>
-                    <div class="fld full"><label>{{ t('ins_l_notes') }}</label><textarea v-model="form.notes" class="inp"></textarea></div>
+                    <div class="fld full"><label>{{ t('ins_l_notes') }}</label><textarea v-model="form.notes" class="inp"></textarea><FieldError of="notes" /></div>
                 </div>
                 <div class="setup-row">
                     <div style="flex:1"><div class="t">{{ t('ins_cf_unlisted') }}</div><div class="small mute">{{ t('ins_cf_unlisted_hint') }}</div></div>
@@ -62,7 +63,7 @@ const submit = () => {
 
             <Card :title="t('ins_cf_prices')" :sub="t('ins_cf_prices_sub')" acc="teal" pad0>
                 <div class="toolbar" style="padding:14px 16px 0">
-                    <div class="sch"><Icon name="search" size="sm" class="ic" /><input v-model="q" class="inp" :placeholder="t('ins_cf_search')"></div>
+                    <div class="sch"><Icon name="search" size="sm" class="ic" /><input v-model="q" class="inp" :placeholder="t('ins_cf_search')" :aria-label="t('ins_cf_search')"></div>
                     <button type="button" class="btn ghost sm" @click="setAll(true)">{{ t('ins_cf_tick_all') }}</button>
                     <button type="button" class="btn ghost sm" @click="setAll(false)">{{ t('ins_cf_untick') }}</button>
                     <span class="sp"></span>
@@ -77,7 +78,7 @@ const submit = () => {
                                 <td><span class="cb" :class="{ on: r.listed }" role="checkbox" :aria-checked="r.listed" tabindex="0" @click="r.listed = !r.listed" @keydown.space.prevent="r.listed = !r.listed"></span></td>
                                 <td><b>{{ nm(r) }}</b> <span class="xs mute" dir="ltr">{{ r.code }}</span><div class="xs mute">{{ t('sv_cat_' + r.category) }}</div></td>
                                 <td class="num" dir="ltr">{{ money(r.standard) }}</td>
-                                <td class="num"><input v-model="r.price" class="inp sm" style="width:110px;text-align:end" type="number" min="0" step="0.01" dir="ltr" :disabled="!r.listed" :placeholder="money(r.standard)"></td>
+                                <td class="num"><input v-model="r.price" class="inp sm" style="width:110px;text-align:end" type="number" min="0" step="0.01" dir="ltr" :disabled="!r.listed" :placeholder="money(r.standard)" :aria-label="nm(r)"></td>
                                 <td><button type="button" class="sw" :class="{ on: r.covered }" role="switch" :aria-checked="r.covered" :aria-label="t('ins_cf_col_covered')" :disabled="!r.listed" @click="r.covered = !r.covered"></button></td>
                                 <td><button type="button" class="sw" :class="{ on: r.needs_approval && r.covered }" role="switch" :aria-checked="r.needs_approval && r.covered" :aria-label="t('ins_cf_col_approval')" :disabled="!r.listed || !r.covered" @click="r.needs_approval = !r.needs_approval"></button></td>
                             </tr>
@@ -85,6 +86,7 @@ const submit = () => {
                         </tbody>
                     </table>
                 </div>
+                <FieldError of="items" />
             </Card>
         </div>
 

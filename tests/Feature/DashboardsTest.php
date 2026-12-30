@@ -304,6 +304,15 @@ class DashboardsTest extends TestCase
         $this->assertSame(1, $d['attention'][0]['count']);
     }
 
+    /** 140 charged less 40 that can be claimed back: the tile says what the VAT page says. */
+    public function test_the_vat_the_accountant_sees_is_what_the_vat_page_says(): void
+    {
+        $this->signIn(UserRole::Accountant);
+        \App\Services\JournalService::post($this->company->id, today(), 'VAT charged and paid', [['account' => '1010', 'debit' => 100, 'credit' => 0], ['account' => '1150', 'debit' => 40, 'credit' => 0], ['account' => '2100', 'debit' => 0, 'credit' => 140]]);
+
+        $this->assertTrue($this->near(100, $this->dash()['tiles']['vat']['value']));
+    }
+
     // ── the accountant ──────────────────────────────────────────────────
 
     public function test_the_accountant_sees_the_position_of_the_books_and_the_month_end_checklist(): void

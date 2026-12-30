@@ -168,6 +168,32 @@ class BillsTest extends TestCase
         $this->assertEqualsWithDelta(870, $this->ledger('1000'), 0.001);     // 2000 - 400 - 730
     }
 
+    /** The accountant has no branch of his own: the payment used to land on the first branch, whichever branch the bill was of. */
+    public function test_a_payment_is_posted_on_the_branch_of_the_bill(): void
+    {
+        $this->signIn(UserRole::Accountant);
+        $second = Branch::create(['company_id' => $this->company->id, 'name' => 'Heliopolis', 'code' => 'HEL']);
+        $this->fund('bank', 5000);
+        $this->fund('cash', 5000);                                                   // in the first branch only
+        $b = $this->recorded(['branch_id' => $second->id]);
+
+        $this->payIt($b, ['paid_from' => 'cash'])->assertSessionHasErrors('amount');
+        $this->payIt($b, ['paid_from' => 'bank'])->assertSessionHasNoErrors();
+
+        $p = SupplierPayment::firstOrFail();
+        $this->assertSame([$second->id, $second->id], [$p->branch_id, \App\Models\JournalEntry::findOrFail($p->journal_entry_id)->branch_id]);
+    }
+
+    public function test_the_bill_page_shows_the_cash_of_the_branch_that_pays_it(): void
+    {
+        $this->signIn(UserRole::Accountant);
+        $second = Branch::create(['company_id' => $this->company->id, 'name' => 'Heliopolis', 'code' => 'HEL']);
+        $this->fund('cash', 5000);
+        $bill = $this->recorded(['branch_id' => $second->id]);
+
+        $this->get("/bills/{$bill->id}")->assertInertia(fn (\Inertia\Testing\AssertableInertia $p) => $p->where('balances.cash', 0));
+    }
+
     public function test_one_cannot_pay_more_than_is_owed(): void
     {
         $this->signIn(UserRole::Owner);

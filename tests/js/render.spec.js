@@ -27,7 +27,7 @@ vi.mock('@inertiajs/vue3', async () => {
     return {
         Head: vue.defineComponent({ setup: () => () => null }),
         Link: link,
-        router: { post: call, patch: call, put: call, delete: call, get: call, visit: call, reload: (o) => call(null, null, o), on() {} },
+        router: { post: call, patch: call, put: call, delete: call, get: call, visit: call, replace: (o) => call(o.url, null, o), reload: (o) => call(null, null, o), on() {} },
         usePage: () => ({ url: '/dashboard', props: { locale: state.locale, dir: state.locale === 'ar' ? 'rtl' : 'ltr', ui: ui[state.locale], nav, auth: { user: owner }, branches: { list: [{ id: 1, name: 'Main' }] }, flash: {} } }),
         useForm: (data) => vue.reactive({ ...data, errors: {}, processing: false, post: send, patch: send, put: send, delete: send, get: send, reset() {}, clearErrors() {}, setError() {}, transform() { return this; } }),
     };

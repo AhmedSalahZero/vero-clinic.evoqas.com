@@ -589,6 +589,65 @@ class InvoicesTest extends TestCase
         $this->assertEquals(150, $balance, 'the books show the edited invoice only');
     }
 
+    /** November is over and its VAT may be filed: the invoice stays there as it was, and the corrected one is of the day of the correction. */
+    public function test_an_invoice_of_an_earlier_month_is_corrected_on_a_new_one_dated_today(): void
+    {
+        $this->company->update(['features' => ['vat' => true], 'settings' => ['vat_rate' => 14]]);
+        $this->as(UserRole::Owner);
+        $s = $this->service(1000, 'cons', true);
+        $invoice = $this->draft($this->patient(), [[$s, 1]]);
+        $this->issue($invoice);
+        $this->assertEquals(1140, $invoice->fresh()->total);
+
+        $asks = fn (bool $yes) => $this->get("/invoices/{$invoice->id}")->assertInertia(fn (Assert $p) => $p->where('invoice.number', $invoice->fresh()->number)->where('can.makes_new', $yes));
+        $asks(false);
+        Carbon::setTestNow('2026-12-03 10:00:00');
+        $asks(true);
+        Cache::flush();
+        $this->post("/invoices/{$invoice->id}/draft")->assertSessionHasNoErrors();
+
+        $old = $invoice->fresh();
+        $new = Invoice::query()->latest('id')->firstOrFail();
+        $this->assertSame(['cancelled', 'draft'], [$old->status, $new->status]);
+        $this->assertNotSame($old->id, $new->id);
+        $this->assertNull($new->number);
+        $this->assertSame('2026-12-03', $new->invoice_date->toDateString());
+        $this->assertEquals(1140, $new->total);
+        $this->issue($new)->assertSessionHasNoErrors();
+
+        $vat = fn (int $month) => \App\Services\TaxService::vatMonth($this->company->id, 2026, $month);
+        $this->assertEqualsWithDelta(140, $vat(11)['charged'] - $vat(11)['given_back'], 0.001, 'November was sold once');
+        $this->assertEqualsWithDelta(0, $vat(12)['charged'] - $vat(12)['given_back'], 0.001, 'December gives it back and sells it again');
+        $this->assertEqualsWithDelta(1000, $vat(11)['taxable_sales'], 0.001);
+        $this->assertEqualsWithDelta(1000, $vat(12)['taxable_sales'], 0.001);
+        $this->assertEqualsWithDelta(1000, $vat(12)['credit_notes_base'], 0.001);
+    }
+
+    /** Set back to draft at the end of November and issued in December: November may be filed by then, so it is corrected in December as well. */
+    public function test_a_draft_left_over_from_an_earlier_month_is_issued_as_a_new_invoice_of_today(): void
+    {
+        $this->company->update(['features' => ['vat' => true], 'settings' => ['vat_rate' => 14]]);
+        $this->as(UserRole::Owner);
+        $invoice = $this->draft($this->patient(), [[$this->service(1000, 'cons', true), 1]]);
+        $this->issue($invoice);
+        Carbon::setTestNow('2026-11-30 10:00:00');
+        Cache::flush();
+        $this->post("/invoices/{$invoice->id}/draft")->assertSessionHasNoErrors();
+        Carbon::setTestNow('2026-12-03 10:00:00');
+        Cache::flush();
+        $this->post('/tax/file', ['month' => '2026-11'])->assertSessionHasNoErrors();
+
+        $this->issue($invoice)->assertSessionHasNoErrors();
+
+        $new = Invoice::query()->latest('id')->firstOrFail();
+        $this->assertSame(['cancelled', 'issued', '2026-12-03'], [$invoice->fresh()->status, $new->status, $new->invoice_date->toDateString()]);
+        $vat = fn (int $month) => \App\Services\TaxService::vatMonth($this->company->id, 2026, $month);
+        $this->assertEqualsWithDelta(0, $vat(11)['charged'] - $vat(11)['given_back'], 0.001);
+        $this->assertEqualsWithDelta(140, $vat(12)['charged'] - $vat(12)['given_back'], 0.001);
+        $this->assertEqualsWithDelta(0, $vat(11)['taxable_sales'], 0.001);
+        $this->assertEqualsWithDelta(1000, $vat(12)['taxable_sales'], 0.001);
+    }
+
     public function test_a_correction_made_on_a_later_day_is_dated_that_day_and_the_original_stays_put(): void
     {
         $this->as(UserRole::Cashier);

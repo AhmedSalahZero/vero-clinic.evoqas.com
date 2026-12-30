@@ -101,6 +101,21 @@ export const nameless = (page, inside = 'body') => page.evaluate((inside) => {
     return out;
 }, inside);
 
+/** Numbers, dates and codes of a table that do not stand under their heading. */
+export const columns = (page) => page.evaluate(() => {
+    const box = (el) => { const r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect(); };
+    const out = new Set();
+    for (const table of document.querySelectorAll('.tbl')) {
+        const heads = [...(table.tHead?.rows[0]?.cells ?? [])];
+        for (const row of table.tBodies[0]?.rows ?? []) if (row.cells.length === heads.length) for (const [i, cell] of [...row.cells].entries()) {
+            if (!heads[i].innerText.trim() || !cell.innerText.trim() || !(cell.matches('.num, [dir=ltr]') || cell.querySelector('[dir=ltr]'))) continue;
+            const a = box(heads[i]), b = box(cell);
+            if (a.width && b.width && Math.abs(a.left - b.left) > 3 && Math.abs(a.right - b.right) > 3) out.add(`${heads[i].innerText.trim()}: ${cell.innerText.trim().split('\n')[0].slice(0, 25)}`);
+        }
+    }
+    return [...out];
+});
+
 /** Texts that are too close to the colour behind them to be read (less than 3 to 1; pictures and gradients are left out). */
 export const contrast = (page, least = 3) => page.evaluate((least) => {
     const paint = document.createElement('canvas').getContext('2d', { willReadFrequently: true });

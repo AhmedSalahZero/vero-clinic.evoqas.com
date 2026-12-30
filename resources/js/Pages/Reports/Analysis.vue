@@ -11,7 +11,7 @@ const props = defineProps({ report: Object, tabs: Array, filters: Object, branch
 const { t, nm } = useT();
 
 const f = reactive({ from: props.filters.from, to: props.filters.to, branch: props.filters.branch });
-const go = (extra = {}) => router.get(`/reports/${props.report.tab}`, { from: f.from, to: f.to, branch: f.branch || undefined, ...extra }, { preserveScroll: true, preserveState: true, replace: true });
+const go = (extra = {}) => router.get(`/reports/${props.report.tab}`, { from: f.from, to: f.to, branch: f.branch || 'all', ...extra }, { preserveScroll: true, preserveState: true, replace: true });
 const pad = (n) => String(n).padStart(2, '0');
 const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const preset = (k) => {
@@ -21,7 +21,7 @@ const preset = (k) => {
     f.from = ymd(r[0]); f.to = ymd(r[1]);
     go();
 };
-const query = (extra = {}) => new URLSearchParams({ from: f.from, to: f.to, ...(f.branch ? { branch: f.branch } : {}), ...extra }).toString();
+const query = (extra = {}) => new URLSearchParams({ from: f.from, to: f.to, branch: f.branch || 'all', ...extra }).toString();
 const url = () => `/reports/${props.report.tab}?${query({ export: 'xlsx' })}`;
 const tabHref = (k) => `/reports/${k}?${query()}`;
 const print = () => window.print();
@@ -36,7 +36,7 @@ const print = () => window.print();
     </PageHeader>
 
     <div class="chips no-print" style="margin-bottom:12px" data-tabs>
-        <Link v-for="k in tabs" :key="k" :href="tabHref(k)" class="chip" :class="{ on: k === report.tab }" :data-tab="k">{{ t('an_tab_' + k) }}</Link>
+        <Link v-for="k in tabs" :key="k" :href="tabHref(k)" preserve-scroll preserve-state class="chip" :class="{ on: k === report.tab }" :data-tab="k">{{ t('an_tab_' + k) }}</Link>
     </div>
 
     <div class="card no-print" style="margin-bottom:16px" data-filters>

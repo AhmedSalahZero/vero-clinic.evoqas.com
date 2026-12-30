@@ -541,6 +541,8 @@ class ClaimsTest extends TestCase
         $this->assertEquals(400, $w->amount);
         $this->assertSame('Insurer will not pay', $w->reason);
         $this->assertEquals([['1110', 0.0, 400.0], ['5920', 400.0, 0.0]], $this->linesOf($w->journal_entry_id));
+        $this->assertNotNull($b->branch_id);
+        $this->assertSame($b->branch_id, \App\Models\JournalEntry::findOrFail($w->journal_entry_id)->branch_id, 'the loss is of the branch of the invoice');
         $claim->refresh();
         $this->assertSame('settled', $claim->status);
         $this->assertEquals(400, $claim->written_off_amount);

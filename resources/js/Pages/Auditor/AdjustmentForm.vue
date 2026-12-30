@@ -48,9 +48,9 @@ const err = computed(() => form.errors.lines || form.errors.files || form.errors
 
         <div class="tw mt"><table class="tbl dense"><thead><tr><th>{{ t('ce_f_account') }}</th><th class="num">{{ t('ce_f_debit') }}</th><th class="num">{{ t('ce_f_credit') }}</th><th></th></tr></thead><tbody>
             <tr v-for="(l, i) in form.lines" :key="i" data-test="ce-line">
-                <td><select v-model="l.account_code" class="inp" style="min-width:150px" data-test="ce-account"><option value=""></option><option v-for="a in accounts" :key="a.code" :value="a.code">{{ a.code }} · {{ nm(a) }}</option></select></td>
-                <td><input v-model="l.debit" class="inp" style="min-width:110px" type="number" step="0.01" min="0" dir="ltr" data-test="ce-debit" @input="onDebit(l, $event)"></td>
-                <td><input v-model="l.credit" class="inp" style="min-width:110px" type="number" step="0.01" min="0" dir="ltr" data-test="ce-credit" @input="onCredit(l, $event)"></td>
+                <td><select v-model="l.account_code" class="inp" :aria-label="t('ce_f_account')" style="min-width:150px" data-test="ce-account"><option value=""></option><option v-for="a in accounts" :key="a.code" :value="a.code">{{ a.code }} · {{ nm(a) }}</option></select></td>
+                <td><input v-model="l.debit" class="inp" :aria-label="t('ce_f_debit')" style="min-width:110px" type="number" step="0.01" min="0" dir="ltr" data-test="ce-debit" @input="onDebit(l, $event)"></td>
+                <td><input v-model="l.credit" class="inp" :aria-label="t('ce_f_credit')" style="min-width:110px" type="number" step="0.01" min="0" dir="ltr" data-test="ce-credit" @input="onCredit(l, $event)"></td>
                 <td><button v-if="form.lines.length > 2" type="button" class="btn sm line" data-test="ce-remove" @click="remove(i)">{{ t('ce_remove_line') }}</button></td>
             </tr>
             <tr><td><b>{{ t('ce_total') }}</b></td><td class="num" dir="ltr" data-test="ce-total-debit">{{ money(debit) }}</td><td class="num" dir="ltr" data-test="ce-total-credit">{{ money(credit) }}</td><td></td></tr>

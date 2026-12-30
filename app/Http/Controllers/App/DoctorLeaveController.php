@@ -35,7 +35,7 @@ class DoctorLeaveController extends Controller
         $this->doctor($user);
         abort_unless($leave->user_id === $user->id, 404);
 
-        $leave->delete();
+        abort_unless(DoctorLeave::query()->whereKey($leave->id)->delete(), 404);         // two presses at once: only one removes it
 
         Audit::record('doctor.leave_removed', "Leave removed for {$user->name}", $user, ['starts_on' => $leave->starts_on->toDateString(), 'ends_on' => $leave->ends_on->toDateString()]);
 

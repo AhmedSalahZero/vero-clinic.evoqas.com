@@ -4,7 +4,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { as, BASE, check, finish, guest, OUT, SIZES } from './kit.mjs';
-import { contrast, layout, nameless } from './layout.mjs';
+import { columns as columnsOff, contrast, layout, nameless } from './layout.mjs';
 import { db, pages, PEOPLE, prepare, records, ROOT } from './pages.mjs';
 
 await prepare(as);
@@ -60,6 +60,8 @@ async function act(page, name, el, run, { wait = 0, moves = false } = {}) {
     check(`${name}: no error`, page.failed.length === 0, page.failed.join(', '));
     page.failed.length = 0;
 }
+const listTop = (page) => page.locator('main .pager').evaluate((p) => Math.round(p.parentElement.getBoundingClientRect().top));
+const atTop = async (page) => { const y = await listTop(page); return y >= 60 && y < 700; };   // under the bar at the top
 const main = (page) => page.locator('main').innerText();
 const other = (a, b) => { const x = a.split('\n'), y = b.split('\n'), i = x.findIndex((l, k) => l !== y[k]); return i < 0 ? '' : `"${x[i]}" became "${y[i]}"`; };
 const same = async (page, name) => {   // reload, and away and back
@@ -140,7 +142,8 @@ const lists = async (lang) => {
         const count = await total(page), first = await rows(page), pager = page.locator('main .pager a');
         check(`${name}: has a second page to try`, await pager.count() === 1, `${count} rows`);
         if (await pager.count()) {
-            await act(page, `${name} next page`, pager.last(), (p) => p.click());
+            await act(page, `${name} next page`, pager.last(), (p) => p.click(), { moves: true });
+            check(`${name} next page: starts at the top of the list`, await atTop(page), await listTop(page));
             const second = await rows(page);
             check(`${name} next page: other rows, same count`, second.length > 0 && !second.some((r) => first.includes(r) && !path.includes('a')) && second.join() !== first.join() && await total(page) === count, second.length);
             check(`${name} next page: is in the address`, new URL(page.url()).searchParams.get('page') === '2', page.url());
@@ -178,7 +181,7 @@ const periods = async () => {
         ['Tax/Index', '/tax', 'withholding', '[data-test=tx-tab-wht]', /tab=wht/], ['Tax/Index', '/tax', 'month before', '[data-test=tx-prev]', /month=\d{4}-\d\d/], ['Tax/Index', '/tax', 'month after', '[data-test=tx-next]', /month=\d{4}-\d\d/],
         ['MonthEnd/Index', '/month-end', 'year before', '[data-test=me-prev]', /year=\d{4}/], ['MonthEnd/Index', '/month-end', 'year after', '[data-test=me-next]', /year=\d{4}/], ['MonthEnd/Index', '/month-end', 'March', '[data-test=me-month-3]', /month=\d{4}-03/],
         ...['month', 'last_month', 'quarter', 'year', 'last_year'].map((k) => ['Statements/Index', '/statements', k, `[data-test=st-preset-${k}]`, /from=.*to=/]), ...['bs', 'cf', 'pl'].map((k) => ['Statements/Index', '/statements', `tab ${k}`, `[data-test=st-tab-${k}]`, new RegExp(`tab=${k}`)]),
-        ...['month', 'last_month', 'quarter', 'year', 'last_year'].map((k) => ['Reports/Analysis', '/reports/revenue', k, `[data-preset=${k}]`, /from=.*to=/]), ['Reports/Analysis', '/reports/revenue?from=2026-03-01&to=2026-04-30', 'another report', '[data-tab=cash]', /cash\?from=2026-03-01&to=2026-04-30/],
+        ...['month', 'last_month', 'quarter', 'year', 'last_year'].map((k) => ['Reports/Analysis', '/reports/revenue', k, `[data-preset=${k}]`, /from=.*to=/]), ['Reports/Analysis', '/reports/revenue?from=2026-03-01&to=2026-04-30', 'another report', '[data-tab=cash]', /cash\?.*from=2026-03-01&to=2026-04-30/],
         ['Appointments/Index', '/appointments', 'week', '.seg button:nth-child(2)', /view=week/], ['Appointments/Index', '/appointments', 'next day', '.datenav .ib:last-of-type', /date=/], ['Appointments/Index', '/appointments', 'day before', '.datenav .ib:first-of-type', /date=/],
         ['Attendance/Index', '/attendance', 'month before', '[data-act=prev]', /month=/], ['Attendance/Index', '/attendance', 'month after', '[data-act=next]', /month=/],
         ['Claims/Index', '/claims', 'ageing', '.tabs button:nth-child(2)', /tab=aging/], ['Packages/Index', '/packages', 'catalogue', '.tabs button:nth-child(2)', /tab=catalog/],
@@ -213,7 +216,8 @@ const periods = async () => {
     check('journal search: finds the entries', await total(page) === want && want > 0, `${await total(page)} of ${want}`);
     await open(page, `/auditor/journal?from=2026-01-01`);
     const first = await rows(page);
-    await act(page, 'journal next page', page.locator('main .pager a').last(), (b) => b.click());
+    await act(page, 'journal next page', page.locator('main .pager a').last(), (b) => b.click(), { moves: true });
+    check('journal next page: starts at the top of the list', await atTop(page), await listTop(page));
     check('journal next page: other rows', (await rows(page)).join() !== first.join() && /from=2026-01-01/.test(page.url()), page.url());
     did('Auditor/Journal', 'search'); did('Auditor/Journal', 'pager');
     // issuing statements starts from the period on the screen
@@ -336,6 +340,7 @@ const print = async (lang) => {
                 if (await b.count()) { await b.click(); await page.waitForTimeout(300); }
                 await page.locator('.mdl .mf .btn').last().click();
             } else await page.locator('main button', { hasText: /طباعة|PDF|Print/i }).first().click();
+            await page.waitForFunction(() => window.printed, null, { timeout: 15000 }).catch(() => {});   // a list is loaded whole first
             check(`${name}: opens the printer window once`, await page.evaluate(() => window.printed) === 1, await page.evaluate(() => window.printed));
             await page.setViewportSize({ width: 794, height: 1123 }); await page.emulateMedia({ media: 'print' }); await page.waitForTimeout(150);
             const bars = await page.evaluate(() => [...document.querySelectorAll('.side, .top, .bnav, .ph .acts, button, .btn, .toolbar, .pager a')].filter((e) => e.checkVisibility() && e.getBoundingClientRect().width).map((e) => `${e.className} ${e.innerText.trim().slice(0, 20)}`));
@@ -444,7 +449,7 @@ const keyboard = async () => {
     }
     // the names of fields and buttons, on every screen
     const seen = new Map();
-    for (const p of PAGES.filter((x) => x.who.includes('owner'))) { await open(page, p.path); for (const b of await nameless(page)) seen.set(b, [...(seen.get(b) ?? []), p.name]); }
+    for (const p of PAGES.filter((x) => x.who.includes('owner'))) { await open(page, p.path); for (const b of await nameless(page)) seen.set(b, [...(seen.get(b) ?? []), p.name]); const off = await columnsOff(page); check(`${p.name}: numbers stand under their headings`, off.length === 0, off.slice(0, 5).join(' | ')); }
     const kinds = {}; for (const [b, where] of seen) (kinds[b.split(':')[0]] ??= []).push(...where.map((w) => `${w} ${b.split(':').slice(1).join(':').trim()}`));
     for (const k of ['button or link without a name', 'picture without alt', 'field not tied to its label']) check(`all screens: no ${k}`, !kinds[k], `${kinds[k]?.length} times on ${new Set(kinds[k]?.map((x) => x.split(' ')[0])).size} screens, like ${kinds[k]?.slice(0, 6).join(' | ')}`);
     await page.context().close();

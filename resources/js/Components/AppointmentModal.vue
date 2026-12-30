@@ -1,7 +1,9 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useForm } from '@inertiajs/vue3';
+import FieldError from '@/Components/FieldError.vue';
 import Icon from '@/Components/Icon.vue';
+import Modal from '@/Components/Modal.vue';
 import PatientPicker from '@/Components/PatientPicker.vue';
 import { useT } from '@/composables/useT';
 
@@ -77,7 +79,7 @@ const title = computed(() => (editing ? t('ap_form_edit') : t('ap_form_title')))
 </script>
 
 <template>
-    <div class="mb-back" @click.self="emit('close')">
+    <Modal @close="emit('close')">
         <form class="mdl" @submit.prevent="submit" novalidate>
             <div class="mh"><h3>{{ title }}</h3><span class="sp"></span>
                 <button class="ib" type="button" :aria-label="t('close')" @click="emit('close')"><Icon name="x" /></button></div>
@@ -102,7 +104,7 @@ const title = computed(() => (editing ? t('ap_form_edit') : t('ap_form_title')))
                     <div v-if="!branchLocked" class="fld"><label>{{ t('ap_branch') }}</label>
                         <select v-model="form.branch_id" class="inp"><option v-for="b in branch_list" :key="b.id" :value="b.id">{{ nm(b) }}</option></select></div>
 
-                    <div class="fld full"><label>{{ t('ap_notes') }}</label><textarea v-model="form.notes" class="inp" :placeholder="t('ap_notes_ph')"></textarea></div>
+                    <div class="fld full"><label>{{ t('ap_notes') }}</label><textarea v-model="form.notes" class="inp" :placeholder="t('ap_notes_ph')"></textarea><FieldError of="notes" /></div>
 
                     <div class="full">
                         <label class="row small" style="gap:10px;cursor:pointer"><span class="sw" :class="{ on: form.reminder }" role="switch" :aria-checked="form.reminder" tabindex="0"
@@ -128,5 +130,5 @@ const title = computed(() => (editing ? t('ap_form_edit') : t('ap_form_title')))
                 <button class="btn" type="submit" :disabled="!canSave">{{ editing ? t('ap_save_btn') : t('ap_book_btn') }}</button>
             </div>
         </form>
-    </div>
+    </Modal>
 </template>

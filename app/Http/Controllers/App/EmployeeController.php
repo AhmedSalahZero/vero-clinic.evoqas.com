@@ -234,8 +234,8 @@ class EmployeeController extends Controller
         $this->mustEdit();
         abort_unless($document->employee_id === $employee->id, 404);
 
+        abort_unless(EmployeeDocument::query()->whereKey($document->id)->delete(), 404);   // two presses at once: only one removes it
         Storage::disk('local')->delete($document->path);
-        $document->delete();
         Audit::record('employee.document_removed', "Removed a document of {$employee->code}", $employee, ['name' => $document->name]);
 
         return back()->with('success', __('ui.em_doc_removed'));

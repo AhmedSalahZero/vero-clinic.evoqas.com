@@ -359,7 +359,7 @@ class PaymentsTest extends TestCase
     public function test_cash_cannot_be_paid_out_when_the_ledger_does_not_hold_it(): void
     {
         $this->signIn(UserRole::Cashier);
-        $this->openShift(100);                                                                      // a float in the drawer
+        $this->openShift();
         $patient = $this->patient();
         $this->post("/patients/{$patient->id}/advances", ['method' => 'card', 'amount' => 1000]);   // the credit was paid by card: the cash account is empty
 
@@ -372,6 +372,62 @@ class PaymentsTest extends TestCase
 
         Cache::flush();
         $this->post("/patients/{$patient->id}/credit-refunds", ['method' => 'card', 'amount' => 400])->assertSessionHasNoErrors();   // the card payment put 1,000 in the bank, so a bank refund is fine
+    }
+
+    public function test_the_float_of_a_shift_is_cash_that_the_books_hold_and_no_other_drawer_has(): void
+    {
+        $this->signIn(UserRole::Cashier);
+        $this->post('/cashier/shifts', ['opening_float' => 500])->assertSessionHasErrors('opening_float');
+        $this->openShift(0);
+        $this->post("/patients/{$this->patient()->id}/advances", ['method' => 'cash', 'amount' => 800])->assertSessionHasNoErrors();
+
+        $this->signIn(UserRole::Cashier);
+        Cache::flush();
+        $this->post('/cashier/shifts', ['opening_float' => 100])->assertSessionHasErrors('opening_float');      // the 800 are in the first drawer
+
+        $first = CashierShift::query()->firstOrFail();
+        $this->actingAs($first->cashier);
+        Cache::flush();
+        $this->post("/cashier/shifts/{$first->id}/close", ['counted_cash' => 800])->assertSessionHasNoErrors();
+        Cache::flush();
+        $this->post('/cashier/shifts', ['opening_float' => 800.01])->assertSessionHasErrors('opening_float');
+        $this->assertEquals(800, $this->openShift(800)->opening_float);
+    }
+
+    /** 500 collected and 400 of it paid for cleaning: the 100 that are counted are all there, in the books too, and another drawer keeps its own. */
+    public function test_an_expense_paid_from_the_drawer_is_not_taken_from_the_books_twice(): void
+    {
+        $this->signIn(UserRole::Cashier);
+        $this->openShift(0);
+        $this->post("/patients/{$this->patient()->id}/advances", ['method' => 'cash', 'amount' => 800])->assertSessionHasNoErrors();
+        $this->signIn(UserRole::Owner);
+        $shift = $this->openShift(0);
+        $this->post("/patients/{$this->patient()->id}/advances", ['method' => 'cash', 'amount' => 500])->assertSessionHasNoErrors();
+        \App\Services\JournalService::post($this->company->id, today(), 'Cleaning', [['account' => '5900', 'debit' => 400, 'credit' => 0], ['account' => '1000', 'debit' => 0, 'credit' => 400]], null, $shift->branch_id);
+
+        Cache::flush();
+        $this->post("/cashier/shifts/{$shift->id}/close", ['counted_cash' => 100])->assertSessionHasNoErrors();
+
+        $this->assertSame(900.0, $this->ledger('1000'));
+        $this->assertSame(0.0, $this->ledger('5910'));
+        $this->assertEquals(-400, $shift->fresh()->variance);
+        $this->assertEquals(100, $this->openShift(100)->opening_float);
+    }
+
+    /** Cash left the books without the drawer (an expense paid from it): counting the drawer cannot take out more than is left. */
+    public function test_a_shortage_never_takes_the_cash_of_the_books_below_zero(): void
+    {
+        $this->signIn(UserRole::Owner);
+        $shift = $this->openShift(0);
+        $this->post("/patients/{$this->patient()->id}/advances", ['method' => 'cash', 'amount' => 500])->assertSessionHasNoErrors();
+        \App\Services\JournalService::post($this->company->id, today(), 'Paid from the drawer', [['account' => '5900', 'debit' => 400, 'credit' => 0], ['account' => '1000', 'debit' => 0, 'credit' => 400]], null, $shift->branch_id);
+
+        Cache::flush();
+        $this->post("/cashier/shifts/{$shift->id}/close", ['counted_cash' => 0])->assertSessionHasNoErrors();
+
+        $this->assertSame(0.0, $this->ledger('1000'));
+        $this->assertSame(100.0, $this->ledger('5910'));
+        $this->assertEquals(-500, $shift->fresh()->variance, 'the shift still shows the whole difference');
     }
 
     public function test_bank_money_cannot_be_paid_out_when_the_bank_does_not_hold_it(): void

@@ -3,7 +3,9 @@ import { reactive, ref } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import PageHeader from '@/Components/PageHeader.vue';
 import Tile from '@/Components/Tile.vue';
+import FieldError from '@/Components/FieldError.vue';
 import Icon from '@/Components/Icon.vue';
+import Modal from '@/Components/Modal.vue';
 import Pager from '@/Components/Pager.vue';
 import PatientPicker from '@/Components/PatientPicker.vue';
 import { useT } from '@/composables/useT';
@@ -41,7 +43,7 @@ const create = () => router.post('/invoices', { patient_id: patient.value.id }, 
     </div>
 
     <div class="toolbar">
-        <div class="sch"><Icon name="search" size="sm" class="ic" /><input v-model="f.q" class="inp" :placeholder="t('inv_search')" @input="typing"></div>
+        <div class="sch"><Icon name="search" size="sm" class="ic" /><input v-model="f.q" class="inp" :placeholder="t('inv_search')" :aria-label="t('inv_search')" @input="typing"></div>
         <div class="chips">
             <button v-for="k in ['all', 'draft', 'issued', 'unpaid', 'partial', 'paid', 'cancelled']" :key="k" type="button" class="chip" :class="{ on: on(k) }" @click="pick(k)">{{ t('inv_f_' + k) }} <span class="n">{{ counts[k] }}</span></button>
         </div>
@@ -55,7 +57,7 @@ const create = () => router.post('/invoices', { patient_id: patient.value.id }, 
             </tr></thead>
             <tbody>
                 <tr v-for="i in invoices.data" :key="i.id" class="rowlink" @click="router.visit(`/invoices/${i.id}`)">
-                    <td><Link :href="`/invoices/${i.id}`" class="b" dir="ltr" style="text-align:start" @click.stop>{{ i.number ?? t('inv_no_number') }}</Link><div class="xs mute" dir="ltr" style="text-align:start">{{ i.date }}</div></td>
+                    <td><Link :href="`/invoices/${i.id}`" class="b" dir="ltr" @click.stop>{{ i.number ?? t('inv_no_number') }}</Link><div class="xs mute" dir="ltr">{{ i.date }}</div></td>
                     <td><b>{{ pn(i.patient) }}</b><div class="xs mute"><span dir="ltr">{{ i.patient.code }}</span><template v-if="i.insurer"> · {{ nm(i.insurer) }}</template></div></td>
                     <td class="num" dir="ltr"><b>{{ money(i.total) }}</b> <span class="xs mute">{{ i.currency }}</span></td>
                     <td class="num" dir="ltr">{{ money(i.patient_share) }}</td>
@@ -72,11 +74,11 @@ const create = () => router.post('/invoices', { patient_id: patient.value.id }, 
         <Pager :data="invoices" />
     </div>
 
-    <div v-if="open" class="mb-back" @click.self="open = false">
+    <Modal v-if="open" @close="open = false">
         <form class="mdl" @submit.prevent="create" novalidate>
             <div class="mh"><h3>{{ t('inv_new') }}</h3><span class="sp"></span><button class="ib" type="button" :aria-label="t('close')" @click="open = false"><Icon name="x" /></button></div>
-            <div class="mc"><p class="small mute" style="margin-bottom:12px">{{ t('inv_new_sub') }}</p><PatientPicker v-model="patient" search-url="/billing/patients" /></div>
+            <div class="mc"><p class="small mute" style="margin-bottom:12px">{{ t('inv_new_sub') }}</p><PatientPicker v-model="patient" search-url="/billing/patients" /><FieldError of="patient_id" /></div>
             <div class="mf"><button class="btn line" type="button" @click="open = false">{{ t('cancel') }}</button><button class="btn" type="submit" :disabled="!patient">{{ t('save') }}</button></div>
         </form>
-    </div>
+    </Modal>
 </template>

@@ -36,6 +36,14 @@ class BillController extends Controller
         return ['id' => $s->id, 'name' => $s->name, 'name_ar' => $s->name_ar, 'phone' => $s->phone, 'owed' => $owed ?? $s->owed()];
     }
 
+    /** Every supplier we deal with, with what my branches owe him. */
+    private function suppliersOwed(): \Illuminate\Support\Collection
+    {
+        $owed = SupplierBill::query()->inMyBranch()->where('status', 'posted')->selectRaw('supplier_id, sum(payable - paid_amount) as o')->groupBy('supplier_id')->pluck('o', 'supplier_id');
+
+        return Supplier::query()->where('is_active', true)->orderBy('name')->get()->map(fn (Supplier $s) => $this->supplierRow($s, round((float) $owed->get($s->id, 0), 2)))->values();
+    }
+
     public function index(Request $request)
     {
         $user    = auth()->user();
@@ -58,6 +66,11 @@ class BillController extends Controller
         if (\App\Support\ListExport::wanted($request)) {
             $t  = \App\Support\ListExport::t($request);
             $ar = \App\Support\ListExport::locale($request) === 'ar';
+            if ($request->query('tab') === 'suppliers') {
+                $rows = $this->suppliersOwed()->map(fn (array $s) => [$ar && $s['name_ar'] ? $s['name_ar'] : $s['name'], (string) $s['phone'], \App\Support\ListExport::n($s['owed'])])->all();
+
+                return \App\Support\ListExport::send($request, 'suppliers', $t('px_suppliers'), [$t('px_col_supplier'), $t('px_s_phone'), $t('px_owed')], $rows, [], [30, 18, 16]);
+            }
             $rows = $bills->limit(\App\Support\ListExport::LIMIT)->get()->map(fn (SupplierBill $b) => [
                 $b->number, $b->bill_date->toDateString(), $b->due_date?->toDateString() ?? '', $ar && $b->supplier?->name_ar ? $b->supplier->name_ar : (string) $b->supplier?->name,
                 \App\Support\ListExport::n($b->payable), \App\Support\ListExport::n($b->paid_amount), \App\Support\ListExport::n($b->balance()), $t('px_st_'.$b->payStatus()),
@@ -66,9 +79,8 @@ class BillController extends Controller
             return \App\Support\ListExport::send($request, 'bills', $t('px_bills_title'), [$t('px_col_bill'), $t('au_col_date'), $t('px_col_due'), $t('px_col_supplier'), $t('px_col_payable'), $t('px_col_paid'), $t('px_col_balance'), $t('px_col_status')], $rows, [], [20, 14, 14, 30, 14, 14, 14, 12]);
         }
 
-        $owed      = SupplierBill::query()->inMyBranch()->where('status', 'posted')->selectRaw('supplier_id, sum(payable - paid_amount) as o')->groupBy('supplier_id')->pluck('o', 'supplier_id');
         $yesterday = today()->subDay()->toDateString();
-        $bills = $bills->with('installments')->paginate(25)->withQueryString()
+        $bills = $bills->with('installments')->paginate($request->boolean('print') ? \App\Support\ListExport::LIMIT : 25)->withQueryString()
             ->through(fn (SupplierBill $b) => [
                 'id' => $b->id, 'number' => $b->number, 'ref' => $b->supplier_ref, 'date' => $b->bill_date->toDateString(), 'due' => $b->due_date?->toDateString(), 'supplier' => $b->supplier?->only(['name', 'name_ar']),
                 'payable' => (float) $b->payable, 'paid' => (float) $b->paid_amount, 'balance' => $b->balance(), 'status' => $b->payStatus(),
@@ -80,7 +92,7 @@ class BillController extends Controller
         return Inertia::render('Bills/Index', [
             'bills'     => $bills,
             'filters'   => ['q' => $q, 'status' => $status, 'supplier' => $supplier ?: ''],
-            'suppliers' => Supplier::query()->where('is_active', true)->orderBy('name')->get()->map(fn (Supplier $s) => $this->supplierRow($s, round((float) $owed->get($s->id, 0), 2)))->values(),
+            'suppliers' => $this->suppliersOwed(),
             'currency'  => $company->currency,
             'owed'      => round((float) (clone $open)->selectRaw('coalesce(sum(payable - paid_amount), 0) as o')->value('o'), 2),
             'late'      => round((clone $open)->whereRaw('payable - paid_amount > 0.004')->with('installments')->get()->sum(fn (SupplierBill $b) => $b->dueBy($yesterday)), 2),
@@ -195,7 +207,7 @@ class BillController extends Controller
             'today'    => today()->toDateString(),
             'branch'   => PayablesService::branchFor($user),
             'balances' => [
-                'cash' => round(CashBalance::ledger($user->company_id, PayablesService::branchFor($user), '1000'), 2),
+                'cash' => round(CashBalance::ledger($user->company_id, $bill->branch_id ?: PayablesService::branchFor($user), '1000'), 2),
                 'bank' => round(CashBalance::ledger($user->company_id, null, '1010'), 2),
             ],
             'can_pay'  => $this->mayPay(),

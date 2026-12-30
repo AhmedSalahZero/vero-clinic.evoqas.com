@@ -78,7 +78,7 @@ class AuditorController extends Controller
 
             return ListExport::send($request, 'journal', $t('au_tab_journal'), [$t('au_col_no'), $t('au_col_date'), $t('au_col_note'), $t('au_col_source'), $t('au_col_amount')], $rows->all(), ["{$from} → {$to}"], [22, 14, 50, 22, 16]);
         }
-        $entries = $entries->paginate(30)->withQueryString();
+        $entries = $entries->paginate($request->boolean('print') ? ListExport::LIMIT : 30)->withQueryString();
 
         $reversed = JournalEntry::query()->whereIn('reverses_id', $entries->pluck('id'))->pluck('reverses_id')->flip();
 

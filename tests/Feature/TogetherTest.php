@@ -597,7 +597,7 @@ class TogetherTest extends TestCase
 
                 return $post($who, "/claims/{$claim->id}/writeoff", ['claim_invoice_id' => $claim->lines()->value('id'), 'amount' => 50, 'reason' => 'Too small']);
             },
-            'shifts opened'               => fn (User $who) => $post($this->signIn(UserRole::Cashier), '/cashier/shifts', ['opening_float' => 10]),
+            'shifts opened'               => fn (User $who) => $post($this->signIn(UserRole::Cashier), '/cashier/shifts', ['opening_float' => 0]),
             'shifts closed with a difference' => $close,
             'expenses'                    => $expense,
             'bills of suppliers'          => fn (User $who) => $post($who, '/bills', ['supplier_id' => Supplier::create(['company_id' => $this->company->id, 'name' => 'Supplier '.uniqid()])->id, 'bill_date' => '2026-11-02',
@@ -778,6 +778,57 @@ class TogetherTest extends TestCase
 
         $this->assertSame(0.0, PatientCredit::balance($patient->id), json_encode($answers));
         $this->assertOneSaved($answers);
+    }
+
+    public function test_a_visit_is_opened_again_once(): void
+    {
+        $a     = $this->signIn(UserRole::Owner);
+        $b     = $this->signIn(UserRole::BranchManager);
+        $visit = \App\Models\Visit::create(['company_id' => $this->company->id, 'patient_id' => $this->patient()->id, 'doctor_id' => $this->makeUser(UserRole::Doctor, $this->company)->id, 'visit_date' => today(), 'status' => 'finished']);
+
+        $answers = $this->together([[$a, 'post', "/visits/{$visit->id}/reopen"], [$b, 'post', "/visits/{$visit->id}/reopen"]]);
+
+        $this->assertNoCrash($answers);
+        $this->assertSame(1, DB::table('audit_logs')->where('event', 'visit.reopened')->count());
+    }
+
+    public function test_a_filed_vat_month_is_opened_again_once(): void
+    {
+        $this->company->update(['features' => array_merge($this->company->features ?? [], ['vat' => true])]);
+        $a = $this->signIn(UserRole::Owner);
+        $b = $this->makeUser(UserRole::Owner, $this->company);
+        \App\Services\TaxService::file($a, 2026, 10);
+        $form = ['month' => '2026-10', 'reason' => 'A bill came late'];
+
+        $answers = $this->together([[$a, 'post', '/tax/reopen', $form], [$b, 'post', '/tax/reopen', $form]], ['select id from tax_filings']);
+
+        $this->assertNoCrash($answers);
+        $this->assertSame(1, DB::table('audit_logs')->where('event', 'tax.vat_reopened')->count());
+    }
+
+    public function test_an_organization_is_deleted_once(): void
+    {
+        $boss = User::factory()->create(['role' => UserRole::SuperAdmin, 'company_id' => null, 'branch_id' => null]);
+        $form = ['confirm_name' => $this->company->name];
+
+        $answers = $this->together([[$boss, 'delete', "/platform/organizations/{$this->company->id}", $form], [$boss, 'delete', "/platform/organizations/{$this->company->id}", $form]]);
+
+        $this->assertNoCrash($answers);
+        $this->assertSame(1, DB::table('audit_logs')->where('event', 'org.deleted')->count());
+    }
+
+    public function test_a_document_is_removed_once(): void
+    {
+        $patient = $this->patient();
+        $first   = $this->signIn(UserRole::Owner);
+        $second  = $this->signIn(UserRole::BranchManager);
+        $doc     = \App\Models\PatientDocument::create(['company_id' => $this->company->id, 'patient_id' => $patient->id, 'name' => 'cbc.pdf', 'path' => 'nowhere/cbc.pdf', 'size' => 1, 'mime' => 'application/pdf', 'uploaded_by' => $first->id]);
+        $url     = "/patients/{$patient->id}/documents/{$doc->id}";
+
+        $answers = $this->together([[$first, 'delete', $url], [$second, 'delete', $url]], ["select id from patient_documents where id = {$doc->id}"]);
+
+        $this->assertNoCrash($answers);
+        $this->assertSame(1, DB::table('audit_logs')->where('event', 'patient.document_removed')->count());
     }
 
     // ── the drawer ──────────────────────────────────────────────────────

@@ -9,6 +9,9 @@
 .tbl tr:last-child td{border-bottom:0}
 .tbl tbody tr{transition:background .12s}.tbl tbody tr:hover{background:var(--hover)}.tbl tbody tr[data-go]{cursor:pointer}
 .tbl th.num,.tbl td.num{text-align:end}
+/* numbers, dates and codes are written left to right, and still stand under their Arabic heading */
+:root[dir="rtl"] .tbl :is(td,th)[dir="ltr"],:root[dir="rtl"] .tbl td div[dir="ltr"]{text-align:end}
+:root[dir="rtl"] .tbl .num[dir="ltr"],:root[dir="rtl"] .tbl .num div[dir="ltr"]{text-align:start}
 .tbl .tot td{font-weight:700;background:var(--s2);border-top:2px solid var(--line2)}
 .tbl .sub td{font-weight:600;background:var(--s2)}
 .tbl .grp td{font-size:12px;font-weight:700;color:var(--blue-i);background:var(--blue-s);text-transform:uppercase;letter-spacing:.04em}
@@ -20,3 +23,4 @@
 .sch{position:relative}.sch>.ic{position:absolute;inset-inline-start:12px;top:50%;transform:translateY(-50%);color:var(--faint);pointer-events:none}.sch>.ic+.inp{padding-inline-start:36px}.toolbar .sch .inp{min-width:260px}
 .pager{display:flex;align-items:center;gap:8px;padding:12px 16px;border-top:1px solid var(--line);font-size:12.5px;color:var(--mute)}
 .neg{color:var(--red-i)}.pos{color:var(--green-i)}
+:has(>.pager){scroll-margin-top:calc(var(--topH) + 12px)}

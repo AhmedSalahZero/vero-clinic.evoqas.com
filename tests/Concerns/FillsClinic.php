@@ -163,6 +163,8 @@ trait FillsClinic
         $c['spareRequest'] = Investigation::query()->latest('id')->first();
 
         // ── the cashier, invoices, payments ──
+        \App\Services\JournalService::post($this->company->id, today(), 'Cash for the drawers', [['account' => '1000', 'debit' => 1000, 'credit' => 0], ['account' => '3000', 'debit' => 0, 'credit' => 1000]], null,
+            \App\Models\Branch::query()->where('company_id', $this->company->id)->orderBy('id')->value('id'));
         $this->send('POST', '/cashier/shifts', ['opening_float' => 100]);
         $c['shift'] = CashierShift::query()->latest('id')->first();
         $c['draft'] = $this->invoiceOf($c['patient2'], [[$c['cons'], 1]], issue: false, extra: ['doctor_id' => $doctor->id]);

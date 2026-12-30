@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
+import FieldError from '@/Components/FieldError.vue';
 import PageHeader from '@/Components/PageHeader.vue';
 import Card from '@/Components/Card.vue';
 import Icon from '@/Components/Icon.vue';
@@ -84,11 +85,12 @@ const monthName = (m) => new Date(2000, m - 1, 1).toLocaleString(isAr() ? 'ar' :
             <template v-else-if="current.state === 'closed'">
                 <button v-if="!reopening" type="button" class="btn line" data-test="me-reopen-open" @click="reopening = true">{{ t('me_btn_reopen') }}</button>
                 <form v-else class="toolbar" @submit.prevent="reopen">
-                    <input v-model="rf.reason" class="inp" :placeholder="t('me_reopen_reason')" data-test="me-reopen-reason">
+                    <input v-model="rf.reason" class="inp" :placeholder="t('me_reopen_reason')" :aria-label="t('me_reopen_reason')" data-test="me-reopen-reason">
                     <button class="btn" type="submit" :disabled="rf.reason.trim().length < 3" data-test="me-reopen-confirm">{{ t('me_reopen_confirm') }}</button>
                     <button class="btn line" type="button" @click="reopening = false">{{ t('me_cancel') }}</button>
                 </form>
             </template>
+            <FieldError v-if="reopening" of="reason" />
             <p v-if="cf.errors.month || cf.errors.acknowledge || rf.errors.month" class="err" role="alert" data-test="me-error">{{ cf.errors.month || cf.errors.acknowledge || rf.errors.month }}</p>
         </div>
     </Card>
@@ -123,11 +125,12 @@ const monthName = (m) => new Date(2000, m - 1, 1).toLocaleString(isAr() ? 'ar' :
             <template v-if="closing.closed">
                 <button v-if="!yreopening" type="button" class="btn line" data-test="me-year-reopen-open" @click="yreopening = true">{{ t('me_btn_reopen_year') }}</button>
                 <form v-else class="toolbar" @submit.prevent="reopenYear">
-                    <input v-model="yr.reason" class="inp" :placeholder="t('me_reopen_reason')" data-test="me-year-reopen-reason">
+                    <input v-model="yr.reason" class="inp" :placeholder="t('me_reopen_reason')" :aria-label="t('me_reopen_reason')" data-test="me-year-reopen-reason">
                     <button class="btn" type="submit" :disabled="yr.reason.trim().length < 3" data-test="me-year-reopen-confirm">{{ t('me_reopen_confirm') }}</button>
                     <button class="btn line" type="button" @click="yreopening = false">{{ t('me_cancel') }}</button>
                 </form>
             </template>
+            <FieldError v-if="yreopening" of="reason" />
             <p v-if="yf.errors.year || yr.errors.year" class="err" role="alert" data-test="me-year-error">{{ yf.errors.year || yr.errors.year }}</p>
         </div>
     </Card>

@@ -4,6 +4,7 @@ import { Head, useForm } from '@inertiajs/vue3';
 import PageHeader from '@/Components/PageHeader.vue';
 import Tile from '@/Components/Tile.vue';
 import Icon from '@/Components/Icon.vue';
+import Modal from '@/Components/Modal.vue';
 import { useT } from '@/composables/useT';
 import { addMonths, money, parseDate, toDateString } from '@/lib/format';
 
@@ -60,7 +61,7 @@ const state = (r) => (!r.is_active ? ['bad', 'sub_suspended'] : r.lapsed ? ['bad
                     <td class="num" dir="ltr" :class="{ neg: r.max_users !== null && r.users > r.max_users }">{{ r.users }} / {{ r.max_users ?? '∞' }}</td>
                     <td class="num" dir="ltr">{{ money(r.price_per_user) }} <span class="xs mute">{{ r.currency }}</span></td>
                     <td class="num" dir="ltr"><b>{{ money(r.monthly_total) }}</b> <span class="xs mute">{{ r.currency }}</span></td>
-                    <td dir="ltr" style="text-align:start;white-space:nowrap">
+                    <td dir="ltr" style="white-space:nowrap">
                         <template v-if="r.ends_at">
                             {{ r.ends_at }}
                             <div class="xs" :class="r.lapsed ? 'dn' : 'mute'">{{ r.lapsed ? t('sub_lapsed') : t('days_left', { n: r.days_left }) }}</div>
@@ -75,7 +76,7 @@ const state = (r) => (!r.is_active ? ['bad', 'sub_suspended'] : r.lapsed ? ['bad
         </table>
     </div>
 
-    <div v-if="open" class="mb-back" @click.self="open = false">
+    <Modal v-if="open" @close="open = false">
         <form class="mdl" @submit.prevent="save" novalidate>
             <div class="mh"><h3>{{ t('renew_subscription_for') }} — {{ nm(current) }}</h3><span class="sp"></span>
                 <button class="ib" type="button" :aria-label="t('close')" @click="open = false"><Icon name="x" /></button></div>
@@ -111,5 +112,5 @@ const state = (r) => (!r.is_active ? ['bad', 'sub_suspended'] : r.lapsed ? ['bad
                 <button class="btn" type="submit" :disabled="form.processing">{{ t('save') }}</button>
             </div>
         </form>
-    </div>
+    </Modal>
 </template>

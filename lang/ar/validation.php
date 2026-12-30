@@ -40,38 +40,38 @@ return [
     'current_password' => 'كلمة المرور الحالية غير صحيحة.',
 
     'min' => [
-        'numeric' => 'يجب ألا يقل :attribute عن :min.',
-        'string'  => 'يجب ألا يقل :attribute عن :min حرفاً.',
-        'array'   => 'يجب ألا يقل :attribute عن :min عنصراً.',
-        'file'    => 'يجب ألا يقل حجم :attribute عن :min كيلوبايت.',
+        'numeric' => 'أقل قيمة في خانة :attribute هي :min.',
+        'string'  => 'أقل عدد حروف في خانة :attribute هو :min.',
+        'array'   => 'أقل عدد في خانة :attribute هو :min.',
+        'file'    => 'أقل حجم للملف في خانة :attribute هو :min كيلوبايت.',
     ],
 
     'max' => [
-        'numeric' => 'يجب ألا يزيد :attribute عن :max.',
-        'string'  => 'يجب ألا يزيد :attribute عن :max حرفاً.',
-        'array'   => 'يجب ألا يزيد :attribute عن :max عنصراً.',
-        'file'    => 'يجب ألا يزيد حجم :attribute عن :max كيلوبايت.',
+        'numeric' => 'أكبر قيمة في خانة :attribute هي :max.',
+        'string'  => 'أقصى عدد حروف في خانة :attribute هو :max.',
+        'array'   => 'أقصى عدد في خانة :attribute هو :max.',
+        'file'    => 'أكبر حجم للملف في خانة :attribute هو :max كيلوبايت.',
     ],
 
     'between' => [
-        'numeric' => 'يجب أن يكون :attribute بين :min و:max.',
-        'string'  => 'يجب أن يكون :attribute بين :min و:max حرفاً.',
-        'array'   => 'يجب أن يكون :attribute بين :min و:max عنصراً.',
-        'file'    => 'يجب أن يكون حجم :attribute بين :min و:max كيلوبايت.',
+        'numeric' => 'القيمة في خانة :attribute يجب أن تكون بين :min و:max.',
+        'string'  => 'عدد الحروف في خانة :attribute يجب أن يكون بين :min و:max.',
+        'array'   => 'العدد في خانة :attribute يجب أن يكون بين :min و:max.',
+        'file'    => 'حجم الملف في خانة :attribute يجب أن يكون بين :min و:max كيلوبايت.',
     ],
 
     'size' => [
         'numeric' => 'يجب أن يكون :attribute :size.',
-        'string'  => 'يجب أن يتكون :attribute من :size حرفاً.',
+        'string'  => 'عدد الحروف في خانة :attribute يجب أن يكون :size.',
         'array'   => 'يجب أن يكون في :attribute :size عنصراً.',
         'file'    => 'يجب أن يكون حجم :attribute :size كيلوبايت.',
     ],
 
     'gt' => [
-        'numeric' => 'يجب أن يكون :attribute أكبر من :value.',
-        'string'  => 'يجب أن يزيد :attribute عن :value حرفاً.',
-        'array'   => 'يجب أن يزيد :attribute عن :value عنصراً.',
-        'file'    => 'يجب أن يزيد حجم :attribute عن :value كيلوبايت.',
+        'numeric' => 'القيمة في خانة :attribute يجب أن تكون أكبر من :value.',
+        'string'  => 'عدد الحروف في خانة :attribute يجب أن يكون أكبر من :value.',
+        'array'   => 'العدد في خانة :attribute يجب أن يكون أكبر من :value.',
+        'file'    => 'حجم الملف في خانة :attribute يجب أن يكون أكبر من :value كيلوبايت.',
     ],
 
     'accepted'         => 'يجب الموافقة على :attribute.',

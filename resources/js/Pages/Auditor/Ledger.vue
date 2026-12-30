@@ -31,7 +31,7 @@ const qs = () => `?from=${props.filters.from}&to=${props.filters.to}`;
         <thead><tr><th>{{ t('au_col_name') }}</th><th class="num">{{ t('au_col_opening') }}</th><th class="num">{{ t('au_col_debit') }}</th><th class="num">{{ t('au_col_credit') }}</th><th class="num">{{ t('au_col_closing') }}</th></tr></thead>
         <tbody>
             <tr v-for="r in rows" :key="r.code" class="rowlink" data-test="au-account" @click="router.visit(`/auditor/ledger/${r.code}${qs()}`)">
-                <td><Link :href="`/auditor/ledger/${r.code}${qs()}`" class="b" dir="ltr" style="text-align:start" @click.stop>{{ r.code }}</Link> {{ nm(r) }}</td>
+                <td><Link :href="`/auditor/ledger/${r.code}${qs()}`" class="b" dir="ltr" @click.stop>{{ r.code }}</Link> {{ nm(r) }}</td>
                 <td class="num" dir="ltr">{{ r.opening ? money(r.opening) : '' }}</td><td class="num" dir="ltr">{{ r.debit ? money(r.debit) : '' }}</td>
                 <td class="num" dir="ltr">{{ r.credit ? money(r.credit) : '' }}</td><td class="num" dir="ltr"><b>{{ money(r.closing) }}</b></td>
             </tr>

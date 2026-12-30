@@ -5,6 +5,7 @@ import PageHeader from '@/Components/PageHeader.vue';
 import Card from '@/Components/Card.vue';
 import Tile from '@/Components/Tile.vue';
 import Icon from '@/Components/Icon.vue';
+import Modal from '@/Components/Modal.vue';
 import { useT } from '@/composables/useT';
 import { money } from '@/lib/format';
 
@@ -79,7 +80,7 @@ const badge = (m) => ({ cash: 'ok', card: 'info', wallet: 'teal', transfer: 'vio
                     <thead><tr><th>{{ t('cs_col_time') }}</th><th>{{ t('cs_col_receipt') }}</th><th>{{ t('cs_col_patient') }}</th><th>{{ t('cs_col_method') }}</th><th class="num">{{ t('cs_col_amount') }}</th></tr></thead>
                     <tbody>
                         <tr v-for="p in payments" :key="p.id" :class="{ 'is-off': p.status === 'voided' }">
-                            <td dir="ltr" style="text-align:start">{{ p.time }}</td>
+                            <td dir="ltr">{{ p.time }}</td>
                             <td><Link :href="`/payments/${p.id}`" class="b" dir="ltr">{{ p.number }}</Link> <span class="xs mute">{{ t('py_t_' + p.type) }}</span><span v-if="p.status === 'voided'" class="bd bad nodot" style="margin-inline-start:6px">{{ t('py_voided') }}</span></td>
                             <td>{{ pn(p.patient) }}</td>
                             <td><span class="bd nodot" :class="badge(p.method)">{{ t('py_m_' + p.method) }}</span></td>
@@ -121,14 +122,14 @@ const badge = (m) => ({ cash: 'ok', card: 'info', wallet: 'teal', transfer: 'vio
         </div>
     </Card>
 
-    <div v-if="closing" class="mb-back" @click.self="closing = null">
+    <Modal v-if="closing" @close="closing = null">
         <form class="mdl w" @submit.prevent="doClose" novalidate>
             <div class="mh"><h3>{{ t('cs_close_title') }} — <span dir="ltr">{{ closing.number }}</span></h3><span class="sp"></span><button class="ib" type="button" :aria-label="t('close')" @click="closing = null"><Icon name="x" /></button></div>
             <div class="mc">
                 <div class="grid g2">
                     <div>
                         <div class="b mb">{{ t('cs_count') }}</div>
-                        <div v-for="d in denominations" :key="d" class="row mt2" style="gap:8px"><span class="kbd" style="min-width:60px;text-align:center" dir="ltr">{{ d }}</span>×<input v-model="counts[d]" class="inp sm" type="number" min="0" dir="ltr" style="width:100px"></div>
+                        <div v-for="d in denominations" :key="d" class="row mt2" style="gap:8px"><span class="kbd" style="min-width:60px;text-align:center" dir="ltr">{{ d }}</span>×<input v-model="counts[d]" class="inp sm" :aria-label="`${t('cs_count')}: ${d}`" type="number" min="0" dir="ltr" style="width:100px"></div>
                         <div class="fld mt"><label>{{ t('cs_count_total') }}</label><input v-model="total" class="inp sm" type="number" min="0" step="0.01" dir="ltr"></div>
                     </div>
                     <div>
@@ -146,5 +147,5 @@ const badge = (m) => ({ cash: 'ok', card: 'info', wallet: 'teal', transfer: 'vio
             </div>
             <div class="mf"><button class="btn line" type="button" @click="closing = null">{{ t('cancel') }}</button><button class="btn red" type="submit" :disabled="busy">{{ t('cs_confirm_close') }}</button></div>
         </form>
-    </div>
+    </Modal>
 </template>

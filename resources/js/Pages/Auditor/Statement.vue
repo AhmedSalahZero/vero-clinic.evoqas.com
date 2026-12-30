@@ -33,8 +33,8 @@ const party = (r) => (r.source?.party ? nm(r.source.party) : '');
         <tbody>
             <tr><td colspan="6"><b>{{ t('au_opening_line') }}</b></td><td class="num" dir="ltr" data-test="au-opening"><b>{{ money(opening) }}</b></td></tr>
             <tr v-for="r in rows" :key="r.entry_id + '-' + r.balance + '-' + r.debit + '-' + r.credit" data-test="au-move">
-                <td dir="ltr" style="text-align:start">{{ r.date }}</td>
-                <td><Link :href="`/auditor/journal/${r.entry_id}`" class="b" dir="ltr" style="text-align:start">{{ r.number }}</Link></td>
+                <td dir="ltr">{{ r.date }}</td>
+                <td><Link :href="`/auditor/journal/${r.entry_id}`" class="b" dir="ltr">{{ r.number }}</Link></td>
                 <td>{{ r.memo }}</td>
                 <td>{{ t('au_kind_' + (r.source?.kind ?? 'other')) }}<template v-if="r.source?.number"> <Link v-if="r.source.url" :href="r.source.url" class="b" dir="ltr">{{ r.source.number }}</Link><span v-else dir="ltr">{{ r.source.number }}</span></template>
                     <div v-if="party(r)" class="xs mute">{{ party(r) }}</div></td>

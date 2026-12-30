@@ -28,7 +28,7 @@ const toggle = (s) => router.patch(`/services/${s.id}/toggle-active`, { on: !s.i
     </PageHeader>
 
     <div class="toolbar">
-        <div class="sch"><Icon name="search" size="sm" class="ic" /><input v-model="f.q" class="inp" :placeholder="t('sv_search')" @input="typing"></div>
+        <div class="sch"><Icon name="search" size="sm" class="ic" /><input v-model="f.q" class="inp" :placeholder="t('sv_search')" :aria-label="t('sv_search')" @input="typing"></div>
         <div class="chips">
             <button type="button" class="chip" :class="{ on: on('all') }" @click="pick('all')">{{ t('sv_f_all') }} <span class="n">{{ counts.all }}</span></button>
             <button v-for="c in categories" :key="c" type="button" class="chip" :class="{ on: on(c) }" @click="pick(c)">{{ t('sv_cat_' + c) }} <span class="n">{{ counts[c] }}</span></button>
@@ -45,7 +45,7 @@ const toggle = (s) => router.patch(`/services/${s.id}/toggle-active`, { on: !s.i
             <tbody>
                 <tr v-for="s in services.data" :key="s.id" :class="{ 'is-off': !s.is_active }">
                     <td><span class="b">{{ nm(s) }}</span> <span v-if="!s.is_active" class="bd mute nodot">{{ t('sv_inactive') }}</span>
-                        <div class="xs mute" dir="ltr" style="text-align:start">{{ s.code }}</div></td>
+                        <div class="xs mute" dir="ltr">{{ s.code }}</div></td>
                     <td><span class="bd mute nodot">{{ t('sv_cat_' + s.category) }}</span></td>
                     <td class="num" dir="ltr">{{ t('sv_min', { n: s.duration_minutes }) }}</td>
                     <td class="num" dir="ltr"><b>{{ money(s.price) }}</b></td>

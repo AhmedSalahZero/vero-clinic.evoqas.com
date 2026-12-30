@@ -27,6 +27,8 @@ const search = () => {
     }, 250);
 };
 const choose = (p) => { emit('update:modelValue', p); q.value = ''; results.value = []; };
+// Esc closes the list first; the window around it stays open
+const closeList = (e) => { if (!results.value.length || e.isComposing) return; e.stopPropagation(); clearTimeout(timer); seq++; results.value = []; };
 onBeforeUnmount(() => clearTimeout(timer));
 </script>
 
@@ -36,8 +38,8 @@ onBeforeUnmount(() => clearTimeout(timer));
         <span class="sp"></span>
         <button type="button" class="btn ghost xs" @click="emit('update:modelValue', null)">{{ t('ap_patient_change') }}</button>
     </div>
-    <div v-else class="ptsearch">
-        <div class="sch"><Icon name="search" size="sm" class="ic" /><input v-model="q" class="inp" :placeholder="t('ap_patient_search')" autocomplete="off" @input="search"></div>
+    <div v-else class="ptsearch" @keydown.esc="closeList">
+        <div class="sch"><Icon name="search" size="sm" class="ic" /><input v-model="q" class="inp" :placeholder="t('ap_patient_search')" :aria-label="t('ap_patient_search')" autocomplete="off" @input="search"></div>
         <ul v-if="results.length" class="ptresults" role="listbox">
             <li v-for="p in results" :key="p.id" role="option"><button type="button" @click="choose(p)">
                 <Person :name="pn(p)" :idx="p.id"><template #sub><span dir="ltr">{{ [p.code, p.phone].filter(Boolean).join(' · ') }}</span></template></Person></button></li>

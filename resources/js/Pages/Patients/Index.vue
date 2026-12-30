@@ -38,7 +38,7 @@ const open = (p) => router.visit(`/patients/${p.id}`);
     </div>
 
     <div class="toolbar">
-        <div class="sch"><Icon name="search" size="sm" class="ic" /><input v-model="f.q" class="inp" :placeholder="t('pt_search')" @input="typing"></div>
+        <div class="sch"><Icon name="search" size="sm" class="ic" /><input v-model="f.q" class="inp" :placeholder="t('pt_search')" :aria-label="t('pt_search')" @input="typing"></div>
         <div v-if="insurance_on" class="chips">
             <button v-for="[k, n] in chips()" :key="k" type="button" class="chip" :class="{ on: on(k) }" @click="pick(k)">{{ t('pt_f_' + k) }} <span class="n">{{ n }}</span></button>
         </div>
@@ -53,12 +53,12 @@ const open = (p) => router.visit(`/patients/${p.id}`);
                 <tr v-for="p in patients.data" :key="p.id" class="rowlink" tabindex="0" @click="open(p)" @keydown.enter="open(p)">
                     <td><Person :name="pn(p)" :idx="p.id"><template #sub><span dir="ltr">{{ p.code }}</span><span v-if="p.elsewhere" class="bd mute nodot" style="margin-inline-start:6px" data-elsewhere>{{ nm(p.elsewhere) || t('pt_no_branch') }}</span></template></Person></td>
                     <td>{{ p.age ?? '—' }} · {{ p.gender === 'M' ? t('pt_m') : t('pt_f') }}</td>
-                    <td dir="ltr" style="text-align:start">{{ p.phone }}</td>
+                    <td dir="ltr">{{ p.phone }}</td>
                     <td v-if="insurance_on">
                         <span class="bd" :class="badge(p.payer_type)">{{ t('pt_f_' + p.payer_type) }}</span>
                         <div v-if="p.insurer_name" class="xs mute">{{ p.insurer_name }}</div>
                     </td>
-                    <td dir="ltr" style="text-align:start" class="mute">{{ p.last_visit ?? '—' }}</td>
+                    <td dir="ltr" class="mute">{{ p.last_visit ?? '—' }}</td>
                     <td class="num">{{ p.visits }}</td>
                 </tr>
                 <tr v-if="!patients.data.length"><td :colspan="insurance_on ? 6 : 5" class="mute" style="text-align:center;padding:32px">{{ t('pt_none_found') }}</td></tr>

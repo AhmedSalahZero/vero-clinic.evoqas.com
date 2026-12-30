@@ -125,6 +125,7 @@ npx vitest run tests/js/guards
 | `tests/Feature/AuditorAreaTest.php` | Journal, ledger, chart of accounts, trial balance and the check of the books |
 | `tests/Feature/AuthenticationTest.php` | Signing in and out, and that nobody can register alone |
 | `tests/Feature/BillsTest.php` | Supplier bills: VAT, tax withheld, paying in part or in full |
+| `tests/Feature/PrintedListsAndRepeatsTest.php` | A printed list has every row of its filter, and a refused form can be sent again at once |
 | `tests/Feature/BranchFormsTest.php` | A person of one branch cannot send a form with a record of another branch |
 | `tests/Feature/BranchListsTest.php` | A person of one branch sees only the rows, totals and Excel files of that branch |
 | `tests/Feature/CashierTest.php` | Opening, counting and closing the drawer, and the alert about a difference |
@@ -152,6 +153,7 @@ npx vitest run tests/js/guards
 | `tests/Feature/InsuredCorrectionsTest.php` | A credit note on an insured invoice splits the rest again |
 | `tests/Feature/InsurersTest.php` | Insurers, companies and their contracts |
 | `tests/Feature/InvestigationsTest.php` | Laboratory and radiology, from the request to the released result |
+| `tests/Feature/ReopenedVisitBillsTest.php` | A finished visit is opened again and changed: every service is billed once, whatever the desk does with its bills |
 | `tests/Feature/InvoicesTest.php` | Invoices: draft, issue, posting, discount, insurance, currency, cancelling |
 | `tests/Feature/LanguageAndPreferencesTest.php` | Changing the language and the colours, and that the choice is kept |
 | `tests/Feature/ManyRecordsTest.php` | The number of queries of every page stays the same when the clinic grows to thousands of records |
@@ -221,6 +223,9 @@ npx vitest run tests/js/guards
 | `tests/js/assets.spec.js` | The asset screens |
 | `tests/js/auditor.spec.js` | The screens for the auditor |
 | `tests/js/authAndShell.spec.js` | The sign-in pages and the top bar |
+| `tests/js/modal.spec.js` | Pop-up windows keep the keyboard inside, close with Esc (not while saving) and give the focus back |
+| `tests/js/labels.spec.js` | Every label is tied to its field |
+| `tests/js/lists.spec.js` | Tabs stay after a reload, the next page starts at the top, and printing asks for every row |
 | `tests/js/toastsBack.spec.js` | The Back button does not repeat an old refusal |
 | `tests/js/branchLock.spec.js` | What a person of one branch sees of the other branches |
 | `tests/js/cashierActions.spec.js` | Counting and closing the drawer |
@@ -298,6 +303,7 @@ npx vitest run tests/js/guards
 | `e2e/saves.mjs` | Every address that writes: a good save, the same save twice at once, a refused one, and one without the right |
 | `e2e/screens.mjs` | Every screen for every role, on a computer and a phone, in Arabic and English |
 | `e2e/steps.mjs` | Helper: fills a form by its labels, saves, and looks into the database |
+| `e2e/windows.mjs` | The windows: a refusal is written inside, the keyboard stays in, and on a phone the top can be reached |
 
 ### Helpers
 

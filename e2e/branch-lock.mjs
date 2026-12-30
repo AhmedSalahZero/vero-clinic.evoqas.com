@@ -53,7 +53,7 @@ await session(p);
 let said = await text(p);
 check('desk: the session is refused, and the message says who has to act', said.includes('ويجب أن يخصمه فرع الباقة'), said);
 await shot(p, '05-package-ar-d', { full: false });
-check('desk: the package says which branch it is of', said.includes('باقة من فرع مصر الجديدة'), said);
+check('desk: the package says which branch it is of', said.includes('باقة من مصر الجديدة'), said);
 const buttons = async (page) => (await page.locator('main button').allInnerTexts()).join('|');
 check('desk: no cancel button on it', !(await buttons(p)).includes('إلغاء الباقة'));
 

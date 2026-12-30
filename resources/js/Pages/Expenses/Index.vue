@@ -4,7 +4,9 @@ import { computed, reactive, ref } from 'vue';
 import { Head, router, useForm } from '@inertiajs/vue3';
 import PageHeader from '@/Components/PageHeader.vue';
 import Tile from '@/Components/Tile.vue';
+import FieldError from '@/Components/FieldError.vue';
 import Icon from '@/Components/Icon.vue';
+import Modal from '@/Components/Modal.vue';
 import Pager from '@/Components/Pager.vue';
 import { useT } from '@/composables/useT';
 import { money } from '@/lib/format';
@@ -25,10 +27,10 @@ const pick = (s) => { f.status = s; refresh(); };
 
 // ── a new expense ──
 const open = ref(false);
-const form = useForm({ expense_date: props.today, category_id: props.categories[0]?.id ?? '', description: '', net: '', vat: false, paid_from: 'cash', branch_id: props.branch, receipt: null });
+const form = useForm({ expense_date: props.today, category_id: '', description: '', net: '', vat: false, paid_from: 'cash', branch_id: props.branch, receipt: null });
 const totals = computed(() => expenseTotals(form.net, { vatOn: form.vat, vatRate: props.vat.rate }));
 const onFile = (e) => { form.receipt = e.target.files?.[0] ?? null; };
-const save = () => form.post('/expenses', { forceFormData: true, preserveScroll: true, onSuccess: () => { open.value = false; form.reset('description', 'net', 'vat', 'receipt'); } });
+const save = () => form.post('/expenses', { forceFormData: true, preserveScroll: true, onSuccess: () => { open.value = false; form.reset('category_id', 'description', 'net', 'vat', 'receipt'); } });
 
 // ── voiding ──
 const voiding = ref(null);
@@ -37,14 +39,14 @@ const doVoid = () => { if (reason.value.trim()) router.post(`/expenses/${voiding
 
 // ── a new category ──
 const catOpen = ref(false);
-const cat = useForm({ name: '', name_ar: '', account_code: props.accounts[0]?.code ?? '' });
+const cat = useForm({ name: '', name_ar: '', account_code: '' });
 const saveCat = () => cat.post('/expense-categories', { preserveScroll: true, onSuccess: () => { catOpen.value = false; cat.reset(); } });
 </script>
 
 <template>
     <Head :title="t('px_exp_title')" />
     <PageHeader :title="t('px_exp_title')" :subtitle="t('px_exp_sub')">
-        <ExportButtons />
+        <ExportButtons list="expenses" />
         <button v-if="can_manage_categories" type="button" class="btn line" data-test="px-cat-open" @click="catOpen = true"><Icon name="plus" size="sm" />{{ t('px_cat_new') }}</button>
         <button type="button" class="btn" data-test="px-new" @click="open = true"><Icon name="plus" size="sm" />{{ t('px_exp_new') }}</button>
     </PageHeader>
@@ -56,8 +58,8 @@ const saveCat = () => cat.post('/expense-categories', { preserveScroll: true, on
     </div>
 
     <div class="toolbar">
-        <div class="sch"><Icon name="search" size="sm" class="ic" /><input v-model="f.q" class="inp" :placeholder="t('px_search')" @input="typing"></div>
-        <select v-model="f.category" class="inp" @change="refresh"><option value="">{{ t('px_all') }}</option><option v-for="c in categories" :key="c.id" :value="c.id">{{ nm(c) }}</option></select>
+        <div class="sch"><Icon name="search" size="sm" class="ic" /><input v-model="f.q" class="inp" :placeholder="t('px_search')" :aria-label="t('px_search')" @input="typing"></div>
+        <select v-model="f.category" class="inp" :aria-label="t('px_f_category')" @change="refresh"><option value="">{{ t('px_all') }}</option><option v-for="c in categories" :key="c.id" :value="c.id">{{ nm(c) }}</option></select>
         <div class="chips"><button v-for="s in ['', 'posted', 'voided']" :key="s" type="button" class="chip" :class="{ on: f.status === s }" @click="pick(s)">{{ s ? t('px_' + s) : t('px_all') }}</button></div>
     </div>
 
@@ -65,7 +67,7 @@ const saveCat = () => cat.post('/expense-categories', { preserveScroll: true, on
         <thead><tr><th>{{ t('px_col_no') }}</th><th>{{ t('px_col_what') }}</th><th>{{ t('px_col_category') }}</th><th>{{ t('px_col_paid_from') }}</th><th class="num">{{ t('px_col_total') }}</th><th>{{ t('px_col_status') }}</th><th></th></tr></thead>
         <tbody>
             <tr v-for="e in expenses.data" :key="e.id" data-test="px-expense">
-                <td><b dir="ltr">{{ e.number }}</b><div class="xs mute" dir="ltr" style="text-align:start">{{ e.date }}</div></td>
+                <td><b dir="ltr">{{ e.number }}</b><div class="xs mute" dir="ltr">{{ e.date }}</div></td>
                 <td>{{ e.description }}<div v-if="e.void_reason" class="xs mute">{{ e.void_reason }}</div></td>
                 <td>{{ nm(e.category) }}</td>
                 <td>{{ t('px_from_' + e.paid_from) }}</td>
@@ -80,44 +82,44 @@ const saveCat = () => cat.post('/expense-categories', { preserveScroll: true, on
         </tbody>
     </table><Pager :data="expenses" /></div>
 
-    <div v-if="open" class="mb-back no-print" @click.self="open = false">
+    <Modal v-if="open" class="no-print" @close="open = false">
         <form class="mdl" novalidate @submit.prevent="save">
             <div class="mh"><h3>{{ t('px_exp_new') }}</h3><span class="sp"></span><button class="ib" type="button" :aria-label="t('close')" @click="open = false"><Icon name="x" /></button></div>
             <div class="mc"><div class="form">
                 <div class="fld"><label>{{ t('px_f_date') }}</label><input v-model="form.expense_date" class="inp" type="date" dir="ltr" :max="today" data-test="px-date"><div v-if="form.errors.expense_date" class="err">{{ form.errors.expense_date }}</div></div>
-                <div class="fld"><label>{{ t('px_f_category') }}</label><select v-model="form.category_id" class="inp" data-test="px-category"><option v-for="c in categories" :key="c.id" :value="c.id">{{ nm(c) }}</option></select><div v-if="form.errors.category_id" class="err">{{ form.errors.category_id }}</div></div>
+                <div class="fld"><label>{{ t('px_f_category') }}</label><select v-model="form.category_id" class="inp" data-test="px-category"><option value="" disabled>{{ t('lx_pick_supplier') }}</option><option v-for="c in categories" :key="c.id" :value="c.id">{{ nm(c) }}</option></select><div v-if="form.errors.category_id" class="err">{{ form.errors.category_id }}</div></div>
                 <div class="fld full"><label>{{ t('px_f_what') }}</label><input v-model="form.description" class="inp" data-test="px-what"><div v-if="form.errors.description" class="err">{{ form.errors.description }}</div></div>
                 <div class="fld"><label>{{ t('px_f_amount') }} ({{ currency }})</label><input v-model="form.net" class="inp" type="number" min="0" step="0.01" dir="ltr" data-test="px-net"><div v-if="form.errors.net" class="err">{{ form.errors.net }}</div></div>
                 <div class="fld"><label>{{ t('px_col_paid_from') }}</label>
-                    <div class="chips"><button v-for="k in ['cash', 'bank']" :key="k" type="button" class="chip" :class="{ on: form.paid_from === k }" :data-test="'px-from-' + k" @click="form.paid_from = k">{{ t('px_from_' + k) }}</button></div></div>
+                    <div class="chips"><button v-for="k in ['cash', 'bank']" :key="k" type="button" class="chip" :class="{ on: form.paid_from === k }" :data-test="'px-from-' + k" @click="form.paid_from = k">{{ t('px_from_' + k) }}</button></div><FieldError of="paid_from" /></div>
                 <div v-if="vat.on" class="fld full setup-row"><div style="flex:1">{{ t('px_f_vat', { rate: vat.rate }) }}</div>
                     <button type="button" class="sw" :class="{ on: form.vat }" role="switch" :aria-checked="form.vat" :aria-label="t('px_f_vat', { rate: vat.rate })" data-test="px-vat" @click="form.vat = !form.vat"></button></div>
-                <div v-if="branch_list.length > 1" class="fld"><label>{{ t('px_f_branch') }}</label><select v-model="form.branch_id" class="inp"><option v-for="b in branch_list" :key="b.id" :value="b.id">{{ nm(b) }}</option></select></div>
+                <div v-if="branch_list.length > 1" class="fld"><label>{{ t('px_f_branch') }}</label><select v-model="form.branch_id" class="inp"><option v-for="b in branch_list" :key="b.id" :value="b.id">{{ nm(b) }}</option></select><FieldError of="branch_id" /></div>
                 <div class="fld full"><label>{{ t('px_f_receipt') }}</label><input class="inp" type="file" accept="image/*,application/pdf" @change="onFile"><div v-if="form.errors.receipt" class="err">{{ form.errors.receipt }}</div></div>
             </div>
             <div class="row mt"><b>{{ t('px_total_paid') }}</b><span class="sp"></span><b dir="ltr" data-test="px-total">{{ money(totals.total) }} {{ currency }}</b></div>
             <div v-if="form.errors.amount" class="err" data-test="px-error">{{ form.errors.amount }}</div></div>
-            <div class="mf"><button class="btn line" type="button" @click="open = false">{{ t('cancel') }}</button><button class="btn" type="submit" :disabled="form.processing || !(totals.net > 0) || !form.description.trim()" data-test="px-save">{{ t('save') }}</button></div>
+            <div class="mf"><button class="btn line" type="button" @click="open = false">{{ t('cancel') }}</button><button class="btn" type="submit" :disabled="form.processing || !form.category_id || !(totals.net > 0) || !form.description.trim()" data-test="px-save">{{ t('save') }}</button></div>
         </form>
-    </div>
+    </Modal>
 
-    <div v-if="voiding" class="mb-back no-print" @click.self="voiding = null">
+    <Modal v-if="voiding" class="no-print" @close="voiding = null">
         <form class="mdl" novalidate @submit.prevent="doVoid">
             <div class="mh"><h3>{{ t('px_void_title', { number: voiding.number }) }}</h3><span class="sp"></span><button class="ib" type="button" :aria-label="t('close')" @click="voiding = null"><Icon name="x" /></button></div>
-            <div class="mc"><p class="mute mb">{{ t('px_void_text') }}</p><div class="fld"><label>{{ t('px_void_reason') }}</label><input v-model="reason" class="inp" required data-test="px-reason"></div></div>
+            <div class="mc"><p class="mute mb">{{ t('px_void_text') }}</p><div class="fld"><label>{{ t('px_void_reason') }}</label><input v-model="reason" class="inp" required data-test="px-reason"><FieldError of="reason" /></div></div>
             <div class="mf"><button class="btn line" type="button" @click="voiding = null">{{ t('cancel') }}</button><button class="btn red" type="submit" :disabled="!reason.trim()" data-test="px-void-confirm">{{ t('px_void_confirm') }}</button></div>
         </form>
-    </div>
+    </Modal>
 
-    <div v-if="catOpen" class="mb-back no-print" @click.self="catOpen = false">
+    <Modal v-if="catOpen" class="no-print" @close="catOpen = false">
         <form class="mdl" novalidate @submit.prevent="saveCat">
             <div class="mh"><h3>{{ t('px_cat_new') }}</h3><span class="sp"></span><button class="ib" type="button" :aria-label="t('close')" @click="catOpen = false"><Icon name="x" /></button></div>
             <div class="mc"><div class="form">
                 <div class="fld"><label>{{ t('px_cat_name') }}</label><input v-model="cat.name" class="inp" data-test="px-cat-name"><div v-if="cat.errors.name" class="err">{{ cat.errors.name }}</div></div>
-                <div class="fld"><label>{{ t('px_cat_name_ar') }}</label><input v-model="cat.name_ar" class="inp" dir="rtl"></div>
-                <div class="fld full"><label>{{ t('px_cat_account') }}</label><select v-model="cat.account_code" class="inp"><option v-for="a in accounts" :key="a.code" :value="a.code">{{ a.code }} · {{ nm(a) }}</option></select></div>
+                <div class="fld"><label>{{ t('px_cat_name_ar') }}</label><input v-model="cat.name_ar" class="inp" dir="rtl"><FieldError of="name_ar" /></div>
+                <div class="fld full"><label>{{ t('px_cat_account') }}</label><select v-model="cat.account_code" class="inp" data-test="px-cat-account"><option value="" disabled>{{ t('px_pick_account') }}</option><option v-for="a in accounts" :key="a.code" :value="a.code">{{ a.code }} · {{ nm(a) }}</option></select><FieldError of="account_code" /></div>
             </div></div>
-            <div class="mf"><button class="btn line" type="button" @click="catOpen = false">{{ t('cancel') }}</button><button class="btn" type="submit" :disabled="!cat.name.trim()" data-test="px-cat-save">{{ t('save') }}</button></div>
+            <div class="mf"><button class="btn line" type="button" @click="catOpen = false">{{ t('cancel') }}</button><button class="btn" type="submit" :disabled="cat.processing || !cat.name.trim() || !cat.account_code" data-test="px-cat-save">{{ t('save') }}</button></div>
         </form>
-    </div>
+    </Modal>
 </template>

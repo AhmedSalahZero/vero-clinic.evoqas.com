@@ -22,19 +22,20 @@ class BooksCheck
 
     public static function run(int $companyId): array
     {
+        $b      = self::balances($companyId);
         $checks = [
             self::entriesBalanced($companyId),
             self::booksBalanced($companyId),
             self::reversalsMirror($companyId),
-            self::patientReceivables($companyId),
-            self::insurerReceivables($companyId),
-            self::supplierPayables($companyId),
-            self::vatOutput($companyId),
-            self::vatInput($companyId),
-            self::whtPayable($companyId),
-            self::patientCredits($companyId),
-            self::whtReceivable($companyId),
-            self::cashAndBank($companyId),
+            self::patientReceivables($companyId, $b),
+            self::insurerReceivables($companyId, $b),
+            self::supplierPayables($companyId, $b),
+            self::vatOutput($companyId, $b),
+            self::vatInput($companyId, $b),
+            self::whtPayable($companyId, $b),
+            self::patientCredits($companyId, $b),
+            self::whtReceivable($companyId, $b),
+            self::cashAndBank($companyId, $b),
         ];
 
         return ['checks' => $checks, 'pending' => self::PENDING, 'all_ok' => collect($checks)->every(fn ($c) => $c['ok'])];
@@ -43,6 +44,14 @@ class BooksCheck
     private static function lines(int $companyId)
     {
         return DB::table('journal_lines as l')->where('l.company_id', $companyId);
+    }
+
+    /** @return array<string, float> account code => debits minus credits, over the whole life of the books */
+    private static function balances(int $companyId): array
+    {
+        $byAccount = self::lines($companyId)->groupBy('l.account_id')->selectRaw('l.account_id as id, sum(l.debit) - sum(l.credit) as b')->pluck('b', 'id');
+
+        return DB::table('accounts')->where('company_id', $companyId)->pluck('code', 'id')->mapWithKeys(fn ($code, $id) => [(string) $code => round((float) ($byAccount[$id] ?? 0), 2)])->all();
     }
 
     /** Debits minus credits on one account, over the whole life of the books. */
@@ -104,18 +113,18 @@ class BooksCheck
     }
 
     /** What patients owe in the books against what their issued invoices say they still owe. */
-    private static function patientReceivables(int $companyId): array
+    private static function patientReceivables(int $companyId, array $b): array
     {
-        $other = Invoice::withoutGlobalScopes()->where('company_id', $companyId)->where('status', 'issued')->get(['patient_share', 'paid_amount', 'credited_amount'])
-            ->sum(fn (Invoice $i) => $i->due());
-        $ledger = self::ledger($companyId, '1100');
+        $other = (float) Invoice::withoutGlobalScopes()->where('company_id', $companyId)->where('status', 'issued')
+            ->selectRaw('coalesce(sum(case when patient_share > paid_amount + credited_amount then patient_share - paid_amount - credited_amount else 0 end), 0) as o')->value('o');   // the sum of Invoice::due()
+        $ledger = $b['1100'] ?? 0.0;
 
-        return self::result('patient_receivables', abs($ledger - $other) <= 0.004, $ledger, (float) $other);
+        return self::result('patient_receivables', abs($ledger - $other) <= 0.004, $ledger, $other);
     }
 
     /** What the clinic owes suppliers in the books (account 2000, a credit) against what the supplier bills still say is unpaid. */
     /** VAT we charged and still owe: the books against the invoices, less credit notes, the sessions a cancelled package never gave, and what was paid to the tax office. */
-    private static function vatOutput(int $companyId): array
+    private static function vatOutput(int $companyId, array $b): array
     {
         $inv = (float) \App\Models\Invoice::withoutGlobalScopes()->where('company_id', $companyId)->where('status', 'issued')->sum('vat_amount');
         $cn  = (float) \App\Models\CreditNote::withoutGlobalScopes()->where('company_id', $companyId)->sum('vat_amount');
@@ -123,26 +132,26 @@ class BooksCheck
         $packs = \App\Models\PatientPackage::withoutGlobalScopes()->where('company_id', $companyId)->where('status', 'cancelled')->where('vat', '>', 0)->get()
             ->sum(fn ($p) => PackageMath::cancel((float) $p->value, (float) $p->discount, (float) $p->vat, (float) $p->recognized)['vat']);
         $other = $inv - $cn - $packs - $paid;
-        $ledger = -self::ledger($companyId, '2100');
+        $ledger = -($b['2100'] ?? 0.0);
 
         return self::result('vat_output', abs($ledger - $other) <= 0.004, $ledger, $other);
     }
 
     /** VAT we paid on purchases and expenses and can claim: the books against the bills and expenses. */
-    private static function vatInput(int $companyId): array
+    private static function vatInput(int $companyId, array $b): array
     {
         $other = (float) \App\Models\Expense::withoutGlobalScopes()->where('company_id', $companyId)->where('status', 'posted')->sum('vat')
             + (float) SupplierBill::withoutGlobalScopes()->where('company_id', $companyId)->where('status', 'posted')->sum('vat');
-        $ledger = self::ledger($companyId, '1150');
+        $ledger = $b['1150'] ?? 0.0;
 
         return self::result('vat_input', abs($ledger - $other) <= 0.004, $ledger, $other);
     }
 
     /** Tax we withheld from suppliers and still owe: the books against the bills, less what was paid over. */
-    private static function whtPayable(int $companyId): array
+    private static function whtPayable(int $companyId, array $b): array
     {
         $other = (float) SupplierBill::withoutGlobalScopes()->where('company_id', $companyId)->where('status', 'posted')->sum('wht') - TaxService::paid($companyId, 'wht', null, null);
-        $ledger = -self::ledger($companyId, '2150');
+        $ledger = -($b['2150'] ?? 0.0);
 
         return self::result('wht_payable', abs($ledger - $other) <= 0.004, $ledger, $other);
     }
@@ -151,7 +160,7 @@ class BooksCheck
      * What the clinic holds for patients (account 2300): advances and credit not yet used, plus the unearned value of packages whose
      * sessions have not all been given. The books against the patients' own records.
      */
-    private static function patientCredits(int $companyId): array
+    private static function patientCredits(int $companyId, array $b): array
     {
         $in = (float) \App\Models\Payment::withoutGlobalScopes()->where('company_id', $companyId)->where('status', 'posted')->where('type', 'advance')->sum('amount')
             + (float) \App\Models\CreditNote::withoutGlobalScopes()->where('company_id', $companyId)->where('settlement', 'credit')->sum('refund_amount')
@@ -161,16 +170,16 @@ class BooksCheck
         $unearned = (float) \App\Models\PatientPackage::withoutGlobalScopes()->where('company_id', $companyId)->where('status', '!=', 'cancelled')->selectRaw('coalesce(sum(value - recognized), 0) as u')->value('u');
 
         $other  = $in - $out + $unearned;
-        $ledger = -self::ledger($companyId, '2300');
+        $ledger = -($b['2300'] ?? 0.0);
 
         return self::result('patient_credits', abs($ledger - $other) <= 0.004, $ledger, $other);
     }
 
     /** Tax insurers withheld from what they paid us, which we can claim back (account 1160): the books against the claim payments. */
-    private static function whtReceivable(int $companyId): array
+    private static function whtReceivable(int $companyId, array $b): array
     {
         $other  = (float) \App\Models\ClaimPayment::withoutGlobalScopes()->where('company_id', $companyId)->where('status', 'posted')->sum('withheld');
-        $ledger = self::ledger($companyId, '1160');
+        $ledger = $b['1160'] ?? 0.0;
 
         return self::result('wht_receivable', abs($ledger - $other) <= 0.004, $ledger, $other);
     }
@@ -179,31 +188,32 @@ class BooksCheck
      * Cash and bank in the books against the cash flow statement from the first day: what the cash flow says we started with plus what
      * it says changed must be what is there. Cash and bank can also never be below zero (decision D-7), so a negative balance is a failure too.
      */
-    private static function cashAndBank(int $companyId): array
+    private static function cashAndBank(int $companyId, array $b): array
     {
         $flow   = StatementService::cash($companyId, '2000-01-01', today()->toDateString(), []);
         $other  = $flow['opening_cash'] + $flow['net_change'];
-        $ledger = self::ledger($companyId, '1000') + self::ledger($companyId, '1010');
-        $negative = (int) (self::ledger($companyId, '1000') < -0.004) + (int) (self::ledger($companyId, '1010') < -0.004);
+        $ledger = ($b['1000'] ?? 0.0) + ($b['1010'] ?? 0.0);
+        $negative = (int) (($b['1000'] ?? 0.0) < -0.004) + (int) (($b['1010'] ?? 0.0) < -0.004);
 
         return self::result('cash_bank', abs($ledger - $other) <= 0.004 && $negative === 0, $ledger, $other, $negative);
     }
 
-    private static function supplierPayables(int $companyId): array
+    private static function supplierPayables(int $companyId, array $b): array
     {
         $other  = (float) SupplierBill::withoutGlobalScopes()->where('company_id', $companyId)->where('status', 'posted')->selectRaw('coalesce(sum(payable - paid_amount), 0) as o')->value('o');
-        $ledger = -self::ledger($companyId, '2000');
+        $ledger = -($b['2000'] ?? 0.0);
 
         return self::result('supplier_payables', abs($ledger - $other) <= 0.004, $ledger, $other);
     }
 
     /** What insurers owe in the books against what the issued invoices say they still owe. */
-    private static function insurerReceivables(int $companyId): array
+    private static function insurerReceivables(int $companyId, array $b): array
     {
-        $other = Invoice::withoutGlobalScopes()->where('company_id', $companyId)->where('status', 'issued')->whereNotNull('insurer_id')
-            ->get(['insurer_share', 'insurer_credited_amount', 'insurer_paid_amount', 'insurer_written_off_amount'])->sum(fn (Invoice $i) => $i->insurerDue());
-        $ledger = self::ledger($companyId, '1110');
+        $other = (float) Invoice::withoutGlobalScopes()->where('company_id', $companyId)->where('status', 'issued')->whereNotNull('insurer_id')
+            ->selectRaw('coalesce(sum(case when insurer_share > insurer_credited_amount + insurer_paid_amount + insurer_written_off_amount then insurer_share - insurer_credited_amount - insurer_paid_amount - insurer_written_off_amount else 0 end), 0) as o')
+            ->value('o');   // the sum of Invoice::insurerDue()
+        $ledger = $b['1110'] ?? 0.0;
 
-        return self::result('insurer_receivables', abs($ledger - $other) <= 0.004, $ledger, (float) $other);
+        return self::result('insurer_receivables', abs($ledger - $other) <= 0.004, $ledger, $other);
     }
 }

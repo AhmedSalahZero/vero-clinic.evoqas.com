@@ -42,12 +42,12 @@ const resend = (u) => router.post(`/users/${u.id}/resend-invitation`, {}, { pres
     </div>
 
     <div class="toolbar">
-        <div class="sch"><Icon name="search" size="sm" class="ic" /><input v-model="f.q" class="inp" :placeholder="t('search_people')" @input="typing"></div>
-        <select v-model="f.role" class="inp" @change="refresh">
+        <div class="sch"><Icon name="search" size="sm" class="ic" /><input v-model="f.q" class="inp" :placeholder="t('search_people')" :aria-label="t('search_people')" @input="typing"></div>
+        <select v-model="f.role" class="inp" :aria-label="t('role')" @change="refresh">
             <option value="">{{ t('all_roles') }}</option>
             <option v-for="r in roles" :key="r.value" :value="r.value">{{ label(r) }}</option>
         </select>
-        <select v-model="f.status" class="inp" @change="refresh">
+        <select v-model="f.status" class="inp" :aria-label="t('status')" @change="refresh">
             <option value="">{{ t('all_statuses') }}</option>
             <option value="active">{{ t('active') }}</option>
             <option value="inactive">{{ t('inactive') }}</option>
@@ -62,7 +62,7 @@ const resend = (u) => router.post(`/users/${u.id}/resend-invitation`, {}, { pres
             <tbody>
                 <tr v-for="u in users.data" :key="u.id">
                     <td><b>{{ u.name }}</b> <span v-if="u.is_me" class="bd info nodot">{{ t('you') }}</span>
-                        <div class="xs mute" dir="ltr" style="text-align:start">{{ u.email }}</div></td>
+                        <div class="xs mute" dir="ltr">{{ u.email }}</div></td>
                     <td>{{ roleName(u.role) }} <span v-if="u.sees_patients" class="bd info nodot">{{ t('us_sees_badge') }}</span></td>
                     <td><span v-if="u.screens === null" class="bd teal nodot">{{ t('full_access') }}</span><span v-else class="mute">{{ t('screens_count', { n: u.screens }) }}</span></td>
                     <td>{{ branchName(u.branch_id) }}</td>

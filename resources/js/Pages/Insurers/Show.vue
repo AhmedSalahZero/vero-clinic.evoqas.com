@@ -33,7 +33,7 @@ const hasActive = () => props.contracts.some((c) => c.state === 'active');
                     <tbody>
                         <tr v-for="c in contracts" :key="c.id">
                             <td><b>{{ c.name }}</b><div class="xs mute">{{ c.unlisted_covered ? t('ins_unlisted_yes') : t('ins_unlisted_no') }}</div></td>
-                            <td dir="ltr" style="text-align:start;white-space:nowrap">{{ c.starts_on }} → {{ c.ends_on ?? t('ins_c_open_ended') }}</td>
+                            <td dir="ltr" style="white-space:nowrap">{{ c.starts_on }} → {{ c.ends_on ?? t('ins_c_open_ended') }}</td>
                             <td class="num" dir="ltr">{{ c.copay }}%</td>
                             <td>{{ t('ins_c_lines_n', { n: c.lines }) }}</td>
                             <td><span class="bd" :class="badge(c.state)">{{ t('ins_c_state_' + c.state) }}</span></td>

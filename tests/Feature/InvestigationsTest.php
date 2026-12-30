@@ -318,6 +318,78 @@ class InvestigationsTest extends TestCase
         $this->assertSame(Invoice::query()->max('id'), Investigation::query()->first()->invoice_id);
     }
 
+    /** A dressing added after the bill was made used to be on no bill, and nobody was told. */
+    #[\PHPUnit\Framework\Attributes\DataProvider('billsOfAReopenedVisit')]
+    public function test_a_service_added_after_the_visit_was_opened_again_is_billed_when_it_is_finished(bool $issued): void
+    {
+        [$visit, $bill, , $consult] = $this->billedVisit($issued);
+        $dressing = $this->service(120, 'proc');
+        $services = fn (array $items) => $this->putJson("/visits/{$visit->id}/services", ['items' => collect($items)->map(fn ($i) => ['service_id' => $i[0]->id, 'quantity' => $i[1]])->all()])->assertOk();
+        $finish   = function () use ($visit) {
+            $this->again();
+
+            return $this->post("/visits/{$visit->id}/finish")->assertSessionHasNoErrors();
+        };
+        $reopen = function () use ($visit) {
+            $this->again();
+            $this->post("/visits/{$visit->id}/reopen")->assertSessionHasNoErrors();
+        };
+
+        $reopen();
+        $services([[$consult, 1], [$dressing, 2]]);
+        $finish();
+        $this->assertSame($issued ? [450.0, 240.0] : [690.0], $this->billTotals());
+
+        // opened and finished with nothing changed: nothing more is billed
+        $reopen();
+        $finish();
+        $this->assertSame($issued ? [450.0, 240.0] : [690.0], $this->billTotals());
+
+        // the consultation is taken off: the draft follows, an issued bill does not and the person is told
+        $reopen();
+        $services([[$dressing, 2]]);
+        $said = $finish();
+        $this->assertSame($issued ? [450.0, 240.0] : [240.0], $this->billTotals());
+        $issued ? $said->assertSessionHas('warning', __('ui.vs_bill_has_more')) : $said->assertSessionMissing('warning');
+    }
+
+    /** The bill was cancelled: finishing makes a whole new one from the visit, and nothing is taken off it a second time. */
+    public function test_a_bill_made_again_when_a_reopened_visit_is_finished_has_what_the_visit_lists(): void
+    {
+        [$visit, $bill] = $this->billedVisit(true);
+        $dressing = $this->service(120, 'proc');
+        $visit->update(['status' => 'open']);
+        $this->putJson("/visits/{$visit->id}/services", ['items' => [['service_id' => $dressing->id, 'quantity' => 2]]])->assertOk();
+        $visit->update(['status' => 'finished']);
+        $this->post("/invoices/{$bill->id}/cancel", ['reason' => 'Wrong'])->assertSessionHasNoErrors();
+        $this->again();
+        $this->post("/visits/{$visit->id}/reopen")->assertSessionHasNoErrors();
+        $this->putJson("/visits/{$visit->id}/services", ['items' => [['service_id' => $dressing->id, 'quantity' => 1]]])->assertOk();
+        $this->again();
+        $this->post("/visits/{$visit->id}/finish")->assertSessionHasNoErrors();
+
+        $new = Invoice::query()->where('visit_id', $visit->id)->where('status', 'draft')->firstOrFail();
+        $this->assertEqualsWithDelta(120, (float) $new->total, 0.01);
+        $this->assertNull($visit->fresh()->reopened_services);
+    }
+
+    /** Typed on the visit and ordered, and the visit is finished before the lab starts: it is billed when the lab starts, once. */
+    #[\PHPUnit\Framework\Attributes\DataProvider('billsOfAReopenedVisit')]
+    public function test_a_test_typed_and_ordered_on_a_reopened_visit_is_billed_once_when_the_lab_starts_later(bool $issued): void
+    {
+        [$visit, , $cbc, $consult] = $this->billedVisit($issued);
+        $this->again();
+        $this->post("/visits/{$visit->id}/reopen")->assertSessionHasNoErrors();
+        $this->putJson("/visits/{$visit->id}/orders", ['service_ids' => [$cbc->id]])->assertOk();
+        $this->putJson("/visits/{$visit->id}/services", ['items' => [['service_id' => $consult->id, 'quantity' => 1], ['service_id' => $cbc->id, 'quantity' => 1]]])->assertOk();
+        $this->again();
+        $this->post("/visits/{$visit->id}/finish")->assertSessionHasNoErrors();
+        $this->assertSame([450.0], $this->billTotals(), 'nothing for a test that was not started');
+
+        $this->startAs(UserRole::LabTech, Investigation::query()->firstOrFail());
+        $this->assertSame($issued ? [450.0, 180.0] : [630.0], $this->billTotals());
+    }
+
     /** The test went on a bill of its own because the visit's bill was issued. The visit's bill is corrected later: the test does not come on it as well. */
     public function test_a_test_with_its_own_bill_does_not_come_again_when_the_visits_bill_is_made_again(): void
     {

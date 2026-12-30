@@ -22,7 +22,7 @@ const shown = computed(() => {
     <Head :title="t('rp_title')" />
     <PageHeader :title="t('rp_title')" :subtitle="t('rp_sub')" />
 
-    <div class="sch" style="margin-bottom:16px;max-width:420px"><Icon name="search" size="sm" class="ic" /><input v-model="q" class="inp" name="q" :placeholder="t('rp_search')" data-search></div>
+    <div class="sch" style="margin-bottom:16px;max-width:420px"><Icon name="search" size="sm" class="ic" /><input v-model="q" class="inp" name="q" :placeholder="t('rp_search')" :aria-label="t('rp_search')" data-search></div>
 
     <Card v-for="g in shown" :key="g.key" :title="t('rp_g_' + g.key)" :acc="g.color" style="margin-bottom:16px" data-group :data-key="g.key">
         <div class="grid" style="gap:10px;grid-template-columns:repeat(auto-fill,minmax(260px,1fr))">

@@ -1,6 +1,7 @@
 <script setup>
 import { computed } from 'vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
+import FieldError from '@/Components/FieldError.vue';
 import PageHeader from '@/Components/PageHeader.vue';
 import Card from '@/Components/Card.vue';
 import Icon from '@/Components/Icon.vue';
@@ -112,7 +113,7 @@ const submit = () => {
                     <div class="fld"><label>{{ t('email') }}</label>
                         <input v-model="form.email" class="inp" type="email" dir="ltr" :disabled="editing" required>
                         <div v-if="form.errors.email" class="err">{{ form.errors.email }}</div></div>
-                    <div class="fld"><label>{{ t('phone') }}</label><input v-model="form.phone" class="inp" dir="ltr"></div>
+                    <div class="fld"><label>{{ t('phone') }}</label><input v-model="form.phone" class="inp" dir="ltr"><FieldError of="phone" /></div>
                     <div class="fld"><label>{{ t('language') }}</label>
                         <select v-model="form.language" class="inp"><option value="en">English</option><option value="ar">العربية</option></select></div>
                     <div class="fld"><label>{{ t('branch_col') }}</label>
@@ -154,8 +155,8 @@ const submit = () => {
             <!-- When this doctor can be booked -->
             <Card v-if="isDoctor && form.doctor" :title="t('ds_card')" :sub="t('ds_card_sub')" acc="blue">
                 <div class="form">
-                    <div class="fld"><label>{{ t('ds_specialty') }}</label><input v-model="form.doctor.specialty" class="inp"></div>
-                    <div class="fld"><label>{{ t('ds_specialty_ar') }}</label><input v-model="form.doctor.specialty_ar" class="inp" dir="rtl"></div>
+                    <div class="fld"><label>{{ t('ds_specialty') }}</label><input v-model="form.doctor.specialty" class="inp"><FieldError of="doctor.specialty" /></div>
+                    <div class="fld"><label>{{ t('ds_specialty_ar') }}</label><input v-model="form.doctor.specialty_ar" class="inp" dir="rtl"><FieldError of="doctor.specialty_ar" /></div>
                     <div class="fld"><label>{{ t('ds_slot') }}</label>
                         <select v-model="form.doctor.slot_minutes" class="inp"><option v-for="m in slot_choices" :key="m" :value="m">{{ t('ds_slot_min', { n: m }) }}</option></select></div>
                     <div class="fld"><label>{{ t('ds_color') }}</label>

@@ -30,7 +30,7 @@ class Invoice extends Model
     ];
 
     protected $casts = [
-        'invoice_date' => 'date', 'exchange_rate' => 'decimal:6', 'subtotal' => 'decimal:2', 'discount_value' => 'decimal:2', 'discount_amount' => 'decimal:2',
+        'invoice_date' => 'date', 'payer_on' => 'date', 'exchange_rate' => 'decimal:6', 'subtotal' => 'decimal:2', 'discount_value' => 'decimal:2', 'discount_amount' => 'decimal:2',
         'vat_rate' => 'decimal:2', 'vat_amount' => 'decimal:2', 'total' => 'decimal:2', 'total_foreign' => 'decimal:2', 'copay_percent' => 'decimal:2',
         'patient_share' => 'decimal:2', 'insurer_share' => 'decimal:2', 'wht_rate' => 'decimal:2', 'wht_amount' => 'decimal:2', 'paid_amount' => 'decimal:2', 'credited_amount' => 'decimal:2', 'insurer_credited_amount' => 'decimal:2', 'insurer_paid_amount' => 'decimal:2', 'insurer_written_off_amount' => 'decimal:2',
         'is_opening' => 'boolean', 'issued_at' => 'datetime', 'cancelled_at' => 'datetime', 'seq' => 'integer', 'series_ym' => 'integer',

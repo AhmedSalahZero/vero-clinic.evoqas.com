@@ -68,6 +68,15 @@ describe('the buttons of an invoice', () => {
         expect(button(plain, ui.en.inv_back_to_draft)).toBeUndefined();
     });
 
+    it('an invoice of an earlier month asks first, because it is cancelled and copied', async () => {
+        const el = await mount(Show, issued({ change_issued: true, makes_new: true }));
+        await click(button(el, ui.en.inv_back_to_draft));
+        expect(lastCall('/invoices/5/draft')).toBeUndefined();
+        expect(el.textContent).toContain('will be cancelled today');
+        await click(button(el, ui.en.inv_makes_new_confirm));
+        expect(lastCall('/invoices/5/draft')).toMatchObject({ method: 'post' });
+    });
+
     it('a draft is deleted by its button, only for those who may', async () => {
         const el = await mount(Show, base({ can: { edit: true, delete: true, change_issued: false, cancel_draft: true, approve_discount: false } }));
         await click(button(el, ui.en.inv_delete));

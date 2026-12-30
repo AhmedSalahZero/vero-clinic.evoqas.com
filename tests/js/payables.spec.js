@@ -3,7 +3,7 @@
 // Location: tests/js/payables.spec.js
 // The sums shown while typing (against the hand-worked sheet), what is sent, what the buttons offer, and that a refusal is shown.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { button, click, ctx, lastCall, mount, reset, submit, type, ui } from './helpers.js';
+import { button, click, ctx, lastCall, mount, pick, reset, submit, type, ui } from './helpers.js';
 import { billPayload, billTotals, expenseTotals } from '@/lib/payables.js';
 import { readFileSync } from 'node:fs';
 
@@ -73,12 +73,15 @@ describe('expenses', () => {
         expect(q(el, 'px-total').textContent).toContain('200');
         await click(q(el, 'px-vat'));
         expect(q(el, 'px-total').textContent).toContain('228');
+        expect(q(el, 'px-category').value).toBe('');                   // nobody books to the first one on the list without noticing
+        expect(q(el, 'px-save').disabled).toBe(true);
+        await pick(q(el, 'px-category'), '1');
         expect(q(el, 'px-save').disabled).toBe(false);
     });
     it('sends the expense to the right address', async () => {
         const el = await mount(Expenses, props());
         await click(q(el, 'px-new'));
-        await type(q(el, 'px-net'), '90'); await type(q(el, 'px-what'), 'Cleaning');
+        await type(q(el, 'px-net'), '90'); await type(q(el, 'px-what'), 'Cleaning'); await pick(q(el, 'px-category'), '1');
         await click(q(el, 'px-from-bank'));
         await submit(q(el, 'px-net').closest('form'));
         const c = lastCall('/expenses');
@@ -112,6 +115,14 @@ describe('expenses', () => {
         const b = await mount(Expenses, props({ can_manage_categories: false, accounts: [] }));
         expect(q(b, 'px-cat-open')).toBeNull();
     });
+    it('a new category waits until somebody chooses its account', async () => {
+        const el = await mount(Expenses, props());
+        await click(q(el, 'px-cat-open'));
+        await type(q(el, 'px-cat-name'), 'Electricity');
+        expect([q(el, 'px-cat-account').value, q(el, 'px-cat-save').disabled]).toEqual(['', true]);
+        await pick(q(el, 'px-cat-account'), props().accounts[0].code);
+        expect(q(el, 'px-cat-save').disabled).toBe(false);
+    });
 });
 
 describe('bills list', () => {
@@ -142,7 +153,7 @@ describe('bills list', () => {
 
 describe('the bill form', () => {
     const props = (over = {}) => ({ suppliers: [{ id: 1, name: 'MedSupply', name_ar: null }], categories: [{ id: 1, name: 'Rent', name_ar: null }], branch_list: [{ id: 1, name: 'Main', name_ar: null }], branch: 1, currency: 'EGP', today: '2026-11-02', vat: { on: true, rate: 14 }, wht: { on: true, rate: 1 }, ...over });
-    const fill = async (el) => { await type(q(el, 'px-supplier'), '1'); q(el, 'px-supplier').dispatchEvent(new Event('change', { bubbles: true })); const line = q(el, 'px-line'); const inputs = line.querySelectorAll('input'); await type(inputs[0], 'Rent'); await type(inputs[1], '1000'); };
+    const fill = async (el) => { await type(q(el, 'px-supplier'), '1'); q(el, 'px-supplier').dispatchEvent(new Event('change', { bubbles: true })); const line = q(el, 'px-line'); const inputs = line.querySelectorAll('input'); await type(inputs[0], 'Rent'); await type(inputs[1], '1000'); await pick(q(el, 'px-line-category'), '1'); };
 
     it('the summary follows the lines, the VAT and the withholding exactly as the sheet says', async () => {
         const el = await mount(BillForm, props());
@@ -165,6 +176,13 @@ describe('the bill form', () => {
         expect(q(el, 'px-save').disabled).toBe(true);
         await click(q(el, 'px-add-line'));
         expect(qa(el, 'px-line')).toHaveLength(2);
+    });
+    it('a line waits until somebody chooses what it is for', async () => {
+        const el = await mount(BillForm, props());
+        await fill(el);
+        expect(q(el, 'px-save').disabled).toBe(false);
+        await pick(q(el, 'px-line-category'), '');
+        expect(q(el, 'px-save').disabled).toBe(true);
     });
     it('sends the bill without its empty lines', async () => {
         const el = await mount(BillForm, props());

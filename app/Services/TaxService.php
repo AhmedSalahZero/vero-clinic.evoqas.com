@@ -158,11 +158,9 @@ class TaxService
 
     public static function reopen(User $by, int $year, int $month): void
     {
-        $f = TaxFiling::withoutGlobalScopes()->where('company_id', $by->company_id)->where('kind', 'vat')->where('year', $year)->where('month', $month)->first();
-        if (! $f) {
+        if (! TaxFiling::withoutGlobalScopes()->where('company_id', $by->company_id)->where('kind', 'vat')->where('year', $year)->where('month', $month)->delete()) {
             throw ValidationException::withMessages(['reason' => __('ui.tx_not_filed')]);
         }
-        $f->delete();
     }
 
     // ── paying the tax office ───────────────────────────────────────────

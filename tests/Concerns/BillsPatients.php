@@ -54,9 +54,16 @@ trait BillsPatients
         return Patient::factory()->create(array_merge(['company_id' => $this->company->id], $over));
     }
 
-    /** The signed-in person opens a shift. */
+    /** The signed-in person opens a shift. A float is cash the books already hold: what is missing is put in as the owner's capital first. */
     protected function openShift(float $float = 0): CashierShift
     {
+        $branch  = auth()->user()->branch_id ?: DB::table('branches')->where('company_id', $this->company->id)->orderBy('id')->value('id');
+        $drawers = CashierShift::query()->where('branch_id', $branch)->where('status', 'open')->get()->sum(fn ($s) => \App\Services\PaymentService::totals($s)['expected']);
+        $missing = round($float - \App\Services\CashBalance::ledger($this->company->id, $branch) + $drawers, 2);
+        if ($float > 0 && $missing > 0) {
+            \App\Services\JournalService::post($this->company->id, today(), 'Cash for the drawer', [['account' => '1000', 'debit' => $missing, 'credit' => 0], ['account' => '3000', 'debit' => 0, 'credit' => $missing]], null, $branch);
+        }
+
         Cache::flush();
         $this->post('/cashier/shifts', ['opening_float' => $float])->assertSessionHasNoErrors();
 

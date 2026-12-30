@@ -3,6 +3,7 @@ import { computed, reactive, ref } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import PageHeader from '@/Components/PageHeader.vue';
 import Card from '@/Components/Card.vue';
+import FieldError from '@/Components/FieldError.vue';
 import Icon from '@/Components/Icon.vue';
 import Tile from '@/Components/Tile.vue';
 import { useT } from '@/composables/useT';
@@ -106,8 +107,8 @@ const paid = computed(() => props.payments.filter((p) => p.status === 'posted').
                                 </td>
                             </tr>
                             <tr v-if="voiding === p.id" data-void-form><td colspan="3">
-                                <div class="row" style="gap:8px"><input v-model="voidReason" class="inp" name="reason" :placeholder="t('dc_void_reason')">
-                                    <button type="button" class="btn sm" data-act="void-confirm" :disabled="!voidReason.trim()" @click="submitVoid(p)">{{ t('dc_void_confirm') }}</button></div>
+                                <div class="row" style="gap:8px"><input v-model="voidReason" class="inp" name="reason" :placeholder="t('dc_void_reason')" :aria-label="t('dc_void_reason')">
+                                    <button type="button" class="btn sm" data-act="void-confirm" :disabled="!voidReason.trim()" @click="submitVoid(p)">{{ t('dc_void_confirm') }}</button></div><FieldError of="reason" />
                             </td></tr>
                         </template>
                     </tbody>
@@ -120,11 +121,11 @@ const paid = computed(() => props.payments.filter((p) => p.status === 'posted').
                 <div v-if="balance > 0" class="form" style="grid-template-columns:1fr">
                     <div class="fld"><label>{{ t('dc_pay_amount') }} ({{ currency }})</label>
                         <div class="row" style="gap:8px"><input v-model="pay.amount" class="inp" name="amount" type="number" min="0" step="0.01" dir="ltr">
-                            <button type="button" class="btn line sm" data-act="pay-all" @click="payAll">{{ t('dc_pay_all') }}</button></div></div>
+                            <button type="button" class="btn line sm" data-act="pay-all" @click="payAll">{{ t('dc_pay_all') }}</button></div><FieldError of="amount" /></div>
                     <div class="fld"><label>{{ t('dc_pay_from') }}</label>
-                        <select v-model="pay.paid_from" class="inp" name="paid_from"><option value="cash">{{ t('dc_cash') }}</option><option value="bank">{{ t('dc_bank') }}</option></select></div>
-                    <div class="fld"><label>{{ t('dc_pay_date') }}</label><input v-model="pay.paid_on" class="inp" name="paid_on" type="date" :max="today" dir="ltr"></div>
-                    <div class="fld"><label>{{ t('dc_pay_ref') }}</label><input v-model="pay.reference" class="inp" name="reference"></div>
+                        <select v-model="pay.paid_from" class="inp" name="paid_from"><option value="cash">{{ t('dc_cash') }}</option><option value="bank">{{ t('dc_bank') }}</option></select><FieldError of="paid_from" /></div>
+                    <div class="fld"><label>{{ t('dc_pay_date') }}</label><input v-model="pay.paid_on" class="inp" name="paid_on" type="date" :max="today" dir="ltr"><FieldError of="paid_on" /></div>
+                    <div class="fld"><label>{{ t('dc_pay_ref') }}</label><input v-model="pay.reference" class="inp" name="reference"><FieldError of="reference" /></div>
                     <button type="button" class="btn" data-act="pay" @click="submitPay"><Icon name="cash" size="sm" />{{ t('dc_pay_btn') }}</button>
                 </div>
                 <div v-else class="mute small">{{ t('dc_pay_none') }}</div>
@@ -133,19 +134,19 @@ const paid = computed(() => props.payments.filter((p) => p.status === 'posted').
             <Card :title="t('dc_card_terms')" acc="violet" data-card="terms">
                 <template v-if="can_manage">
                     <div class="form" style="grid-template-columns:1fr">
-                        <div class="fld"><label>{{ t('dc_f_start') }}</label><input v-model="form.starts_on" class="inp" name="starts_on" type="date" dir="ltr"><div class="hint">{{ t('dc_f_change_hint') }}</div></div>
-                        <div class="fld"><label>{{ t('dc_f_percent') }}</label><input v-model="form.percent" class="inp" name="percent" type="number" min="0" max="100" step="0.01" dir="ltr"><div class="hint">{{ t('dc_f_percent_hint') }}</div></div>
+                        <div class="fld"><label>{{ t('dc_f_start') }}</label><input v-model="form.starts_on" class="inp" name="starts_on" type="date" dir="ltr"><div class="hint">{{ t('dc_f_change_hint') }}</div><FieldError of="starts_on" /></div>
+                        <div class="fld"><label>{{ t('dc_f_percent') }}</label><input v-model="form.percent" class="inp" name="percent" type="number" min="0" max="100" step="0.01" dir="ltr"><div class="hint">{{ t('dc_f_percent_hint') }}</div><FieldError of="percent" /></div>
                         <div class="fld"><label>{{ t('dc_f_cats') }}</label>
-                            <div class="chips"><button v-for="c in categories" :key="c" type="button" class="chip" :class="{ on: form.categories.includes(c) }" :data-cat="c" @click="toggleCat(c)">{{ t('sv_cat_' + c) }}</button></div></div>
+                            <div class="chips"><button v-for="c in categories" :key="c" type="button" class="chip" :class="{ on: form.categories.includes(c) }" :data-cat="c" @click="toggleCat(c)">{{ t('sv_cat_' + c) }}</button></div><FieldError of="categories" /></div>
                         <div class="fld"><label>{{ t('dc_f_fees') }}</label><div class="hint">{{ t('dc_f_fees_hint') }}</div>
                             <div v-for="(f, i) in form.fees" :key="i" class="row" data-fee-row style="gap:8px;margin-top:6px">
                                 <select v-model="f.service_id" class="inp" name="service_id"><option value="">{{ t('dc_f_pick') }}</option><option v-for="s in services" :key="s.id" :value="s.id">{{ nm(s) }} · {{ money(s.price) }}</option></select>
-                                <input v-model="f.fee" class="inp" name="fee" type="number" min="0" step="0.01" :placeholder="t('dc_f_fee')" dir="ltr" style="max-width:110px">
+                                <input v-model="f.fee" class="inp" name="fee" type="number" min="0" step="0.01" :placeholder="t('dc_f_fee')" :aria-label="t('dc_f_fee')" dir="ltr" style="max-width:110px">
                                 <button type="button" class="btn ghost xs" data-act="drop-fee" @click="dropFee(i)">{{ t('dc_f_remove') }}</button>
                             </div>
-                            <button type="button" class="btn line sm" data-act="add-fee" style="margin-top:8px;align-self:flex-start" @click="addFee"><Icon name="plus" size="sm" />{{ t('dc_f_fee_add') }}</button></div>
-                        <div class="fld"><label>{{ t('dc_f_fixed') }} ({{ currency }})</label><input v-model="form.fixed_monthly" class="inp" name="fixed_monthly" type="number" min="0" step="0.01" dir="ltr"><div class="hint">{{ t('dc_f_fixed_hint') }}</div></div>
-                        <div class="fld"><label>{{ t('dc_f_notes') }}</label><input v-model="form.notes" class="inp" name="notes"></div>
+                            <button type="button" class="btn line sm" data-act="add-fee" style="margin-top:8px;align-self:flex-start" @click="addFee"><Icon name="plus" size="sm" />{{ t('dc_f_fee_add') }}</button><FieldError of="fees" /></div>
+                        <div class="fld"><label>{{ t('dc_f_fixed') }} ({{ currency }})</label><input v-model="form.fixed_monthly" class="inp" name="fixed_monthly" type="number" min="0" step="0.01" dir="ltr"><div class="hint">{{ t('dc_f_fixed_hint') }}</div><FieldError of="fixed_monthly" /></div>
+                        <div class="fld"><label>{{ t('dc_f_notes') }}</label><input v-model="form.notes" class="inp" name="notes"><FieldError of="notes" /></div>
                         <button type="button" class="btn" data-act="save-terms" @click="saveTerms"><Icon name="check" size="sm" />{{ t('dc_f_save') }}</button>
                     </div>
                 </template>

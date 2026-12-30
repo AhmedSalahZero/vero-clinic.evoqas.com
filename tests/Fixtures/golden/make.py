@@ -464,7 +464,7 @@ def write_off(at, who, key, inv_key, amount):
     ev(at, who, 'write_off', key=key, invoice=inv_key, amount=amount)
     claims[key]['lines'][inv_key]['off'] += D(amount)
     invoices[inv_key]['ins_off'] += D(amount)
-    post(today(), None, [('5920', amount, 0), ('1110', 0, amount)])
+    post(today(), invoices[inv_key]['branch'], [('5920', amount, 0), ('1110', 0, amount)])   # the loss is of the branch that made the sale
 
 
 # ── money out (EXP) ──────────────────────────────────────────────────────
@@ -492,13 +492,13 @@ def bill(at, who, key, supplier, branch, lines, due_date, vat, wht):
     bills[key] = {'supplier': supplier, 'owed': owed, 'paid': Decimal(0), 'plan': [(due_date, owed)], 'status': 'posted', 'entry': e, 'vat': v, 'wht': w, 'date': today(), 'branch': branch, 'pays': {}}
 
 
-def pay_bill(at, who, key, pay_key, amount, paid_from, branch):
-    """No doc names the branch of a payment. The app uses the branch the payer works in, and the first one for a person who works in all."""
+def pay_bill(at, who, key, pay_key, amount, paid_from):
+    """EXP: a payment belongs to the branch of the bill, whoever pays it. A bill the clinic brought with it has none: the first branch pays it."""
     ev(at, who, 'pay_bill', key=key, payment=pay_key, amount=amount, paid_from=paid_from)
     b = bills[key]
     b['paid'] += D(amount)
     assert b['paid'] <= b['owed']
-    b['pays'][pay_key] = (D(amount), post(today(), branch, [('2000', amount, 0), ('1000' if paid_from == 'cash' else '1010', 0, amount)]))
+    b['pays'][pay_key] = (D(amount), post(today(), b['branch'] or A, [('2000', amount, 0), ('1000' if paid_from == 'cash' else '1010', 0, amount)]))
 
 
 def void_bill_payment(at, who, key, pay_key):
@@ -937,6 +937,10 @@ def report(frm, to):
     net_of = lambda i: i['subtotal'] - i['discount_amount']
     total = lambda rows: sum(rows, Decimal(0))
     group = lambda key, value: OrderedDict((k, [sum(1 for i in ours if key(i) == k), f(total(value(i) for i in ours if key(i) == k))]) for k in OrderedDict.fromkeys(key(i) for i in ours) if k)
+    # REP: the branches add up to the net revenue of the month, so their revenue is the one of the statement, not of the invoices
+    branches = group(lambda i: i['branch'], net_of)
+    for name, row in branches.items():
+        row[1] = income(frm, to, name)['net_revenue']
     services_sold = OrderedDict()
     for i in ours:
         for l in i['lines']:
@@ -950,7 +954,7 @@ def report(frm, to):
     answered = [c for c in sent if c['status'] == 'approved']
     return OrderedDict(
         invoices=len(ours), average=f(total(net_of(i) for i in ours) / len(ours)) if ours else 0.0, invoiced=f(total(net_of(i) for i in ours)),
-        by_doctor=group(lambda i: i['doctor'], net_of), by_branch=group(lambda i: i['branch'], net_of), by_insurer=group(lambda i: i['insurer_name'], lambda i: i['insurer']), by_patient=group(lambda i: i['patient_name'], net_of),
+        by_doctor=group(lambda i: i['doctor'], net_of), by_branch=branches, by_insurer=group(lambda i: i['insurer_name'], lambda i: i['insurer']), by_patient=group(lambda i: i['patient_name'], net_of),
         by_service=OrderedDict((k, [q, f(v)]) for k, (q, v) in services_sold.items()),
         collected=f(total(p['amount'] for p in taken)), by_day=OrderedDict((d, f(total(p['amount'] for p in taken if p['date'] == d))) for d in sorted({p['date'] for p in taken})),
         by_method=OrderedDict((m, f(total(p['amount'] for p in taken if p['method'] == m))) for m in ('cash', 'card', 'wallet', 'transfer')),
@@ -1151,15 +1155,15 @@ attendance('2035-12-10 08:00', 'nora', '2035-12-09', absent=True)
 # the insurers
 claim('2035-12-10 09:00', 'accountant', 'CL1', 'mednet', ['ob_mednet', 'I2', 'I7'])
 claim('2035-12-10 09:30', 'accountant', 'CL2', 'nile', ['I3'])
-pay_bill('2035-12-10 10:00', 'accountant', 'ob_pharma', 'Y0', 800, 'bank', A)
-pay_bill('2035-12-10 10:10', 'accountant', 'B1', 'Y1', 500, 'cash', A)
+pay_bill('2035-12-10 10:00', 'accountant', 'ob_pharma', 'Y0', 800, 'bank')
+pay_bill('2035-12-10 10:10', 'accountant', 'B1', 'Y1', 500, 'cash')
 attendance('2035-12-11 08:00', 'nora', '2035-12-10', overtime=4)
 employee('2035-12-11 09:00', 'tarek', B, 6000, '2035-12-11')
-pay_bill('2035-12-12 10:00', 'accountant', 'B1', 'Y2', 630, 'bank', A)
+pay_bill('2035-12-12 10:00', 'accountant', 'B1', 'Y2', 630, 'bank')
 answer('2035-12-12 11:00', 'accountant', 'CL1', {'ob_mednet': 1500, 'I2': 1000, 'I7': 0})
 void_bill_payment('2035-12-13 10:00', 'accountant', 'B1', 'Y2')
 answer('2035-12-13 11:00', 'accountant', 'CL2', {'I3': 1129})
-pay_bill('2035-12-14 10:00', 'accountant', 'B1', 'Y3', 400, 'bank', A)
+pay_bill('2035-12-14 10:00', 'accountant', 'B1', 'Y3', 400, 'bank')
 claim_pay('2035-12-14 11:00', 'accountant', 'CL1', 'G1', 2000)
 claim_void('2035-12-15 09:00', 'accountant', 'CL1', 'G1')
 run_commissions('2035-12-15 12:00', 'accountant')
@@ -1182,7 +1186,7 @@ void_tax('2035-12-21 12:00', 'accountant', 'T1')
 pay_tax('2035-12-21 12:30', 'accountant', 'T2', 'vat', 150, 'cash')
 pay_tax('2035-12-21 12:40', 'accountant', 'T3', 'wht', 10, 'bank')
 cancel_package('2035-12-22 10:00', 'manager', 'P1')
-pay_bill('2035-12-22 11:00', 'accountant', 'chairs', 'Y4', 1000, 'bank', A)
+pay_bill('2035-12-22 11:00', 'accountant', 'chairs', 'Y4', 1000, 'bank')
 give_back('2035-12-22 12:00', 'cashier_a', 'F2', 'farah', 'cash', 400)
 invoice('2035-12-23 10:00', 'cashier_a', 'I13', 'farah', A, [('consult', 1)])
 collect('2035-12-23 10:05', 'cashier_a', 'R17', 'I13', use_credit=500)

@@ -141,9 +141,11 @@ class AnalysisService
 
         // by branch
         if (! $c['branch'] && ! $c['only'] && Branch::query()->count() > 1) {
-            $rows = DB::table('invoices as i')->leftJoin('branches as b', 'b.id', '=', 'i.branch_id')->where('i.company_id', $c['cid'])->where('i.status', 'issued')->where('i.is_opening', false)->whereBetween('i.invoice_date', [$c['from'], $c['to']])
-                ->groupBy('i.branch_id', 'b.name', 'b.name_ar')->selectRaw('b.name as name, b.name_ar as name_ar, count(*) as invoices, coalesce(sum(coalesce(i.subtotal, 0) - coalesce(i.discount_amount, 0)), 0) as revenue')->orderByDesc('revenue')->orderBy('name')->get()
-                ->map(fn ($r) => ['name' => $r->name ?? '—', 'name_ar' => $r->name_ar, 'invoices' => (int) $r->invoices, 'revenue' => round((float) $r->revenue, 2)])->all();
+            $counts = self::invoiceQuery($c, $c['from'], $c['to'])->groupBy('branch_id')->selectRaw('branch_id as b, count(*) as n')->pluck('n', 'b');
+            $rows   = Branch::query()->get(['id', 'name', 'name_ar'])->map(fn (Branch $b) => ['name' => $b->name, 'name_ar' => $b->name_ar, 'invoices' => (int) ($counts[$b->id] ?? 0),
+                'revenue' => StatementService::income($c['cid'], $c['from'], $c['to'], $b->id)['net_revenue']])->filter(fn ($r) => $r['invoices'] || abs($r['revenue']) > 0.004)->sortByDesc('revenue')->values();
+            $rest = round($cur['net_revenue'] - $rows->sum('revenue'), 2);
+            $rows = $rows->when(abs($rest) > 0.004, fn ($r) => $r->push(['name' => '—', 'name_ar' => null, 'invoices' => 0, 'revenue' => $rest]))->all();
             $blocks[] = self::table('by_branch', [['name', 'name'], ['invoices', 'number'], ['revenue', 'money']], $rows);
         }
 

@@ -1,6 +1,7 @@
 <script setup>
 import { computed } from 'vue';
 import { Head, Link, useForm } from '@inertiajs/vue3';
+import FieldError from '@/Components/FieldError.vue';
 import PageHeader from '@/Components/PageHeader.vue';
 import Card from '@/Components/Card.vue';
 import Icon from '@/Components/Icon.vue';
@@ -72,13 +73,13 @@ const submit = () => (editing ? form.patch(`/platform/organizations/${props.comp
                 </div>
                 <div class="form">
                     <div class="fld"><label>{{ t('name_en') }}</label><input v-model="form.name" class="inp" required><div v-if="form.errors.name" class="err">{{ form.errors.name }}</div></div>
-                    <div class="fld"><label>{{ t('name_ar') }}</label><input v-model="form.name_ar" class="inp" dir="rtl"></div>
+                    <div class="fld"><label>{{ t('name_ar') }}</label><input v-model="form.name_ar" class="inp" dir="rtl"><FieldError of="name_ar" /></div>
                     <div class="fld"><label>{{ t('clinic_type') }}</label>
                         <select v-model="form.clinic_type" class="inp">
                             <option v-for="k in ['general','dental','pediatrics','dermatology','physio','other']" :key="k" :value="k">{{ t('type_' + k) }}</option>
-                        </select></div>
+                        </select><FieldError of="clinic_type" /></div>
                     <div class="fld"><label>{{ t('currency') }}</label><input v-model="form.currency" class="inp" dir="ltr" maxlength="8" :disabled="currency_locked">
-                        <div v-if="currency_locked" class="hint">{{ t('currency_locked') }}</div></div>
+                        <div v-if="currency_locked" class="hint">{{ t('currency_locked') }}</div><FieldError of="currency" /></div>
                 </div>
             </Card>
 
