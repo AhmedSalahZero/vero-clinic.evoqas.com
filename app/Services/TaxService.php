@@ -194,7 +194,7 @@ class TaxService
             }
 
             AccountingPeriods::assertOpen($by->company_id, $date, 'paid_on');
-            $branch = PayablesService::branchFor($by);
+            $branch = PayablesService::branchFor($by, $from === 'cash' ? ($d['cash_branch_id'] ?? null) : null);
             PayablesService::assertCanPay($by->company_id, $from, $branch, $amount, $date, 'amount');
 
             $ym  = Numbering::ym($date->year, $date->month);

@@ -7,6 +7,7 @@ use App\Models\CashierShift;
 use App\Models\Company;
 use App\Models\Expense;
 use App\Models\ExpenseCategory;
+use App\Models\FixedAsset;
 use App\Models\JournalEntry;
 use App\Models\Supplier;
 use App\Models\SupplierBill;
@@ -339,6 +340,12 @@ class PayablesService
 
     // ── paying a supplier ───────────────────────────────────────────────
 
+    /** Bought for an asset the branches share: the bill is kept in one branch, and its cash can come from any of them. */
+    public static function isOfSharedAsset(SupplierBill $bill): bool
+    {
+        return $bill->fixed_asset_id && FixedAsset::withoutGlobalScopes()->whereKey($bill->fixed_asset_id)->whereNull('branch_id')->exists() && AssetService::canBeShared($bill->company_id);
+    }
+
     /** @param array{amount: float, paid_from: string, paid_on: string, reference?: ?string, branch_id?: ?int} $d */
     public static function payBill(SupplierBill $bill, User $by, array $d): SupplierPayment
     {
@@ -367,7 +374,9 @@ class PayablesService
             }
 
             AccountingPeriods::assertOpen($bill->company_id, $date, 'paid_on');
-            $branch = $bill->branch_id ?: self::branchFor($by, $d['branch_id'] ?? null);   // a bill is paid by the branch it belongs to, one of the whole clinic by the branch that is chosen
+            // a bill is paid by the branch it belongs to, one of the whole clinic or of a shared asset by the branch that is chosen
+            $chosen = $d['branch_id'] ?? null;
+            $branch = $d['paid_from'] === 'cash' && $chosen && self::isOfSharedAsset($bill) ? (int) $chosen : ($bill->branch_id ?: self::branchFor($by, $chosen));
             self::assertCanPay($bill->company_id, $d['paid_from'], $branch, $amount, $date, 'amount');
 
             $payment = SupplierPayment::withoutGlobalScopes()->create([

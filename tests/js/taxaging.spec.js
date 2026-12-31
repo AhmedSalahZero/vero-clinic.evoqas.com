@@ -2,7 +2,7 @@
 // Vero Clinics — who owes us / who we owe, and the VAT and withholding pages (run: npm test)
 // Location: tests/js/taxaging.spec.js
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { click, ctx, lastCall, mount, reset, submit, type, ui } from './helpers.js';
+import { click, ctx, lastCall, mount, pick, reset, submit, type, ui } from './helpers.js';
 import { readFileSync } from 'node:fs';
 
 vi.mock('@inertiajs/vue3', async () => (await import('./helpers.js')).inertiaMock());
@@ -207,5 +207,39 @@ describe('wording', () => {
         for (const lang of ['en', 'ar']) {
             for (const [k, v] of Object.entries(ui[lang])) if (k.startsWith('ag_') || k.startsWith('tx_')) expect(String(v), `${lang}:${k}`).not.toMatch(banned);
         }
+    });
+});
+
+describe('whose cash pays the tax', () => {
+    const cash_branches = [{ id: 1, name: 'Maadi', name_ar: 'المعادي' }, { id: 2, name: 'Heliopolis', name_ar: 'مصر الجديدة' }];
+    const props = (over = {}) => ({ tab: 'wht', month: '2026-10', wht_on: true, currency: 'EGP', today: '2026-11-02', vat: null, wht: { withheld_by_us: 10, paid_over: 0, we_owe: 10, withheld_from_us: 0, to_collect: 0 }, can_pay: true, outstanding: 10, payments: [], ...over });
+    const send = async (el) => { await submit(q(el, 'tx-pay-amount').closest('form')); return lastCall('/tax/payments').data; };
+
+    it('is asked for cash only, and the branch that is chosen is sent', async () => {
+        const el = await mount(Tax, props({ cash_branches, cash_branch: 1 }));
+        await click(q(el, 'tx-pay-open'));
+        expect(q(el, 'tx-pay-branch')).toBeNull();                       // the bank is of no branch
+        expect(await send(el)).not.toHaveProperty('cash_branch_id');
+        await click(q(el, 'tx-pay-cash'));
+        expect(q(el, 'tx-pay-branch').closest('.fld').textContent).toContain(ui.en.px_f_cash_branch);
+        expect(await send(el)).toMatchObject({ paid_from: 'cash', cash_branch_id: 1 });
+        await pick(q(el, 'tx-pay-branch'), 2);
+        expect(await send(el)).toMatchObject({ paid_from: 'cash', cash_branch_id: 2 });
+    });
+    it('is not asked in a clinic with one branch', async () => {
+        const el = await mount(Tax, props({ cash_branches: [], cash_branch: 1 }));
+        await click(q(el, 'tx-pay-open'));
+        await click(q(el, 'tx-pay-cash'));
+        expect(q(el, 'tx-pay-branch')).toBeNull();
+        expect(await send(el)).not.toHaveProperty('cash_branch_id');
+    });
+    it('a refused branch is said, and a payment of another branch has no void button', async () => {
+        ctx.errors = { cash_branch_id: 'Not a branch of yours.' };
+        const row = (id, can_void) => ({ id, number: `TX-${id}`, date: '2026-10-20', amount: 10, paid_from: 'cash', reference: null, status: 'posted', void_reason: null, can_void });
+        const el = await mount(Tax, props({ cash_branches, cash_branch: 1, payments: [row(1, false), row(2, true)] }));
+        expect(el.querySelectorAll('[data-test="tx-void"]').length).toBe(1);
+        await click(q(el, 'tx-pay-open'));
+        await click(q(el, 'tx-pay-cash'));
+        expect(el.textContent).toContain('Not a branch of yours.');
     });
 });

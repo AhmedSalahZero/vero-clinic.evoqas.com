@@ -691,4 +691,84 @@ class WholeClinicCostsTest extends TestCase
         $this->send("/loan-installments/{$row->id}/pay", ['paid_from' => 'bank', 'paid_on' => today()->toDateString(), 'cash_branch_id' => $this->helio->id])->assertSessionHasNoErrors();
         $this->assertSame($this->maadi->id, JournalEntry::query()->findOrFail($row->fresh()->payment_entry_id)->branch_id);
     }
+
+    // ── the supplier of a shared asset ──────────────────────────────────
+
+    /** Bought on credit from Nile: 500, all of it owed. The bill is kept in Maadi. */
+    private function onCredit(?int $branch = null): SupplierBill
+    {
+        $supplier = Supplier::withoutGlobalScopes()->firstOrCreate(['company_id' => $this->company->id, 'name' => 'Nile']);
+        $this->server($branch, ['cost' => 500, 'funding' => 'credit', 'down_payment' => 0, 'supplier_id' => $supplier->id, 'plan' => [['mode' => 'amount', 'value' => 500, 'due_date' => '2026-12-01']]]);
+
+        return SupplierBill::query()->latest('id')->firstOrFail();
+    }
+
+    private function payOff(SupplierBill $b, array $over = [], ?User $by = null)
+    {
+        return $this->send("/bills/{$b->id}/pay", $over + ['amount' => 200, 'paid_from' => 'cash', 'paid_on' => today()->toDateString()], $by);
+    }
+
+    public function test_an_instalment_of_a_shared_asset_is_paid_from_the_cash_of_the_branch_that_was_chosen(): void
+    {
+        $b = $this->onCredit();
+        $this->assertSame($this->maadi->id, $b->branch_id);
+        [$maadi, $helio, $bank] = $was = $this->cash();
+        $page = $this->props("/bills/{$b->id}");
+        $this->assertSame([[$this->maadi->id, $this->helio->id], $this->maadi->id], [array_column($page['pay_branches'], 'id'), $page['branch']]);
+
+        $this->payOff($b, ['branch_id' => 999999])->assertSessionHasErrors('branch_id');
+        $this->payOff($b, ['branch_id' => $this->helio->id])->assertSessionHasNoErrors();
+        $this->assertSame([$maadi, $helio - 200, $bank], $this->cash());
+        $this->checked();
+
+        // the money goes back to Heliopolis, so somebody of Maadi does not take it back
+        $of = $this->pinned(UserRole::Accountant, $this->maadi);
+        $pay = $b->payments()->sole();
+        $this->assertSame([false], array_column($this->props("/bills/{$b->id}", $of)['bill']['payments'], 'can_void'));
+        $this->send("/bill-payments/{$pay->id}/void", ['reason' => 'Wrong'], $of)->assertForbidden();
+        $this->send("/bill-payments/{$pay->id}/void", ['reason' => 'Wrong'])->assertSessionHasNoErrors();
+        $this->assertSame($was, $this->cash());
+
+        $this->payOff($b)->assertSessionHasNoErrors();                                             // nobody chose: the branch of the bill, as before
+        $this->assertSame([$maadi - 200, $helio, $bank], $this->cash());
+        $this->payOff($b, ['paid_from' => 'bank', 'branch_id' => $this->helio->id])->assertSessionHasNoErrors();
+        $this->assertSame([$maadi - 200, $helio, $bank - 200], $this->cash());
+        $this->assertSame($this->maadi->id, SupplierPayment::query()->latest('id')->first()->branch_id);
+        $this->checked();
+    }
+
+    public function test_the_bill_of_an_asset_of_one_branch_is_paid_there(): void
+    {
+        $b = $this->onCredit($this->maadi->id);
+        [$maadi, $helio] = $this->cash();
+        $this->assertSame([], $this->props("/bills/{$b->id}")['pay_branches']);
+        $this->payOff($b, ['branch_id' => $this->helio->id])->assertSessionHasNoErrors();
+        $this->assertSame([$maadi - 200, $helio], array_slice($this->cash(), 0, 2));
+
+        $shared = $this->onCredit();                                                               // shared when it was bought, of Maadi now
+        FixedAsset::query()->findOrFail($shared->fixed_asset_id)->update(['branch_id' => $this->maadi->id]);
+        $this->assertSame([], $this->props("/bills/{$shared->id}")['pay_branches']);
+        $this->payOff($shared, ['branch_id' => $this->helio->id])->assertSessionHasNoErrors();
+        $this->assertSame([$maadi - 400, $helio], array_slice($this->cash(), 0, 2));
+    }
+
+    /** Heliopolis bought it and was switched off: the page offers Maadi, the only open branch. The same for a bill without a branch. */
+    public function test_the_bill_of_a_branch_that_was_switched_off_is_paid_by_an_open_one(): void
+    {
+        $shared = $this->onCredit();
+        $shared->update(['branch_id' => $this->helio->id]);
+        $this->bill()->assertSessionHasNoErrors();
+        $none = SupplierBill::query()->latest('id')->first();
+        $this->helio->update(['is_active' => false]);
+
+        $page = $this->props("/bills/{$shared->id}");
+        $this->assertSame([[$this->maadi->id], $this->maadi->id], [array_column($page['pay_branches'], 'id'), $page['branch']]);
+        $page = $this->props("/bills/{$none->id}");
+        $this->assertSame([[], $this->maadi->id], [$page['pay_branches'], $page['branch']]);
+
+        $this->helio->update(['is_active' => true]);
+        $this->maadi->update(['is_active' => false]);
+        $page = $this->props("/bills/{$none->id}");
+        $this->assertSame([[$this->helio->id], $this->helio->id], [array_column($page['pay_branches'], 'id'), $page['branch']]);
+    }
 }

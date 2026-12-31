@@ -524,7 +524,7 @@ trait PlaysTheMonth
 
     protected function doPayTax(array $e): void
     {
-        $this->send($e['who'], 'POST', '/tax/payments', ['kind' => $e['kind'], 'amount' => $e['amount'], 'paid_from' => $e['paid_from'], 'paid_on' => substr($e['at'], 0, 10)]);
+        $this->send($e['who'], 'POST', '/tax/payments', ['kind' => $e['kind'], 'amount' => $e['amount'], 'paid_from' => $e['paid_from'], 'paid_on' => substr($e['at'], 0, 10), 'cash_branch_id' => $this->places[$e['cash_branch']]->id]);
         $this->newest(\App\Models\TaxPayment::class, 'tax_payment', $e['key']);
     }
 
@@ -615,6 +615,12 @@ trait PlaysTheMonth
     protected function doPayDoctor(array $e): void
     {
         $this->send($e['who'], 'POST', '/doctors/'.$this->people[$e['doctor']]->id.'/pay', ['amount' => $e['amount'], 'paid_from' => $e['paid_from'], 'paid_on' => substr($e['at'], 0, 10)]);
+        $this->newest(\App\Models\DoctorPayment::class, 'doctor_payment', $e['key']);
+    }
+
+    protected function doReceiveDoctor(array $e): void
+    {
+        $this->send($e['who'], 'POST', '/doctors/'.$this->people[$e['doctor']]->id.'/receive', ['amount' => $e['amount'], 'received_in' => $e['received_in'], 'received_on' => substr($e['at'], 0, 10), 'cash_branch_id' => $this->places[$e['cash_branch']]->id]);
         $this->newest(\App\Models\DoctorPayment::class, 'doctor_payment', $e['key']);
     }
 

@@ -79,6 +79,7 @@ class DoctorCommissionController extends Controller
         $user     = auth()->user();
         $contract = CommissionService::contractOn($doctor->id, today());
         [$branches, $payer] = PayablesService::cashBranches($user);
+        [$receivers, $receiver] = PayablesService::cashBranches($user, $doctor->branch_id);
 
         return Inertia::render('Doctors/Show', [
             'doctor'   => ['id' => $doctor->id, 'name' => $doctor->name, 'specialty' => $doctor->doctorProfile?->specialty, 'specialty_ar' => $doctor->doctorProfile?->specialty_ar],
@@ -97,6 +98,8 @@ class DoctorCommissionController extends Controller
             'today'    => today()->toDateString(),
             'cash_branches' => $doctor->branch_id ? [] : $branches,                                  // a doctor without a branch is paid from the cash of one: which
             'cash_branch' => $payer,
+            'receive_branches' => $receivers,                                                        // what he gives back can come into the cash of any branch
+            'receive_branch' => $receiver,
             'currency' => $user->company->currency,
             'can_manage' => $this->manager(),
             'can_terms' => $this->manager() && $this->hasTerms($doctor),
@@ -216,6 +219,26 @@ class DoctorCommissionController extends Controller
         Audit::record('commission.paid', "Paid {$doctor->name} {$payment->amount}", $payment, ['number' => $payment->number, 'amount' => $payment->amount]);
 
         return back()->with('success', __('ui.dc_paid', ['number' => $payment->number]));
+    }
+
+    /** Record money the doctor gave back. */
+    public function receive(Request $request, User $doctor): RedirectResponse
+    {
+        $this->mustManage();
+        $this->mustBeDoctor($doctor);
+
+        $data = $request->validate([
+            'amount'      => ['required', 'numeric', 'gt:0', 'max:99999999'],
+            'received_in' => ['required', Rule::in(['cash', 'bank'])],
+            'received_on' => ['required', 'date', new Day(Day::MONEY)],
+            'reference'   => ['nullable', 'string', 'max:255'],
+            'cash_branch_id' => ['nullable', 'integer', ...Branches::rule($doctor->company_id)],
+        ]);
+
+        $payment = CommissionService::receiveBack($doctor, auth()->user(), $data);
+        Audit::record('commission.received', "Received ".-$payment->amount." from {$doctor->name}", $payment, ['number' => $payment->number, 'amount' => -$payment->amount]);
+
+        return back()->with('success', __('ui.dc_received', ['number' => $payment->number]));
     }
 
     public function voidPayment(Request $request, DoctorPayment $payment): RedirectResponse

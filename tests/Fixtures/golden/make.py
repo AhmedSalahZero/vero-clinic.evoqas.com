@@ -529,9 +529,10 @@ def cancel_bill(at, who, key):
     undo(bills[key]['entry'])
 
 
-def pay_tax(at, who, key, kind, amount, paid_from):
-    ev(at, who, 'pay_tax', key=key, kind=kind, amount=amount, paid_from=paid_from)
-    e = post(today(), A, [('2100' if kind == 'vat' else '2150', amount, 0), ('1000' if paid_from == 'cash' else '1010', 0, amount)])
+def pay_tax(at, who, key, kind, amount, paid_from, cash_of=A):
+    """TAX "Paying the tax office": the cash leaves the branch that is chosen."""
+    ev(at, who, 'pay_tax', key=key, kind=kind, amount=amount, paid_from=paid_from, cash_branch=cash_of)
+    e = post(today(), cash_of, [('2100' if kind == 'vat' else '2150', amount, 0), ('1000' if paid_from == 'cash' else '1010', 0, amount)])
     tax_paid.append({'key': key, 'kind': kind, 'amount': D(amount), 'entry': e, 'status': 'posted', 'date': today()})
 
 
@@ -726,6 +727,14 @@ def pay_doctor(at, who, key, doc, amount, paid_from):
     owed_doctor[doc] -= D(amount)
     assert owed_doctor[doc] >= 0
     doctor_paid.append({'key': key, 'doctor': doc, 'amount': D(amount), 'status': 'posted', 'entry': post(today(), terms[doc][3], [('2010', amount, 0), ('1000' if paid_from == 'cash' else '1010', 0, amount)])})
+
+
+def receive_doctor(at, who, key, doc, amount, into, cash_of):
+    """COM "The steps", 4: what he gives back. No income: what he owes goes down. Cash goes into the branch that is chosen."""
+    ev(at, who, 'receive_doctor', key=key, doctor=doc, amount=amount, received_in=into, cash_branch=cash_of)
+    owed_doctor[doc] += D(amount)
+    assert owed_doctor[doc] <= 0
+    doctor_paid.append({'key': key, 'doctor': doc, 'amount': -D(amount), 'status': 'posted', 'entry': post(today(), cash_of if into == 'cash' else terms[doc][3], [('1000' if into == 'cash' else '1010', amount, 0), ('2010', 0, amount)])})
 
 
 def void_doctor(at, who, key):
@@ -1231,7 +1240,7 @@ repay_loan('2035-12-20 11:30', 'owner', 'server', 0, 'bank')
 pay_tax('2035-12-20 12:00', 'accountant', 'T1', 'vat', 100, 'bank')
 repay_loan('2035-12-21 10:00', 'accountant', 'laser_machine', 0, 'bank')
 void_tax('2035-12-21 12:00', 'accountant', 'T1')
-pay_tax('2035-12-21 12:30', 'accountant', 'T2', 'vat', 150, 'cash')
+pay_tax('2035-12-21 12:30', 'accountant', 'T2', 'vat', 150, 'cash', cash_of=B)
 pay_tax('2035-12-21 12:40', 'accountant', 'T3', 'wht', 10, 'bank')
 cancel_package('2035-12-22 10:00', 'manager', 'P1')
 pay_bill('2035-12-22 11:00', 'accountant', 'chairs', 'Y4', 1000, 'bank')
@@ -1260,6 +1269,14 @@ undo(e)
 invoice('2035-12-31 09:00', 'cashier_a', 'I15', 'rana', A, [('consult', 1)], doctor='layla')
 collect('2035-12-31 09:10', 'cashier_a', 'R18', 'I15', 'cash', 200)
 invoice('2035-12-31 09:30', 'cashier_a', 'I16', 'gamal', A, [('consult', 2)], issue=False)
+# sami is paid all he is owed, then the fillings of I8 (750 paid of 1,500) are given back: his fee of 100 is taken off, and he gives most of it back in Maadi
+pay_doctor('2035-12-31 09:40', 'accountant', 'DP3', 'sami', float(owed_doctor['sami']), 'bank')
+credit_note('2035-12-31 09:50', 'accountant', 'C4', 'I8', [(0, 2)], 'credit')
+run_commissions('2035-12-31 10:00', 'accountant', 'sami')
+receive_doctor('2035-12-31 10:10', 'accountant', 'DR1', 'sami', 100, 'cash', A)
+void_doctor('2035-12-31 10:20', 'accountant', 'DR1')
+receive_doctor('2035-12-31 10:30', 'accountant', 'DR2', 'sami', 60, 'cash', A)
+receive_doctor('2035-12-31 10:40', 'accountant', 'DR3', 'sami', 15, 'bank', B)
 shot('last_day', '2035-12-31')
 close_shift('2035-12-31 18:00', 'cashier_a', 'SA2')
 close_shift('2035-12-31 18:05', 'cashier_b', 'SB2')

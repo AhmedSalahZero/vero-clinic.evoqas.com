@@ -1,0 +1,1 @@
+import{i as p,g as l,H as i}from"./app-BDT4UoEC.js";function g(o,n){const c=i(),a=()=>new URL(c.url??"/",window.location.origin),r=a().searchParams.get("tab"),s=p(o.includes(r)?r:n);return[s,t=>{s.value=t;const e=a();e.searchParams.set("tab",t),l.replace({url:e.pathname+e.search,preserveState:!0,preserveScroll:!0,props:u=>({...u,flash:{}})})}]}export{g as u};

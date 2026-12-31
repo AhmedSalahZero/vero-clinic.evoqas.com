@@ -309,6 +309,46 @@ class CommissionService
         });
     }
 
+    /**
+     * Money a doctor gives back, because a refund took off more than he had left. It is kept as a payment below zero, so what he was paid stays one sum.
+     *
+     * @param array{amount: float, received_in: string, received_on: string, reference?: ?string, cash_branch_id?: ?int} $d  cash_branch_id: whose cash it goes into
+     */
+    public static function receiveBack(User $doctor, User $by, array $d): DoctorPayment
+    {
+        $date   = Carbon::parse($d['received_on'])->startOfDay();
+        $amount = round((float) $d['amount'], 2);
+        $cash   = $d['received_in'] === 'cash';
+
+        if ($date->greaterThan(today())) {
+            throw ValidationException::withMessages(['received_on' => __('ui.px_future_date')]);
+        }
+
+        return DB::transaction(function () use ($doctor, $by, $d, $date, $amount, $cash) {
+            Company::query()->whereKey($doctor->company_id)->lockForUpdate()->first();
+
+            $owes = -self::balance($doctor->id);
+            if ($amount <= 0 || $amount > $owes + 0.004) {
+                throw ValidationException::withMessages(['amount' => __('ui.dc_receive_too_much', ['owed' => number_format(max(0, $owes), 2)])]);
+            }
+            AccountingPeriods::assertOpen($doctor->company_id, $date, 'received_on');
+
+            $branch  = ($cash ? ($d['cash_branch_id'] ?? null) : null) ?: PayablesService::cashBranches($by, $doctor->branch_id)[1];
+            $payment = DoctorPayment::withoutGlobalScopes()->create([
+                'company_id' => $doctor->company_id, 'branch_id' => $branch, 'user_id' => $doctor->id, 'amount' => -$amount, 'paid_from' => $d['received_in'], 'paid_on' => $date->toDateString(),
+                'reference' => $d['reference'] ?? null, 'status' => 'posted', 'created_by' => $by->id,
+            ] + self::nextNumber(DoctorPayment::class, 'DP', $doctor->company_id, $date));
+
+            $entry = JournalService::post($doctor->company_id, $date, "Received from {$doctor->name} — {$payment->number}", [
+                ['account' => $cash ? '1000' : '1010', 'debit' => $amount, 'credit' => 0],
+                ['account' => '2010', 'debit' => 0, 'credit' => $amount],
+            ], $payment, $branch, $by->id, 'received_on');
+            $payment->update(['journal_entry_id' => $entry->id]);
+
+            return $payment->refresh();
+        });
+    }
+
     public static function voidPayment(DoctorPayment $payment, User $by, string $reason): DoctorPayment
     {
         return DB::transaction(function () use ($payment, $by, $reason) {
@@ -317,6 +357,9 @@ class CommissionService
 
             if ($payment->status !== 'posted') {
                 throw ValidationException::withMessages(['reason' => __('ui.px_already_voided')]);
+            }
+            if ($payment->amount < 0) {     // what he gave back goes out again, so it must still be there today
+                PayablesService::assertCanPay($payment->company_id, $payment->paid_from, $payment->branch_id, -$payment->amount, today(), 'reason');
             }
 
             JournalService::reverse(JournalEntry::withoutGlobalScopes()->findOrFail($payment->journal_entry_id), "Payment {$payment->number} voided: {$reason}", $by->id, null, 'reason');

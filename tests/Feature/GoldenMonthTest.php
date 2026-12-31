@@ -247,7 +247,9 @@ class GoldenMonthTest extends TestCase
                 $this->same("{$d['name']} {$ours}", $want[$ours], $d[$theirs]);
             }
         }
-        $this->same('doctors tile', $shot['trial']['2010'][1], $doctors['tiles']['we_owe']);
+        $owed = array_column($shot['doctors'], 'owed');
+        $this->same('all the doctors', $shot['trial']['2010'][1], array_sum($owed));
+        $this->same('doctors tile', array_sum(array_filter($owed, fn ($n) => $n > 0)), $doctors['tiles']['we_owe']);      // sami owes the clinic: that is not less owed to layla
 
         foreach ($shot['assets'] as $key => $want) {
             $a = $this->seen('year_closed', "asset {$key}")['a'];

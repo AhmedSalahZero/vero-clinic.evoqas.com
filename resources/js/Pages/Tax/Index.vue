@@ -9,8 +9,9 @@ import { money } from '@/lib/format';
 const props = defineProps({
     tab: String, month: String, vat_on: { type: Boolean, default: true }, wht_on: Boolean, currency: String, today: String, vat: Object, wht: Object, filed: Boolean,
     can_file: Boolean, can_pay: Boolean, can_reopen: Boolean, outstanding: Number, payments: Array,
+    cash_branches: { type: Array, default: () => [] }, cash_branch: Number,
 });
-const { t } = useT();
+const { t, nm } = useT();
 
 const q = (over = {}) => ({ tab: props.tab, month: props.month, ...over });
 const go = (over) => router.get('/tax', q(over), { preserveScroll: true, preserveState: false, replace: true });
@@ -20,9 +21,10 @@ const position = computed(() => props.vat?.position ?? 0);
 const file = () => router.post('/tax/file', { month: props.month }, { preserveScroll: true });
 
 const paying = ref(false);
-const pf = useForm({ kind: props.tab, amount: '', paid_from: 'bank', paid_on: props.today, reference: '' });
+const pf = useForm({ kind: props.tab, amount: '', paid_from: 'bank', paid_on: props.today, reference: '', cash_branch_id: props.cash_branch ?? '' });
+const cashOfWhich = computed(() => props.cash_branches.length > 0 && pf.paid_from === 'cash');
 const openPay = () => { pf.kind = props.tab; pf.amount = String(props.outstanding); paying.value = true; };
-const pay = () => pf.post('/tax/payments', { preserveScroll: true, onSuccess: () => { paying.value = false; } });
+const pay = () => pf.transform(({ cash_branch_id, ...d }) => (cashOfWhich.value ? { ...d, cash_branch_id } : d)).post('/tax/payments', { preserveScroll: true, onSuccess: () => { paying.value = false; } });
 
 const voiding = ref(null);
 const vf = useForm({ reason: '' });
@@ -116,6 +118,7 @@ const err = () => pf.errors.amount || pf.errors.paid_on || pf.errors.kind;
                 <div class="fld"><label>{{ t('tx_f_amount') }}</label><input v-model="pf.amount" class="inp" type="number" step="0.01" min="0.01" dir="ltr" data-test="tx-pay-amount"></div>
                 <div class="fld"><label>{{ t('tx_f_from') }}</label>
                     <div class="chips"><button type="button" class="chip" :class="{ on: pf.paid_from === 'cash' }" data-test="tx-pay-cash" @click="pf.paid_from = 'cash'">{{ t('tx_from_cash') }}</button><button type="button" class="chip" :class="{ on: pf.paid_from === 'bank' }" data-test="tx-pay-bank" @click="pf.paid_from = 'bank'">{{ t('tx_from_bank') }}</button></div></div>
+                <div v-if="cashOfWhich" class="fld"><label>{{ t('px_f_cash_branch') }}</label><select v-model="pf.cash_branch_id" class="inp" data-test="tx-pay-branch"><option v-for="b in cash_branches" :key="b.id" :value="b.id">{{ nm(b) }}</option></select><FieldError of="cash_branch_id" /></div>
                 <div class="fld"><label>{{ t('tx_f_date') }}</label><input v-model="pf.paid_on" class="inp" type="date" :max="today" dir="ltr" data-test="tx-pay-date"></div>
                 <div class="fld"><label>{{ t('tx_f_ref') }}</label><input v-model="pf.reference" class="inp" maxlength="100" data-test="tx-pay-ref"><FieldError of="reference" /></div>
                 <button class="btn" type="submit" :disabled="pf.processing || !(Number(pf.amount) > 0)" data-test="tx-pay-save">{{ t('tx_pay_save') }}</button>
@@ -131,7 +134,7 @@ const err = () => pf.errors.amount || pf.errors.paid_on || pf.errors.kind;
             <td><b dir="ltr">{{ p.number }}</b> <span v-if="p.status === 'voided'" class="bd mute nodot">{{ t('tx_voided') }}</span></td>
             <td dir="ltr">{{ p.date }}</td><td>{{ p.paid_from === 'cash' ? t('tx_from_cash') : t('tx_from_bank') }}</td><td dir="ltr">{{ p.reference }}</td>
             <td class="num" dir="ltr">{{ money(p.amount) }}</td>
-            <td class="num"><button v-if="can_pay && p.status === 'posted'" type="button" class="btn sm line" data-test="tx-void" @click="askVoid(p.id)">{{ t('tx_void') }}</button></td>
+            <td class="num"><button v-if="can_pay && p.status === 'posted' && p.can_void !== false" type="button" class="btn sm line" data-test="tx-void" @click="askVoid(p.id)">{{ t('tx_void') }}</button></td>
         </tr>
         <tr v-if="!payments.length"><td colspan="6" class="mute" style="text-align:center;padding:24px" data-test="tx-no-payments">{{ t('tx_no_payments') }}</td></tr>
     </tbody></table></div>

@@ -226,6 +226,7 @@ Route::middleware(['auth', 'auth.session', 'verified', 'member'])->group(functio
         Route::get('/doctors/{doctor}', [DoctorCommissionController::class, 'show'])->name('doctors.show');
         Route::put('/doctors/{doctor}/contract', [DoctorCommissionController::class, 'saveContract'])->name('doctors.contract');
         Route::post('/doctors/{doctor}/pay', [DoctorCommissionController::class, 'pay'])->name('doctors.pay');
+        Route::post('/doctors/{doctor}/receive', [DoctorCommissionController::class, 'receive'])->name('doctors.receive');
         Route::get('/commissions/{statement}', [DoctorCommissionController::class, 'statement'])->name('commissions.show');
         Route::post('/commissions/{statement}/cancel', [DoctorCommissionController::class, 'cancel'])->name('commissions.cancel');
         Route::post('/doctor-payments/{payment}/void', [DoctorCommissionController::class, 'voidPayment'])->name('doctors.payments.void');

@@ -372,6 +372,28 @@ class RandomOperationsTest extends TestCase
             $nurse = $this->row(\App\Models\Employee::class, ['branch_id' => $branch->id, 'name' => "Nurse {$i}", 'job_title' => 'Nurse', 'department' => 'medical', 'join_date' => '2026-01-01', 'basic_salary' => 1500 + $i * 333, 'status' => 'active', 'insured' => true, 'monthly_income_tax' => 60]);
             \App\Models\EmployeePayItem::create(['company_id' => $id, 'employee_id' => $nurse->id, 'kind' => 'deduction', 'name' => 'Fund', 'amount' => 25, 'sort' => 1]);
         }
+        $this->stageRareDebts();
+    }
+
+    /** Two that need a few steps in a row: a doctor who was paid before a refund (he owes 120), and a shared asset bought on credit. */
+    private function stageRareDebts(): void
+    {
+        $doctor = $this->stock['doctors'][0];
+        $till   = $this->tills[$this->maadi->id];
+        $send   = function (User $by, string $to, array $form = []) {
+            Cache::flush();
+            $this->actingAs($by)->post($to, $form)->assertSessionHasNoErrors();
+        };
+        Cache::flush();
+        $this->actingAs($till);
+        $invoice = $this->doctorsInvoice($doctor, [[$this->stock['services'][0]]], [], $this->patients[$this->maadi->id][0]);
+        $this->collect($invoice, 300);
+        $send($this->boss, '/doctors/run');
+        $send($this->boss, "/doctors/{$doctor->id}/pay", ['amount' => 120, 'paid_from' => 'bank', 'paid_on' => now()->toDateString()]);
+        $send($till, "/invoices/{$invoice->id}/credit-notes", ['lines' => [['invoice_line_id' => $invoice->lines()->value('id'), 'quantity' => 1]], 'reason' => 'Not given', 'settlement' => 'cash']);
+        $send($this->boss, '/doctors/run');
+        $send($this->boss, '/assets', ['name' => 'Server', 'category' => 'medical', 'branch_id' => null, 'purchase_date' => now()->toDateString(), 'cost' => 1500, 'salvage_value' => 0, 'source' => 'purchase', 'life_years' => 1, 'start_month' => now()->format('Y-m'),
+            'funding' => 'credit', 'down_payment' => 0, 'supplier_id' => $this->stock['supplier']->id, 'plan' => [['mode' => 'amount', 'value' => 1500, 'due_date' => now()->addMonth()->toDateString()]]]);
     }
 
     /** @var array<int, array> */
@@ -508,6 +530,8 @@ class RandomOperationsTest extends TestCase
                     'lines' => [['category_id' => $this->stock['categories'][0], 'description' => 'Gloves', 'amount' => $this->money(500)], ['category_id' => $this->stock['categories'][1], 'description' => 'Repair', 'amount' => 33.33]]]];
             }],
             'pay a bill' => [10, fn () => $mine($this->one('supplier_bills', "status = 'posted' and payable > paid_amount"), fn ($b, $till) => [$till, "/bills/{$b->id}/pay", ['amount' => $this->money($b->payable - $b->paid_amount), 'paid_from' => $from(), 'paid_on' => $today()]])],
+            'pay the bill of a shared asset' => [6, fn () => ($b = $this->one('supplier_bills', "status = 'posted' and payable > paid_amount and fixed_asset_id in (select id from fixed_assets where branch_id is null)"))
+                ? [$this->boss, "/bills/{$b->id}/pay", ['amount' => $this->money($b->payable - $b->paid_amount), 'paid_from' => $from(), 'paid_on' => $today(), 'branch_id' => $this->pick([...array_keys($this->tills), null])]] : null],
             'cancel a bill' => [3, fn () => $mine($this->one('supplier_bills'), fn ($b, $till) => [$till, "/bills/{$b->id}/cancel", $why])],
             'void a bill payment' => [3, fn () => $mine($this->one('supplier_payments'), fn ($p, $till) => [$till, "/bill-payments/{$p->id}/void", $why])],
 
@@ -515,6 +539,11 @@ class RandomOperationsTest extends TestCase
             'run commissions' => [8, fn () => [$this->boss, '/doctors/run']],
             'cancel commissions' => [2, fn () => ($s = $this->one('commission_statements')) ? [$this->boss, "/commissions/{$s->id}/cancel", $why] : null],
             'pay a doctor' => [12, fn () => [$this->pick([...$this->tills, $this->boss]), '/doctors/'.($this->one('commission_statements', "status = 'accrued'")?->user_id ?? $this->pick($this->stock['doctors'])->id).'/pay', ['amount' => $this->money(300), 'paid_from' => $from(), 'paid_on' => $today()]]],
+            'a doctor gives money back' => [8, function () use ($today, $from) {
+                $owes = array_filter(array_map(fn ($d) => [$d->id, -\App\Services\CommissionService::balance($d->id)], $this->stock['doctors']), fn ($d) => $d[1] > 0.004);
+
+                return ($d = $this->pick($owes)) ? [$this->boss, "/doctors/{$d[0]}/receive", ['amount' => $this->money($d[1]), 'received_in' => $from(), 'received_on' => $today(), 'cash_branch_id' => $this->pick(array_keys($this->tills))]] : null;
+            }],
             'void a doctor payment' => [6, fn () => ($p = $this->one('doctor_payments')) ? [$this->boss, "/doctor-payments/{$p->id}/void", $why] : null],
             'prepare salaries' => [6, fn () => [$this->boss, '/payroll', ['month' => $month()]]],
             'post salaries' => [6, fn () => ($r = $this->one('payroll_runs', "status <> 'cancelled'")) ? [$this->boss, "/payroll/{$r->id}/post"] : null],
@@ -541,7 +570,7 @@ class RandomOperationsTest extends TestCase
             'remove an asset' => [4, fn () => ($a = $this->one('fixed_assets')) ? [$this->boss, "/assets/{$a->id}/cancel", $why] : null],
             'pay a loan' => [6, fn () => ($i = $this->one('loan_installments', "status = 'due'")) ? [$this->boss, "/loan-installments/{$i->id}/pay", ['paid_from' => $from(), 'paid_on' => $today()]] : null],
             'void a loan payment' => [2, fn () => ($i = $this->one('loan_installments', "status = 'paid'")) ? [$this->boss, "/loan-installments/{$i->id}/void", $why] : null],
-            'pay the tax office' => [4, fn () => [$this->boss, '/tax/payments', ['kind' => $this->pick(['vat', 'wht']), 'amount' => $this->money(60), 'paid_from' => 'bank', 'paid_on' => $today()]]],
+            'pay the tax office' => [4, fn () => [$this->boss, '/tax/payments', ['kind' => $this->pick(['vat', 'wht']), 'amount' => $this->money(60), 'paid_from' => $from(), 'paid_on' => $today(), 'cash_branch_id' => $this->pick([...array_keys($this->tills), null])]]],
         ];
     }
 
@@ -624,14 +653,15 @@ class RandomOperationsTest extends TestCase
         $cash = fn (string $m, string $b) => $sum("(select coalesce(sum(if(type = 'refund', -amount, amount)), 0) from payments where company_id = {$c} and status = 'posted' and type <> 'credit_applied' and method ".($m === 'cash' ? "= 'cash'" : "<> 'cash'")." {$b})
             - (select coalesce(sum(total), 0) from expenses where company_id = {$c} and status = 'posted' and paid_from = '{$m}' {$b}) - (select coalesce(sum(amount), 0) from supplier_payments where company_id = {$c} and status = 'posted' and paid_from = '{$m}' {$b})
             - (select coalesce(sum(amount), 0) from doctor_payments where company_id = {$c} and status = 'posted' and paid_from = '{$m}' {$b}) - (select coalesce(sum(amount), 0) from payroll_payments where company_id = {$c} and status = 'posted' and paid_from = '{$m}' {$b})
+            - (select coalesce(sum(amount), 0) from tax_payments where company_id = {$c} and status = 'posted' and paid_from = '{$m}' {$b})
             - (select coalesce(sum(if(funding = 'paid', cost, down_payment)), 0) from fixed_assets f join journal_entries e on e.id = f.purchase_entry_id where f.company_id = {$c} and f.status <> 'cancelled' and f.paid_from = '{$m}' ".str_replace('branch_id', 'e.branch_id', $b).")
             + (select coalesce(sum(if(kind = '".($m === 'cash' ? 'to_cash' : 'to_bank')."', amount, if(place <> '{$m}', 0, if(kind = 'owner_in', amount, -amount)))), 0) from money_movements where company_id = {$c} and status = 'posted' {$b})
             - (select coalesce(sum(i.principal + i.interest), 0) from loan_installments i join loans n on n.id = i.loan_id where i.company_id = {$c} and i.status = 'paid' and i.paid_from = '{$m}' {$b})
-            + (select coalesce(sum(l.debit), 0) from fixed_assets f join journal_entries e on e.id = f.disposal_entry_id join journal_lines l on l.journal_entry_id = e.id join accounts a on a.id = l.account_id and a.code = '".($m === 'cash' ? '1000' : '1010')."' where f.company_id = {$c} ".str_replace('branch_id', 'e.branch_id', $b).')
+            + (select coalesce(sum(l.debit), 0) from fixed_assets f join journal_entries e on (e.id = f.disposal_entry_id or (e.source_type = 'App\\\\Models\\\\FixedAsset' and e.source_id = f.id and e.memo like 'Cash of: Sold%')) join journal_lines l on l.journal_entry_id = e.id join accounts a on a.id = l.account_id and a.code = '".($m === 'cash' ? '1000' : '1010')."' where f.company_id = {$c} ".str_replace('branch_id', 'e.branch_id', $b).')
             '.($m === 'cash' ? "+ (select coalesce(sum(variance), 0) from cashier_shifts where company_id = {$c} and status = 'closed' {$b})
                 + (select coalesce(sum(x.total), 0) from expenses x where x.company_id = {$c} and x.status = 'posted' {$b} and x.id in (select e.source_id from {$raw} and e.source_type = 'App\\\\Models\\\\Expense' and a.code = '5910'))
                 + (select coalesce(sum(x.amount), 0) from money_movements x where x.company_id = {$c} and x.status = 'posted' {$b} and x.id in (select e.source_id from {$raw} and e.source_type = 'App\\\\Models\\\\MoneyMovement' and a.code = '5910'))
-                + (select coalesce(sum(l.debit - l.credit), 0) from {$raw} and e.source_type = 'App\\\\Models\\\\CashierShift' and e.memo like '%voided' and a.code = '1000' ".str_replace('branch_id', 'e.branch_id', $b).')' : "+ (select coalesce(sum(net), 0) from claim_payments where company_id = {$c} and status = 'posted') - (select coalesce(sum(amount), 0) from tax_payments where company_id = {$c} and status = 'posted')"));
+                + (select coalesce(sum(l.debit - l.credit), 0) from {$raw} and e.source_type = 'App\\\\Models\\\\CashierShift' and e.memo like '%voided' and a.code = '1000' ".str_replace('branch_id', 'e.branch_id', $b).')' : "+ (select coalesce(sum(net), 0) from claim_payments where company_id = {$c} and status = 'posted')"));
         foreach ($this->tills as $branch => $till) {
             $equal("Cash of branch {$branch}", $mine = $ledger('1000', $branch), 6000 + $cash('cash', "and branch_id = {$branch}"));
             if ($mine < -0.004) {

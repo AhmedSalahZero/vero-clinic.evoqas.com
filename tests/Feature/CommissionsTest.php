@@ -949,4 +949,181 @@ class CommissionsTest extends TestCase
         $this->runCommissions()->assertSessionHasNoErrors();
         $this->assertSame([[$doctor->id, -400.0, 0.0]], $row(), 'he owes it');
     }
+
+    // ── a doctor gives money back ───────────────────────────────────────
+
+    /** He earned 400 on 1,000 and was paid. A service of 400 was then refunded: his share is 240, so he owes 160 once it is added. */
+    private function owes160(string $name = 'Dr. Hossam', bool $added = true): User
+    {
+        $doctor = $this->doctor($name);
+        $this->terms($doctor);
+        auth()->check() ? null : $this->ownerWithShift();
+        $invoice = $this->doctorsInvoice($doctor, [[$this->service(600), 1], [$this->service(400, 'proc'), 1]]);
+        $this->collect($invoice, 1000);
+        $this->runCommissions();
+        $this->again();
+        $this->post("/doctors/{$doctor->id}/pay", ['amount' => 400, 'paid_from' => 'cash', 'paid_on' => '2026-11-02'])->assertSessionHasNoErrors();
+        $this->again();
+        $this->post("/invoices/{$invoice->id}/credit-notes", ['lines' => [['invoice_line_id' => $invoice->lines()->orderBy('id')->get()[1]->id, 'quantity' => 1]], 'reason' => 'Not done', 'settlement' => 'cash'])->assertSessionHasNoErrors();
+        if ($added) {
+            $this->runCommissions()->assertSessionHasNoErrors();
+            $this->assertEqualsWithDelta(-160, CommissionService::balance($doctor->id), 0.001);
+        }
+
+        return $doctor;
+    }
+
+    private function receive(User $doctor, array $over = [])
+    {
+        $this->again();
+
+        return $this->post("/doctors/{$doctor->id}/receive", $over + ['amount' => 160, 'received_in' => 'cash', 'received_on' => '2026-11-02']);
+    }
+
+    private function doctorPage(User $doctor): array
+    {
+        $this->again();
+
+        return json_decode(json_encode($this->get("/doctors/{$doctor->id}")->assertOk()->viewData('page')['props']), true);
+    }
+
+    private function safe(?\App\Models\Branch $b = null): float
+    {
+        return \App\Services\CashBalance::ledger($this->company->id, $b?->id ?? \App\Models\Branch::query()->orderBy('id')->value('id'));
+    }
+
+    public function test_what_a_doctor_who_left_gives_back_comes_into_the_cash_and_settles_his_account(): void
+    {
+        $doctor = $this->owes160();
+        $doctor->update(['role' => 'nurse']);
+        $cash = $this->safe();
+        $cost = $this->ledger('5100');
+
+        $this->receive($doctor, ['reference' => 'Voucher 9'])->assertSessionHasNoErrors();
+        $p = DoctorPayment::query()->latest('id')->first();
+        $this->assertSame([-160.0, 'cash', '2026-11-02', 'Voucher 9'], [$p->amount, $p->paid_from, $p->paid_on->toDateString(), $p->reference]);
+        $this->assertSame([['1000', 160.0, 0.0], ['2010', 0.0, 160.0]], $this->linesOf($p->journal_entry_id));
+        $this->assertStringStartsWith('Received from Dr. Hossam', JournalEntry::query()->find($p->journal_entry_id)->memo);
+        $this->assertEqualsWithDelta($cash + 160, $this->safe(), 0.001);
+        $this->assertEqualsWithDelta(0, CommissionService::balance($doctor->id), 0.001);
+        $this->assertEqualsWithDelta(0, $this->ledger('2010'), 0.001);
+        $this->assertEqualsWithDelta($cost, $this->ledger('5100'), 0.001, 'it is no income and no lower cost');
+        $this->assertDatabaseHas('audit_logs', ['event' => 'commission.received']);
+        $this->assertTrue(BooksCheck::run($this->company->id)['all_ok']);
+        $this->assertEqualsWithDelta(0, $this->doctorPage($doctor)['balance'], 0.001);
+    }
+
+    public function test_a_doctor_gives_back_a_part_and_never_more_than_he_owes(): void
+    {
+        $doctor = $this->owes160();
+        $clean  = $this->doctor('Dr. Clean');
+        $this->terms($clean);
+
+        $this->receive($doctor, ['amount' => 160.01])->assertSessionHasErrors('amount');
+        $this->receive($doctor, ['amount' => 0])->assertSessionHasErrors('amount');
+        $this->receive($doctor, ['amount' => -5])->assertSessionHasErrors('amount');
+        $this->receive($doctor, ['received_on' => '2026-11-09'])->assertSessionHasErrors('received_on');
+        $this->receive($doctor, ['received_in' => 'card'])->assertSessionHasErrors('received_in');
+        $this->receive($clean, ['amount' => 1])->assertSessionHasErrors('amount');
+        $this->assertSame(1, DoctorPayment::query()->count());
+
+        $this->receive($doctor, ['amount' => 60, 'received_in' => 'bank'])->assertSessionHasNoErrors();
+        $this->assertEqualsWithDelta(-100, CommissionService::balance($doctor->id), 0.001);
+        $this->receive($doctor, ['amount' => 101])->assertSessionHasErrors('amount');
+        $this->receive($doctor, ['amount' => 100])->assertSessionHasNoErrors();
+        $this->receive($doctor, ['amount' => 1])->assertSessionHasErrors('amount');
+    }
+
+    public function test_money_a_doctor_gives_back_is_not_put_in_a_closed_month(): void
+    {
+        $doctor = $this->owes160();
+        \App\Models\AccountingPeriod::create(['company_id' => $this->company->id, 'year' => 2026, 'month' => 10, 'status' => 'closed']);
+        $this->receive($doctor, ['received_on' => '2026-10-30'])->assertSessionHasErrors('received_on');
+        $this->assertEqualsWithDelta(-160, CommissionService::balance($doctor->id), 0.001);
+    }
+
+    /** The money goes out again, so it must still be in the safe. */
+    public function test_a_receipt_from_a_doctor_is_taken_back_only_while_the_money_is_there(): void
+    {
+        $doctor = $this->owes160();
+        $this->receive($doctor)->assertSessionHasNoErrors();
+        $p = DoctorPayment::query()->latest('id')->first();
+        $take = fn (float $n) => \App\Services\JournalService::post($this->company->id, '2026-11-02', 'Owner', [['account' => '3000', 'debit' => $n, 'credit' => 0], ['account' => '1000', 'debit' => 0, 'credit' => $n]], null, $p->branch_id);
+        $take($this->safe() - 100);
+
+        $this->again();
+        $this->post("/doctor-payments/{$p->id}/void", ['reason' => 'Mistake'])->assertSessionHasErrors('reason');
+        $this->assertSame('posted', $p->refresh()->status);
+        \App\Services\JournalService::post($this->company->id, '2026-11-02', 'Back', [['account' => '1000', 'debit' => 60, 'credit' => 0], ['account' => '3000', 'debit' => 0, 'credit' => 60]], null, $p->branch_id);
+        $this->again();
+        $this->post("/doctor-payments/{$p->id}/void", ['reason' => 'Mistake'])->assertSessionHasNoErrors();
+        $this->assertEqualsWithDelta(0, $this->safe(), 0.001);
+        $this->assertEqualsWithDelta(-160, CommissionService::balance($doctor->id), 0.001);
+    }
+
+    /** The refund turned out to be wrong after he gave the money back: the clinic owes him the 160. */
+    public function test_the_statement_he_paid_back_can_be_cancelled_and_the_clinic_owes_him(): void
+    {
+        $doctor = $this->owes160();
+        $this->receive($doctor)->assertSessionHasNoErrors();
+        $this->again();
+        $this->post('/commissions/'.CommissionStatement::query()->latest('id')->value('id').'/cancel', ['reason' => 'Wrong'])->assertSessionHasNoErrors();
+        $this->assertEqualsWithDelta(160, CommissionService::balance($doctor->id), 0.001);
+        $this->assertEqualsWithDelta(-160, $this->ledger('2010'), 0.001);
+    }
+
+    /** The refund is not added yet: he owes nothing in his account, and the page has to say what is waiting. */
+    public function test_nothing_is_received_before_the_refund_is_added_to_his_account(): void
+    {
+        $doctor = $this->owes160('Dr. Hossam', false);
+        $page = $this->doctorPage($doctor);
+        $this->assertEqualsWithDelta(0, $page['balance'], 0.001);
+        $this->assertEqualsWithDelta(-160, $page['pending']['total'], 0.001);
+        $this->receive($doctor)->assertSessionHasErrors('amount');
+        $this->runCommissions(null, ['doctor_id' => $doctor->id]);
+        $this->receive($doctor)->assertSessionHasNoErrors();
+    }
+
+    /** He belongs to the first branch and hands the money over in Heliopolis. */
+    public function test_the_money_comes_into_the_cash_of_the_branch_that_was_chosen(): void
+    {
+        $first  = \App\Models\Branch::query()->where('company_id', $this->company->id)->orderBy('id')->firstOrFail();
+        $doctor = $this->owes160();
+        $doctor->update(['branch_id' => $first->id]);
+        $this->assertSame([], $this->doctorPage($doctor)['receive_branches'], 'one branch: nothing to ask');
+        $helio = \App\Models\Branch::factory()->create(['company_id' => $this->company->id, 'name' => 'Heliopolis', 'code' => 'HEL']);
+        [$here, $there] = [$this->safe($first), $this->safe($helio)];
+        $asked = fn () => [array_column(($p = $this->doctorPage($doctor))['receive_branches'], 'id'), $p['receive_branch'], $p['cash_branches']];
+        $this->assertSame([[$first->id, $helio->id], $first->id, []], $asked());
+
+        $this->receive($doctor, ['cash_branch_id' => 999999])->assertSessionHasErrors('cash_branch_id');
+        $this->receive($doctor, ['amount' => 60, 'cash_branch_id' => $helio->id])->assertSessionHasNoErrors();
+        $this->assertSame([$here, $there + 60], [$this->safe($first), $this->safe($helio)]);
+        $this->receive($doctor, ['amount' => 50])->assertSessionHasNoErrors();                      // nobody chose: his own branch
+        $this->assertSame([$here + 50, $there + 60], [$this->safe($first), $this->safe($helio)]);
+        $this->receive($doctor, ['amount' => 10, 'received_in' => 'bank', 'cash_branch_id' => $helio->id])->assertSessionHasNoErrors();
+        $this->assertSame($first->id, DoctorPayment::query()->latest('id')->first()->branch_id, 'the bank is not of a branch');
+
+        $first->update(['is_active' => false]);
+        $this->assertSame([[$helio->id], $helio->id, []], $asked(), 'his branch is switched off');
+    }
+
+    public function test_only_who_pays_doctors_records_what_they_give_back(): void
+    {
+        $doctor = $this->owes160();
+        $first  = \App\Models\Branch::query()->where('company_id', $this->company->id)->orderBy('id')->firstOrFail();
+        $doctor->update(['branch_id' => $first->id]);
+        foreach ([UserRole::Receptionist, UserRole::Doctor] as $role) {
+            $this->signIn($role);
+            $this->receive($doctor)->assertForbidden();
+        }
+        $helio = \App\Models\Branch::factory()->create(['company_id' => $this->company->id, 'name' => 'Heliopolis', 'code' => 'HEL']);
+        $this->signIn(UserRole::BranchManager, ['branch_id' => $helio->id]);
+        $this->receive($doctor)->assertNotFound();
+        $this->actingAs($this->makeUser(UserRole::Owner, \App\Models\Company::factory()->create()));
+        $this->receive($doctor)->assertNotFound();
+        $this->signIn(UserRole::BranchManager, ['branch_id' => $first->id]);
+        $this->assertEqualsWithDelta(-160, CommissionService::balance($doctor->id), 0.001);
+        $this->receive($doctor)->assertSessionHasNoErrors();
+    }
 }

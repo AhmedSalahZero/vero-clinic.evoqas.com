@@ -244,6 +244,11 @@ trait FillsClinic
         $this->send('POST', '/doctors/run', ['doctor_id' => $c['doctor2']->id]);
         $c['commission2'] = CommissionStatement::query()->where('user_id', $c['doctor2']->id)->firstOrFail();
 
+        // somebody who owes 100: a refund came after she was paid
+        $c['doctorOwes'] = $c[UserRole::Nurse->value];
+        $taken = JournalService::post($id, '2026-11-02', 'Refund after she was paid', [['account' => '2010', 'debit' => 100, 'credit' => 0], ['account' => '5100', 'debit' => 0, 'credit' => 100]], null, $main->id);
+        CommissionStatement::create($mine + ['branch_id' => $main->id, 'user_id' => $c['doctorOwes']->id, 'number' => 'CM-2026-10-00001', 'series_ym' => '2610', 'seq' => 1, 'period_end' => '2026-10-31', 'base_total' => -250, 'total' => -100, 'status' => 'accrued', 'journal_entry_id' => $taken->id]);
+
         // ── staff ──
         foreach (['employee' => 'Rasha Kamel', 'employee2' => 'Hany Ragab', 'left' => 'Walid Tawfik'] as $as => $name) {
             $this->send('POST', '/employees', $this->employeeForm($name));
@@ -485,6 +490,7 @@ trait FillsClinic
             'doctors.run' => [$o, '/doctors/run', ['doctor_id' => null]],
             'doctors.contract' => [$o, "/doctors/{$c['doctor2']->id}/contract", $this->doctorTermsForm()],
             'doctors.pay' => [$o, "/doctors/{$c['doctor']->id}/pay", ['amount' => 20, 'paid_from' => 'bank', 'paid_on' => '2026-11-02', 'reference' => 'D-2']],
+            'doctors.receive' => [$o, "/doctors/{$c['doctorOwes']->id}/receive", ['amount' => 20, 'received_in' => 'bank', 'received_on' => '2026-11-02', 'reference' => 'D-3']],
             'commissions.cancel' => [$o, "/commissions/{$c['commission2']->id}/cancel", $why],
             'doctors.payments.void' => [$o, "/doctor-payments/{$c['doctorPayment']->id}/void", $why],
 

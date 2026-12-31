@@ -1008,6 +1008,33 @@
             ]
         }
     },
+    "doctors.receive": {
+        "method": "POST",
+        "uri": "/doctors/{doctor}/receive",
+        "boxes": [
+            "amount",
+            "received_in",
+            "received_on",
+            "reference"
+        ],
+        "typed": {
+            "amount": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "received_on": [
+                "empty",
+                "not a date",
+                "too old",
+                "too late"
+            ],
+            "reference": [
+                "too long"
+            ]
+        }
+    },
     "doctors.run": {
         "method": "POST",
         "uri": "/doctors/run",

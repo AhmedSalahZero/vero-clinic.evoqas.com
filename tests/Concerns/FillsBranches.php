@@ -171,6 +171,7 @@ trait FillsBranches
             PatientPackage::class => $package,
             PackageSession::class => $this->row(PackageSession::class, ['number' => 1, 'patient_package_id' => $package->id, 'performed_on' => '2026-11-02', 'value' => 300]),
             CommissionStatement::class => $this->row(CommissionStatement::class, $b + ['user_id' => $doctor->id, 'period_end' => '2026-10-31', 'total' => 100, 'base_total' => 250]),
+            \App\Models\TaxPayment::class => $this->row(\App\Models\TaxPayment::class, $b + ['kind' => 'vat', 'amount' => 50, 'paid_from' => 'cash', 'paid_on' => '2026-11-01']),
             DoctorPayment::class => $this->row(DoctorPayment::class, $b + ['user_id' => $doctor->id, 'amount' => 50, 'paid_from' => 'cash', 'paid_on' => '2026-11-01']),
             User::class => $doctor,
             Employee::class => $employee,

@@ -319,3 +319,72 @@ describe('the printed statement', () => {
         expect((await mount(Statement, props())).textContent).not.toMatch(/\bdc_[a-z_]+/);
     });
 });
+
+describe('a doctor who owes the clinic', () => {
+    const none = { rows: [], total: 0, base_total: 0 };
+    const waiting = (total) => ({ rows: [{ invoice_id: 11, number: 'INV-1', patient_id: 5, invoice_date: '2026-11-01', base: total * 2.5, base_change: total * 2.5, cumulative: 0, commission: total }], total, base_total: total * 2.5 });
+    const card = (el) => el.querySelector('[data-card="receive"]');
+    const branches = [{ id: 1, name: 'Maadi', name_ar: 'المعادي' }, { id: 2, name: 'Heliopolis', name_ar: 'مصر الجديدة' }];
+
+    it.each(['en', 'ar'])('the card says what he owes and records what he gave back, in %s', async (lang) => {
+        ctx.locale = lang;
+        const el = await mount(Show, showProps({ balance: -160, pending: none }));
+        expect(card(el).textContent).toContain(ui[lang].dc_receive_title);
+        expect(card(el).querySelector('[data-receive-owes]').textContent).toContain('160');
+        expect(card(el).textContent).toContain(ui[lang].dc_receive_hint);
+        expect(card(el).textContent).not.toMatch(/\b(dc|fa)_[a-z_]+/);
+        expect(card(el).querySelector('[name=back_amount]').value).toBe('160');
+        expect(card(el).querySelector('[name=back_branch_id]')).toBeNull();
+        await click(card(el).querySelector('[data-act=receive]'));
+        expect(lastCall('/doctors/3/receive').data).toEqual({ amount: 160, received_in: 'cash', received_on: '2026-11-05', reference: null });
+    });
+
+    it('asks which cash it goes into, and not for the bank', async () => {
+        const el = await mount(Show, showProps({ balance: -160, pending: none, receive_branches: branches, receive_branch: 2 }));
+        expect(card(el).textContent).toContain(ui.en.fa_d_cash_branch);
+        expect(card(el).querySelector('[name=back_branch_id]').value).toBe('2');
+        await pick(card(el).querySelector('[name=back_branch_id]'), 1);
+        await type(card(el).querySelector('[name=back_amount]'), '60');
+        await click(card(el).querySelector('[data-act=receive]'));
+        expect(lastCall('/doctors/3/receive').data).toMatchObject({ amount: 60, received_in: 'cash', cash_branch_id: 1 });
+        await pick(card(el).querySelector('[name=received_in]'), 'bank');
+        expect(card(el).querySelector('[name=back_branch_id]')).toBeNull();
+        await click(card(el).querySelector('[data-act=receive]'));
+        expect(lastCall('/doctors/3/receive').data).not.toHaveProperty('cash_branch_id');
+    });
+
+    it('what is waiting is added first', async () => {
+        for (const [balance, total] of [[0, -160], [-160, 100], [100, -160]]) {
+            const el = await mount(Show, showProps({ balance, pending: waiting(total) }));
+            expect(card(el).textContent).toContain(ui.en.dc_receive_wait);
+            expect(card(el).querySelector('[data-act=receive]')).toBeNull();
+        }
+    });
+
+    it('nothing is shown when the clinic owes him, after all is counted, or to somebody who may only look', async () => {
+        for (const over of [{ balance: 200, pending: waiting(-50) }, { balance: 0, pending: none }, { balance: 160, pending: waiting(-160) }, { balance: -160, pending: none, can_manage: false }]) {
+            expect(card(await mount(Show, showProps(over)))).toBeNull();
+        }
+    });
+
+    it('somebody who treats no patients any more is not told about his next commission', async () => {
+        const el = await mount(Show, showProps({ balance: -160, pending: none, can_terms: false }));
+        expect(card(el).textContent).not.toContain(ui.en.dc_receive_hint);
+    });
+
+    it('what he gave back is named in the list, with its amount', async () => {
+        const row = { id: 22, number: 'DP-2', amount: -160, paid_from: 'cash', paid_on: '2026-11-03', reference: null, status: 'posted', void_reason: null };
+        const el = await mount(Show, showProps({ balance: 0, pending: none, payments: [row] }));
+        const text = el.querySelector('[data-payment]').textContent;
+        expect(text).toContain(ui.en.dc_received_label);
+        expect(text).toContain('160');
+        expect(text).not.toMatch(/[-−]\s?160/);
+    });
+
+    it('why it was refused is said under the box', async () => {
+        ctx.errors = { amount: 'You can receive at most 160.', received_on: 'The month is closed.' };
+        const el = await mount(Show, showProps({ balance: -160, pending: none }));
+        expect(card(el).textContent).toContain('You can receive at most 160.');
+        expect(card(el).textContent).toContain('The month is closed.');
+    });
+});

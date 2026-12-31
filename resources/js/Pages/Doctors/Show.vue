@@ -1,5 +1,5 @@
 <script setup>
-import { computed, reactive, ref } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import PageHeader from '@/Components/PageHeader.vue';
 import Card from '@/Components/Card.vue';
@@ -14,6 +14,7 @@ const props = defineProps({
     doctor: Object, contract: Object, history: Array, pending: Object, statements: Array, payments: Array, balance: Number, services: Array,
     categories: Array, default_categories: Array, today: String, currency: String, can_manage: Boolean, can_terms: Boolean, can_payroll: Boolean, payroll: Object,
     cash_branches: { type: Array, default: () => [] }, cash_branch: Number,
+    receive_branches: { type: Array, default: () => [] }, receive_branch: Number,
 });
 const { t, nm } = useT();
 
@@ -43,6 +44,16 @@ const pay = reactive({ amount: props.balance > 0 ? props.balance : '', paid_from
 const cashOfWhich = computed(() => props.cash_branches.length > 0 && pay.paid_from === 'cash');      // he has no branch: whose cash pays him
 const payAll = () => { pay.amount = props.balance > 0 ? props.balance : ''; };
 const submitPay = () => router.post(`/doctors/${props.doctor.id}/pay`, { amount: Number(pay.amount), paid_from: pay.paid_from, paid_on: pay.paid_on, reference: pay.reference || null, ...(cashOfWhich.value ? { cash_branch_id: pay.cash_branch_id } : {}) }, { preserveScroll: true });
+
+// he owes the clinic: a refund took off more than he had left. What is not added to his account yet changes how much
+const owes = computed(() => Math.round(-props.balance * 100) / 100);
+const showReceive = computed(() => props.can_manage && (owes.value > 0 || owes.value - (props.pending?.total ?? 0) > 0.004));
+const back = reactive({ amount: '', received_in: 'cash', received_on: props.today, reference: '', cash_branch_id: props.receive_branch ?? '' });
+watch(owes, (n) => { back.amount = n > 0 ? n : ''; }, { immediate: true });
+const intoWhich = computed(() => props.receive_branches.length > 0 && back.received_in === 'cash');
+const receiving = ref(false);
+const submitReceive = () => router.post(`/doctors/${props.doctor.id}/receive`, { amount: Number(back.amount), received_in: back.received_in, received_on: back.received_on, reference: back.reference || null, ...(intoWhich.value ? { cash_branch_id: back.cash_branch_id } : {}) },
+    { preserveScroll: true, onStart: () => { receiving.value = true; }, onFinish: () => { receiving.value = false; }, onSuccess: () => { back.reference = ''; } });
 
 // cancelling a payment
 const voiding = ref(null);
@@ -111,8 +122,8 @@ const paid = computed(() => props.payments.filter((p) => p.status === 'posted').
                     <tbody>
                         <template v-for="p in payments" :key="p.id">
                             <tr data-payment :class="{ 'is-off': p.status === 'voided' }">
-                                <td><span class="b" dir="ltr">{{ p.number }}</span><div class="xs mute" dir="ltr">{{ p.paid_on }} · {{ t(p.paid_from === 'cash' ? 'dc_cash_label' : 'dc_bank_label') }}<template v-if="p.reference"> · <bdi>{{ p.reference }}</bdi></template></div></td>
-                                <td class="num" dir="ltr">{{ money(p.amount) }}</td>
+                                <td><span class="b" dir="ltr">{{ p.number }}</span><div class="xs mute" dir="ltr">{{ p.paid_on }} · {{ t(p.paid_from === 'cash' ? 'dc_cash_label' : 'dc_bank_label') }}<template v-if="p.reference"> · <bdi>{{ p.reference }}</bdi></template></div><div v-if="p.amount < 0" class="xs">{{ t('dc_received_label') }}</div></td>
+                                <td class="num" dir="ltr">{{ money(Math.abs(p.amount)) }}</td>
                                 <td class="num">
                                     <span v-if="p.status === 'voided'" class="bd mute nodot">{{ t('dc_status_cancelled') }}</span>
                                     <button v-else-if="can_manage && p.can_void !== false" type="button" class="btn ghost xs" data-act="void" @click="askVoid(p)">{{ t('dc_void') }}</button>
@@ -142,6 +153,20 @@ const paid = computed(() => props.payments.filter((p) => p.status === 'posted').
                     <button type="button" class="btn" data-act="pay" @click="submitPay"><Icon name="cash" size="sm" />{{ t('dc_pay_btn') }}</button>
                 </div>
                 <div v-else class="mute small">{{ t('dc_pay_none') }}</div>
+            </Card>
+
+            <Card v-if="showReceive" :title="t('dc_receive_title')" acc="amber" data-card="receive">
+                <div v-if="pending.rows.length" class="mute small" data-receive-wait>{{ t('dc_receive_wait') }}</div>
+                <div v-else class="form" style="grid-template-columns:1fr">
+                    <div class="small" data-receive-owes>{{ t('dc_receive_owes') }} <b dir="ltr">{{ money(owes) }}</b> {{ currency }}<div v-if="can_terms" class="hint">{{ t('dc_receive_hint') }}</div></div>
+                    <div class="fld"><label>{{ t('dc_pay_amount') }} ({{ currency }})</label><input v-model="back.amount" class="inp" name="back_amount" type="number" min="0" step="0.01" :max="owes" dir="ltr"><FieldError of="amount" /></div>
+                    <div class="fld"><label>{{ t('dc_receive_in') }}</label>
+                        <select v-model="back.received_in" class="inp" name="received_in"><option value="cash">{{ t('dc_cash') }}</option><option value="bank">{{ t('dc_bank') }}</option></select><FieldError of="received_in" /></div>
+                    <div v-if="intoWhich" class="fld"><label>{{ t('fa_d_cash_branch') }}</label><select v-model="back.cash_branch_id" class="inp" name="back_branch_id"><option v-for="b in receive_branches" :key="b.id" :value="b.id">{{ nm(b) }}</option></select><FieldError of="cash_branch_id" /></div>
+                    <div class="fld"><label>{{ t('dc_pay_date') }}</label><input v-model="back.received_on" class="inp" name="received_on" type="date" :max="today" dir="ltr"><FieldError of="received_on" /></div>
+                    <div class="fld"><label>{{ t('dc_pay_ref') }}</label><input v-model="back.reference" class="inp" name="back_reference"><FieldError of="reference" /></div>
+                    <button type="button" class="btn" data-act="receive" :disabled="receiving || !(Number(back.amount) > 0)" @click="submitReceive"><Icon name="cash" size="sm" />{{ t('dc_receive_btn') }}</button>
+                </div>
             </Card>
 
             <Card :title="t('dc_card_terms')" acc="violet" data-card="terms">

@@ -5,7 +5,9 @@ namespace App\Http\Controllers\App;
 use App\Http\Controllers\Controller;
 use App\Models\TaxPayment;
 use App\Services\Audit;
+use App\Services\PayablesService;
 use App\Services\TaxService;
+use App\Support\Branches;
 use App\Support\FinancialRules;
 use App\Support\XlsxWriter;
 use Illuminate\Http\RedirectResponse;
@@ -56,7 +58,9 @@ class TaxController extends Controller
         $first = Carbon::create($y, $m, 1)->startOfDay();
 
         $payments = TaxPayment::query()->where('kind', $tab)->whereBetween('paid_on', [$first->toDateString(), $first->copy()->endOfMonth()->toDateString()])->orderByDesc('paid_on')->orderByDesc('id')->get()
-            ->map(fn (TaxPayment $p) => ['id' => $p->id, 'number' => $p->number, 'date' => $p->paid_on->toDateString(), 'amount' => (float) $p->amount, 'paid_from' => $p->paid_from, 'reference' => $p->reference, 'status' => $p->status, 'void_reason' => $p->void_reason])->values();
+            ->map(fn (TaxPayment $p) => ['id' => $p->id, 'number' => $p->number, 'date' => $p->paid_on->toDateString(), 'amount' => (float) $p->amount, 'paid_from' => $p->paid_from, 'reference' => $p->reference, 'status' => $p->status, 'void_reason' => $p->void_reason,
+                'can_void' => $this->mayVoid($p)])->values();
+        [$branches, $payer] = PayablesService::cashBranches($u);
 
         return Inertia::render('Tax/Index', [
             'tab' => $tab, 'month' => $first->format('Y-m'), 'vat_on' => $vat, 'wht_on' => $wht, 'currency' => $u->company->currency, 'today' => today()->toDateString(),
@@ -67,6 +71,7 @@ class TaxController extends Controller
             'can_pay' => $this->manage(), 'can_reopen' => $u->role === 'owner',
             'outstanding' => TaxService::outstanding($id, $tab),
             'payments' => $payments,
+            'cash_branches' => $branches, 'cash_branch' => $payer,
         ]);
     }
 
@@ -101,6 +106,7 @@ class TaxController extends Controller
             'paid_from' => ['required', Rule::in(['cash', 'bank'])],
             'paid_on'   => ['required', ...FinancialRules::date()],
             'reference' => ['nullable', 'string', 'max:100'],
+            'cash_branch_id' => ['nullable', 'integer', ...Branches::rule(auth()->user()->company_id)],
         ]);
         abort_unless($this->has($d['kind']), 403, __('errors.forbidden'));
 
@@ -110,9 +116,15 @@ class TaxController extends Controller
         return back()->with('success', __('ui.tx_paid_ok'));
     }
 
+    /** Voiding puts the cash back in the branch it left. The bank is of no branch. */
+    private function mayVoid(TaxPayment $p): bool
+    {
+        return $p->paid_from !== 'cash' || Branches::allows($p->branch_id);
+    }
+
     public function voidPayment(Request $request, TaxPayment $payment): RedirectResponse
     {
-        abort_unless($this->manage(), 403, __('errors.forbidden'));
+        abort_unless($this->manage() && $this->mayVoid($payment), 403, __('errors.forbidden'));
         $d = $request->validate(['reason' => ['required', 'string', 'min:3', 'max:255']]);
         TaxService::voidPayment($payment, auth()->user(), $d['reason']);
         Audit::record('tax.payment_voided', "Voided tax payment {$payment->number}: {$d['reason']}", $payment, ['reason' => $d['reason']]);

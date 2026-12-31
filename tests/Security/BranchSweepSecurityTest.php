@@ -43,7 +43,7 @@ class BranchSweepSecurityTest extends TestCase
         Company::class, Branch::class,                                                // administration
         \App\Models\DoctorLeave::class,                                               // the users screen, admin only
         \App\Models\PayrollRun::class, \App\Models\PayrollLine::class, \App\Models\PayrollPayment::class,   // the books of the group
-        \App\Models\TaxPayment::class, \App\Models\StatementIssue::class, \App\Models\JournalEntry::class,
+        \App\Models\StatementIssue::class, \App\Models\JournalEntry::class,
         \App\Models\AdjustmentEntry::class, \App\Models\AdjustmentAttachment::class, \App\Models\OpeningBalance::class,
         \App\Models\DepreciationRun::class,                                           // has its own test: closed to a pinned person
     ];

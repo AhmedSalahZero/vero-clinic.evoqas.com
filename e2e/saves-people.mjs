@@ -11,6 +11,9 @@ export default async function () {
     await R('POST doctors/run', { by: 'accountant', deny: no, body: () => ({ doctor_id: 4 }), count: ['commission_statements'] });
     await R('POST doctors/{doctor}/pay', { by: 'accountant', deny: no, path: () => '/doctors/4/pay', body: () => ({ amount: 100, paid_from: 'bank', paid_on: TODAY }), count: ['doctor_payments'], bad: [[{ amount: 0 }, ['amount']], [{ amount: 9999999 }, ['amount']]], vue: 'Pages/Doctors/Show' });
     await R('POST doctor-payments/{payment}/void', { by: 'accountant', deny: no, path: () => `/doctor-payments/${mine('doctor_payments')}/void`, body: () => ({ reason: 'Wrong doctor' }), after: ['select status from doctor_payments where company_id=1 order by id desc limit 1', 'voided'], bad: reason, vue: 'Pages/Doctors/Show' });
+    sql(`update commission_statements set total=total-500 where user_id=4 and status='accrued' order by id desc limit 1`);     // a refund after he was paid
+    await R('POST doctors/{doctor}/receive', { by: 'accountant', deny: no, path: () => '/doctors/4/receive', body: () => ({ amount: 10, received_in: 'bank', received_on: TODAY }), count: ['doctor_payments'], bad: [[{ amount: 0 }, ['amount']], [{ amount: 9999999 }, ['amount']]], vue: 'Pages/Doctors/Show' });
+    sql(`update commission_statements set total=total+500 where user_id=4 and status='accrued' order by id desc limit 1`);
     await R('POST commissions/{statement}/cancel', { by: 'accountant', deny: no, path: () => `/commissions/${mine('commission_statements')}/cancel`, body: () => ({ reason: 'Wrong share' }), after: ['select status from commission_statements where company_id=1 order by id desc limit 1', 'cancelled'], bad: reason, vue: 'Pages/Doctors/Statement' });
     // ── an employee: 6,000 a month ──
     const emp = () => last('employees', `name='Saved Nurse ${TAG}'`), at = (x = '') => `/employees/${emp()}${x}`;

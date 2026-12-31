@@ -200,7 +200,8 @@ class BillController extends Controller
     public function show(SupplierBill $bill): Response
     {
         $user = auth()->user();
-        $branches = Branches::choices();
+        // no branch of its own, or an asset the branches share: the cash of which one?
+        [$branches, $payer] = $bill->branch_id === null || PayablesService::isOfSharedAsset($bill) ? PayablesService::cashBranches($user, $bill->branch_id) : [collect(), PayablesService::branchFor($user)];
         $bill->load(['supplier:id,name,name_ar', 'lines.category:id,name,name_ar', 'payments']);
 
         return Inertia::render('Bills/Show', [
@@ -221,13 +222,12 @@ class BillController extends Controller
             ],
             'currency' => $user->company->currency,
             'today'    => today()->toDateString(),
-            'branch'   => PayablesService::branchFor($user),
+            'branch'   => $payer,
             'balances' => [
-                'cash' => round(CashBalance::ledger($user->company_id, $bill->branch_id ?: PayablesService::branchFor($user), '1000'), 2),
+                'cash' => round(CashBalance::ledger($user->company_id, $bill->branch_id ?: $payer, '1000'), 2),
                 'bank' => round(CashBalance::ledger($user->company_id, null, '1010'), 2),
             ],
-            'pay_branches' => $bill->branch_id === null && $branches->count() > 1     // no branch of its own: the cash of which one?
-                ? $branches->map(fn ($b) => $b->only(['id', 'name', 'name_ar']) + ['cash' => round(CashBalance::ledger($user->company_id, $b->id, '1000'), 2)])->values() : [],
+            'pay_branches' => $branches->map(fn ($b) => $b->only(['id', 'name', 'name_ar']) + ['cash' => round(CashBalance::ledger($user->company_id, $b->id, '1000'), 2)])->values(),
             'can_pay'  => $this->mayPay(),
         ]);
     }

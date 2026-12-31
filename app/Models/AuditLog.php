@@ -38,7 +38,7 @@ class AuditLog extends Model
         'employee.created', 'employee.updated', 'employee.left', 'employee.rejoined', 'employee.document_added', 'employee.document_removed',
         'attendance.marked', 'attendance.rules', 'leave.requested', 'leave.approved', 'leave.declined', 'leave.cancelled',
         'payroll.prepared', 'payroll.recalculated', 'payroll.line_changed', 'payroll.posted', 'payroll.cancelled', 'payroll.paid', 'payroll.payment_voided', 'payroll.rules',
-        'commission.contract_saved', 'commission.run', 'commission.cancelled', 'commission.paid', 'commission.payment_voided',
+        'commission.contract_saved', 'commission.run', 'commission.cancelled', 'commission.paid', 'commission.received', 'commission.payment_voided',
         'asset.registered', 'asset.updated', 'asset.disposed', 'asset.cancelled', 'asset.depreciation_run', 'asset.depreciation_cancelled', 'loan.repaid', 'loan.repayment_voided',
         'import.patients', 'import.services', 'data.exported', 'report.exported',
         'subscription.renewed', 'subscription.changed',

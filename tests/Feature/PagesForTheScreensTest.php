@@ -168,6 +168,7 @@ class PagesForTheScreensTest extends TestCase
             'assets.edit-new' => [$c['owner'], "/assets/{$c['newAsset']->id}/edit", []],
             'employees.show-left' => [$c['owner'], "/employees/{$c['left']->id}", []],
             'patients.show-insured' => [$c['owner'], "/patients/{$c['insured']->id}", []],
+            'doctors.show-owes' => [$c['owner'], "/doctors/{$c['doctorOwes']->id}", []],
             'commissions.show-unpaid' => [$c['owner'], "/commissions/{$c['commission2']->id}", []],
             'closing.show-auditor' => [$c[UserRole::Auditor->value], "/auditor/closing/adjustments/{$c['adjustment']->id}", []],
             'monthend.index-auditor' => [$c[UserRole::Auditor->value], '/month-end?month=2026-01', []],

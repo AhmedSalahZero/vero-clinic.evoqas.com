@@ -1101,6 +1101,12 @@ class TogetherTest extends TestCase
         $form = ['amount' => 400, 'paid_from' => 'cash', 'paid_on' => '2026-11-02'];
         $this->assertOneSaved($this->together([[$a, 'post', "/doctors/{$doctor->id}/pay", $form], [$b, 'post', "/doctors/{$doctor->id}/pay", $form]]));
         $this->assertSame(1, DoctorPayment::query()->count());
+
+        // he owes 100 after a correction, and two people record that he gave it back
+        CommissionStatement::query()->sole()->update(['total' => 300]);
+        $form = ['amount' => 100, 'received_in' => 'cash', 'received_on' => '2026-11-02'];
+        $this->assertOneSaved($this->together([[$a, 'post', "/doctors/{$doctor->id}/receive", $form], [$b, 'post', "/doctors/{$doctor->id}/receive", $form]]));
+        $this->assertSame([400.0, -100.0], DoctorPayment::query()->orderBy('id')->get()->pluck('amount')->all());
     }
 
     public function test_a_payroll_month_is_prepared_posted_and_paid_once(): void

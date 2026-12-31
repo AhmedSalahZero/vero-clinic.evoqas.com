@@ -9,6 +9,7 @@ use App\Models\Supplier;
 use App\Models\TaxFiling;
 use App\Models\TaxPayment;
 use App\Services\BooksCheck;
+use App\Services\CashBalance;
 use App\Services\JournalService;
 use App\Services\PayablesService;
 use App\Services\TaxService;
@@ -399,5 +400,107 @@ class TaxTest extends TestCase
         $this->features(false, false);
         $this->signIn(UserRole::Owner);
         $this->get('/tax')->assertForbidden();
+    }
+
+    // ── whose cash pays ─────────────────────────────────────────────────
+
+    /** Heliopolis next to the first branch: 5,000 in cash here and 300 there, 5,000 in the bank, 70 of VAT owed. */
+    private function twoTills(): Branch
+    {
+        $this->october();
+        $helio = Branch::factory()->create(['company_id' => $this->company->id, 'name' => 'Heliopolis', 'code' => 'HEL']);
+        foreach ([[$this->main(), 5000], [$helio->id, 300]] as [$branch, $n]) {
+            JournalService::post($this->company->id, '2026-10-01', 'Cash', [['account' => '1000', 'debit' => $n, 'credit' => 0], ['account' => '3000', 'debit' => 0, 'credit' => $n]], null, $branch);
+        }
+
+        return $helio;
+    }
+
+    /** Cash here, cash there, the bank. */
+    private function tills(Branch $helio): array
+    {
+        return [CashBalance::ledger($this->company->id, $this->main()), CashBalance::ledger($this->company->id, $helio->id), CashBalance::ledger($this->company->id, null, '1010')];
+    }
+
+    private function taxPage(): array
+    {
+        return json_decode(json_encode($this->get('/tax?month=2026-11')->assertOk()->viewData('page')['props']), true);
+    }
+
+    /** The accountant sees all branches and pays 40 out of the safe of Heliopolis. */
+    public function test_tax_paid_in_cash_leaves_the_branch_that_was_chosen(): void
+    {
+        $helio = $this->twoTills();
+        $wrong = fn () => collect(BooksCheck::run($this->company->id)['checks'])->where('ok', false)->pluck('key')->all();
+        $before = $wrong();                                        // October is typed by hand here, without invoices
+        $this->signIn(UserRole::Accountant);
+        $page = $this->taxPage();
+        $this->assertSame([[$this->main(), $helio->id], $this->main()], [array_column($page['cash_branches'], 'id'), $page['cash_branch']]);
+
+        $this->payVat(40, ['paid_from' => 'cash', 'cash_branch_id' => $helio->id])->assertSessionHasNoErrors();
+        $this->assertSame([5000.0, 260.0, 5000.0], $this->tills($helio));
+        $p = TaxPayment::query()->sole();
+        $this->assertSame([$helio->id, $helio->id], [$p->branch_id, \App\Models\JournalEntry::query()->find($p->journal_entry_id)->branch_id]);
+        $this->assertSame($before, $wrong());
+
+        $this->post("/tax/payments/{$p->id}/void", ['reason' => 'Paid by mistake'])->assertSessionHasNoErrors();
+        $this->assertSame([5000.0, 300.0, 5000.0], $this->tills($helio));
+    }
+
+    public function test_the_chosen_branch_must_be_of_the_clinic_and_have_the_cash(): void
+    {
+        $helio = $this->twoTills();
+        $this->entry('2026-10-20', [['1100', 400, 0], ['2100', 0, 400]]);        // 470 owed
+        $this->signIn(UserRole::Accountant);
+        $other = Branch::factory()->create(['company_id' => \App\Models\Company::factory()->create()->id]);
+
+        $this->payVat(40, ['paid_from' => 'cash', 'cash_branch_id' => $other->id])->assertSessionHasErrors('cash_branch_id');
+        $this->payVat(301, ['paid_from' => 'cash', 'cash_branch_id' => $helio->id])->assertSessionHasErrors('amount');
+        $this->assertSame(0, TaxPayment::query()->count());
+        $this->payVat(300, ['paid_from' => 'cash', 'cash_branch_id' => $helio->id])->assertSessionHasNoErrors();
+        $this->assertSame([5000.0, 0.0, 5000.0], $this->tills($helio));
+    }
+
+    public function test_tax_from_the_bank_or_without_a_choice_is_paid_as_before(): void
+    {
+        $helio = $this->twoTills();
+        $this->signIn(UserRole::Accountant);
+        $this->payVat(10, ['cash_branch_id' => $helio->id])->assertSessionHasNoErrors();
+        $this->assertSame($this->main(), TaxPayment::query()->sole()->branch_id, 'the bank is not of a branch');
+        $this->payVat(20, ['paid_from' => 'cash'])->assertSessionHasNoErrors();
+        $this->assertSame([4980.0, 300.0, 4990.0], $this->tills($helio));
+    }
+
+    public function test_nothing_is_asked_in_a_clinic_with_one_branch_or_of_somebody_tied_to_one(): void
+    {
+        $this->october();
+        $this->signIn(UserRole::Accountant);
+        $this->assertSame([], $this->taxPage()['cash_branches']);
+
+        $helio = Branch::factory()->create(['company_id' => $this->company->id, 'name' => 'Heliopolis', 'code' => 'HEL']);
+        $this->signIn(UserRole::Accountant, ['branch_id' => $helio->id]);
+        $page = $this->taxPage();
+        $this->assertSame([[], $helio->id], [$page['cash_branches'], $page['cash_branch']]);
+        $this->payVat(10, ['paid_from' => 'cash', 'cash_branch_id' => $this->main()])->assertSessionHasErrors('cash_branch_id');
+    }
+
+    /** The money goes back to the safe it came from, so somebody tied to the first branch does not take back what Heliopolis paid. */
+    public function test_cash_of_another_branch_is_not_taken_back_by_somebody_tied_to_one(): void
+    {
+        $helio = $this->twoTills();
+        $this->signIn(UserRole::Accountant);
+        $this->payVat(10, ['paid_from' => 'cash', 'cash_branch_id' => $helio->id])->assertSessionHasNoErrors();
+        $this->payVat(11, ['paid_from' => 'cash', 'cash_branch_id' => $this->main()])->assertSessionHasNoErrors();
+        $this->payVat(12)->assertSessionHasNoErrors();
+        [$there, $here, $bank] = TaxPayment::query()->orderBy('id')->pluck('id')->all();
+
+        $this->signIn(UserRole::Accountant, ['branch_id' => $this->main()]);
+        $this->assertSame([$there => false, $here => true, $bank => true], collect($this->taxPage()['payments'])->sortBy('id')->pluck('can_void', 'id')->all());
+        $this->post("/tax/payments/{$there}/void", ['reason' => 'Mistake'])->assertForbidden();
+        $this->post("/tax/payments/{$here}/void", ['reason' => 'Mistake'])->assertSessionHasNoErrors();
+
+        $this->signIn(UserRole::Accountant, ['branch_id' => $helio->id]);
+        $this->post("/tax/payments/{$bank}/void", ['reason' => 'Mistake'])->assertSessionHasNoErrors();
+        $this->assertSame(['posted', 'voided', 'voided'], TaxPayment::query()->orderBy('id')->pluck('status')->all());
     }
 }
