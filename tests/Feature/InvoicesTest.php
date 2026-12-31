@@ -891,4 +891,288 @@ class InvoicesTest extends TestCase
             $this->assertSame(0, DB::table($table)->where('company_id', $this->company->id)->count(), $table);
         }
     }
+
+    // ── what the draft page sends ──────────────────────────────────────
+
+    /** What the page sends with a change: every box, and in `touched` the boxes changed on it. */
+    private function save(Invoice $invoice, array $lines, array $touched, array $extra = []): \Illuminate\Testing\TestResponse
+    {
+        return $this->putJson("/invoices/{$invoice->id}", array_merge(['lines' => $lines, 'touched' => $touched, 'discount_type' => 'percent', 'discount_value' => 0], $extra));
+    }
+
+    private function linesOnBill(Invoice $invoice): array
+    {
+        return $invoice->lines()->orderBy('sort')->get()->map(fn ($l) => [$l->service_id ?? $l->package_id, $l->quantity, (float) $l->unit_price])->all();
+    }
+
+    public function test_a_service_switched_off_after_it_was_put_on_the_draft_does_not_stop_the_draft(): void
+    {
+        $this->as(UserRole::Cashier);
+        [$on, $off] = [$this->service(100), $this->service(250)];
+        $invoice = $this->draft($this->patient(), [[$on, 1], [$off, 1]]);
+        $off->update(['is_active' => false, 'price' => 300]);
+
+        $rows = fn (int $n) => [['service_id' => $on->id, 'quantity' => $n], ['service_id' => $off->id, 'quantity' => 1]];
+        $this->save($invoice, $rows(2), ["s{$on->id}.quantity"])->assertOk();
+        $this->assertSame([[$on->id, 2, 100.0], [$off->id, 1, 250.0]], $this->linesOnBill($invoice), 'it keeps the price it had');
+        $this->fill($invoice, [[$on, 3], [$off, 1]]);                                                  // a page opened before the update
+
+        // on a bill that does not have it, it is refused with a reason under its line, and nothing is saved
+        $other = $this->draft($this->patient(), [[$on, 1]]);
+        $this->save($other, $rows(5), ["s{$on->id}.quantity", "s{$off->id}.quantity"])->assertStatus(422)->assertJsonValidationErrors('lines.1.service_id');
+        $this->assertSame([[$on->id, 1, 100.0]], $this->linesOnBill($other));
+
+        // somebody else took it off meanwhile: the page that still shows it is not stopped, and it does not come back
+        $this->fill($invoice, [[$on, 3]]);
+        $this->save($invoice, $rows(4), ["s{$on->id}.quantity"])->assertOk();
+        $this->assertSame([[$on->id, 4, 100.0]], $this->linesOnBill($invoice));
+    }
+
+    public function test_a_package_switched_off_after_it_was_put_on_the_draft_does_not_stop_the_draft(): void
+    {
+        $this->company->update(['features' => ['packages' => true, 'vat' => false]]);
+        $this->as(UserRole::Cashier);
+        $pack = \App\Models\Package::create(['company_id' => $this->company->id, 'name' => 'Laser 6', 'service_id' => $this->service(300, 'derm')->id, 'sessions' => 6, 'price' => 1500, 'is_active' => true]);
+        $invoice = $this->draft($this->patient(), []);
+        $row = fn (int $n) => [['package_id' => $pack->id, 'quantity' => $n]];
+        $this->save($invoice, $row(1), ["p{$pack->id}.quantity"])->assertOk();
+        $pack->update(['is_active' => false]);
+
+        $this->save($invoice, $row(2), ["p{$pack->id}.quantity"])->assertOk();
+        $this->assertEquals(3000, $invoice->fresh()->total);
+        $this->save($this->draft($this->patient(), []), $row(1), ["p{$pack->id}.quantity"])->assertStatus(422)->assertJsonValidationErrors('lines.0.package_id');
+    }
+
+    public function test_only_the_boxes_changed_on_the_page_are_written_on_a_line(): void
+    {
+        $this->as(UserRole::Cashier);
+        [$cbc, $xray] = [$this->service(180, 'lab'), $this->service(350, 'rad')];
+        $contract = $this->contract(20, true, [[$cbc, 180, true, true]]);
+        $patient = $this->patient(['payer_type' => 'insurance', 'insurer_id' => $contract->insurer_id, 'insurer_name' => 'MedNet']);
+        PatientPayer::create(['company_id' => $this->company->id, 'patient_id' => $patient->id, 'payer_type' => 'insurance', 'insurer_id' => $contract->insurer_id, 'insurer_name' => 'MedNet', 'starts_on' => '2026-01-01']);
+        $invoice = $this->draft($patient, [[$cbc, 1], [$xray, 1]]);
+
+        // another person makes it 2 and takes the cover off the X-ray; the older page types the approval number only
+        $this->fill($invoice, [[$cbc, 2], [$xray, 1, ['covered' => false]]]);
+        $old = [['service_id' => $cbc->id, 'quantity' => 1, 'covered' => true, 'approval_number' => 'AP-7'], ['service_id' => $xray->id, 'quantity' => 1, 'covered' => true, 'approval_number' => null]];
+        $this->save($invoice, $old, ["s{$cbc->id}.approval_number"])->assertOk();
+
+        $line = fn (Service $s) => $invoice->lines()->where('service_id', $s->id)->firstOrFail();
+        $this->assertSame([2, 'AP-7'], [$line($cbc)->quantity, $line($cbc)->approval_number]);
+        $this->assertFalse($line($xray)->covered);
+
+        // the same page sends its own quantity, and the number typed by the other stays
+        $old[0] = ['quantity' => 3, 'approval_number' => null] + $old[0];
+        $this->save($invoice, $old, ["s{$cbc->id}.quantity"])->assertOk();
+        $this->assertSame([3, 'AP-7'], [$line($cbc)->quantity, $line($cbc)->approval_number]);
+    }
+
+    public function test_an_approval_number_that_is_emptied_is_gone_and_a_refresh_keeps_a_typed_one(): void
+    {
+        $this->as(UserRole::Cashier);
+        $mri     = $this->service(900, 'rad');
+        $invoice = $this->draft($this->insured($this->contract(20, true, [[$mri, 900, true, true]])), [[$mri, 1]]);
+        $type    = fn (?string $number, ?array $touched) => $this->save($invoice, [['service_id' => $mri->id, 'quantity' => 1, 'covered' => true, 'approval_number' => $number]], $touched ?? [])->assertOk();
+        $number  = fn () => $invoice->lines()->firstOrFail()->approval_number;
+
+        $type('AP-OF-ANOTHER-PATIENT', ["s{$mri->id}.approval_number"]);
+        $type(null, []);                                                                               // a page that did not touch it
+        $this->assertSame('AP-OF-ANOTHER-PATIENT', $number());
+        $this->fill($invoice, [[$mri, 1]]);                                                            // a list that says nothing about it
+        $this->assertSame('AP-OF-ANOTHER-PATIENT', $number());
+
+        $type(null, ["s{$mri->id}.approval_number"]);
+        $this->assertNull($number());
+        $this->issue($invoice)->assertSessionHasErrors();
+        $this->assertSame('draft', $invoice->fresh()->status);
+    }
+
+    public function test_an_emptied_exchange_rate_is_refused_and_a_page_opened_before_the_update_still_gets_the_last_rate(): void
+    {
+        $this->company->update(['settings' => ['extra_currencies' => ['USD'], 'currency_rates' => ['USD' => 49.5]]]);
+        $this->as(UserRole::Cashier);
+        $s = $this->service(1000);
+        $invoice = $this->draft($this->patient(), [[$s, 1]]);
+        $rows = [['service_id' => $s->id, 'quantity' => 1]];
+
+        $this->save($invoice, $rows, ['currency'], ['currency' => 'USD', 'exchange_rate' => 48])->assertOk();
+        $this->save($invoice, $rows, ['currency'], ['currency' => 'USD', 'exchange_rate' => null])->assertStatus(422)->assertJsonValidationErrors('exchange_rate');
+        $this->assertEquals(48, $invoice->fresh()->exchange_rate);
+
+        $this->fill($invoice, [[$s, 1]], ['currency' => 'USD', 'exchange_rate' => null]);
+        $this->assertEquals(49.5, $invoice->fresh()->exchange_rate);
+    }
+
+    // ── the price when the payer changes ───────────────────────────────
+
+    private function insuredFrom(InsurerContract $contract, string $day): Patient
+    {
+        $p = $this->patient(['payer_type' => 'insurance', 'insurer_id' => $contract->insurer_id, 'insurer_name' => 'MedNet']);
+        PatientPayer::create(['company_id' => $this->company->id, 'patient_id' => $p->id, 'payer_type' => 'cash', 'starts_on' => '2026-01-01', 'ends_on' => Carbon::parse($day)->subDay()->toDateString()]);
+        PatientPayer::create(['company_id' => $this->company->id, 'patient_id' => $p->id, 'payer_type' => 'insurance', 'insurer_id' => $contract->insurer_id, 'insurer_name' => 'MedNet', 'starts_on' => $day]);
+
+        return $p;
+    }
+
+    public function test_a_bill_moved_to_a_day_without_insurance_takes_the_clinic_price_and_back(): void
+    {
+        $this->as(UserRole::Cashier);
+        [$consult, $unlisted] = [$this->service(450), $this->service(100)];
+        $contract = $this->contract(20, true, [[$consult, 405, true, false]]);
+        $invoice = $this->draft($this->insuredFrom($contract, '2026-11-02'), [[$consult, 2], [$unlisted, 1]]);
+        $this->assertSame([[$consult->id, 2, 405.0], [$unlisted->id, 1, 100.0]], $this->linesOnBill($invoice));
+
+        // the price list changes meanwhile: the bill goes by the price of the day the line was put on it
+        $consult->update(['price' => 500]);
+        $this->fill($invoice, [[$consult, 2], [$unlisted, 1]], ['invoice_date' => '2026-11-01']);
+        $this->assertSame([[$consult->id, 2, 450.0], [$unlisted->id, 1, 100.0]], $this->linesOnBill($invoice));
+        $this->assertEquals([1000, 1000, 0], [$invoice->fresh()->total, $invoice->fresh()->patient_share, $invoice->fresh()->insurer_share]);
+
+        $this->fill($invoice, [[$consult, 2], [$unlisted, 1]], ['invoice_date' => '2026-11-02']);
+        $this->assertSame([[$consult->id, 2, 405.0], [$unlisted->id, 1, 100.0]], $this->linesOnBill($invoice));
+        // 2 x 405 + 100 = 910, of which 20% is 182
+        $this->assertEquals([910, 182, 728], [$invoice->fresh()->total, $invoice->fresh()->patient_share, $invoice->fresh()->insurer_share]);
+    }
+
+    public function test_a_bill_moved_to_a_day_of_another_contract_takes_its_price_and_a_package_keeps_its_own(): void
+    {
+        $this->company->update(['features' => ['packages' => true, 'vat' => false, 'insurance' => true]]);
+        $this->as(UserRole::Cashier);
+        $consult = $this->service(450);
+        $pack = \App\Models\Package::create(['company_id' => $this->company->id, 'name' => 'Laser 6', 'service_id' => $this->service(300, 'derm')->id, 'sessions' => 6, 'price' => 1500, 'is_active' => true]);
+        $first = $this->contract(20, true, [[$consult, 405, true, false]]);
+        $first->update(['ends_on' => '2026-11-01']);
+        $second = InsurerContract::create(['company_id' => $this->company->id, 'insurer_id' => $first->insurer_id, 'name' => 'New', 'starts_on' => '2026-11-02', 'copay_percent' => 10, 'unlisted_covered' => true]);
+        ContractService::create(['company_id' => $this->company->id, 'contract_id' => $second->id, 'service_id' => $consult->id, 'price' => 390, 'covered' => true, 'needs_approval' => false]);
+        $p = $this->insuredFrom($first, '2026-01-02');
+
+        $invoice = $this->draft($p, []);
+        $rows = [['service_id' => $consult->id, 'quantity' => 1], ['package_id' => $pack->id, 'quantity' => 1]];
+        $this->save($invoice, $rows, ["s{$consult->id}.quantity", "p{$pack->id}.quantity"])->assertOk();
+        $this->assertEquals(1890, $invoice->fresh()->total);                                          // 390 + 1,500
+        $pack->update(['price' => 1700]);
+
+        $this->save($invoice, $rows, ['invoice_date'], ['invoice_date' => '2026-11-01'])->assertOk();
+        $this->assertEquals(1905, $invoice->fresh()->total);                                          // 405 + 1,500
+    }
+
+    // ── the doctor of a bill made by hand ──────────────────────────────
+
+    public function test_the_doctor_of_a_manual_bill_is_chosen_on_the_draft(): void
+    {
+        $this->as(UserRole::Cashier);
+        $s = $this->service(450);
+        $dentist = $this->makeUser(UserRole::Doctor, $this->company, ['name' => 'Dr. Dentist']);
+        $second = $this->makeUser(UserRole::Doctor, $this->company, ['name' => 'Dr. Second']);
+        $invoice = $this->draft($this->patient(), [[$s, 1]]);
+        $rows = [['service_id' => $s->id, 'quantity' => 1]];
+        $this->get("/invoices/{$invoice->id}")->assertInertia(fn (Assert $p) => $p->where('doctors.0.id', $dentist->id)->where('invoice.doctor', null)->where('invoice.doctor_fixed', false));
+
+        $this->save($invoice, $rows, ['doctor'], ['doctor_id' => $dentist->id])->assertOk()->assertJsonPath('invoice.doctor.id', $dentist->id);
+        $this->save($invoice, $rows, [])->assertOk();
+        $this->assertSame($dentist->id, $invoice->fresh()->doctor_id, 'not sent: no change');
+        $this->save($invoice, $rows, [], ['doctor_id' => null])->assertOk();
+        $this->assertSame($dentist->id, $invoice->fresh()->doctor_id, 'an older page that did not touch the box');
+
+        // an inactive doctor who is on the bill stops nothing, and is still in the list
+        $dentist->update(['is_active' => false]);
+        $this->save($invoice, $rows, ['doctor'], ['doctor_id' => $dentist->id])->assertOk();
+        $this->get("/invoices/{$invoice->id}")->assertInertia(fn (Assert $p) => $p->has('doctors', 2)->where('doctors', fn ($d) => collect($d)->pluck('id')->sort()->values()->all() === [$dentist->id, $second->id]));
+
+        $theirs = $this->makeUser(UserRole::Doctor, Company::factory()->create());
+        foreach ([$theirs->id, auth()->id(), 999999] as $wrong) {
+            $this->save($invoice, $rows, ['doctor'], ['doctor_id' => $wrong])->assertStatus(422)->assertJsonValidationErrors('doctor_id');
+        }
+        $this->save($invoice, $rows, ['doctor'], ['doctor_id' => null])->assertOk();
+        $this->assertNull($invoice->fresh()->doctor_id);
+    }
+
+    public function test_somebody_of_one_branch_cannot_put_a_doctor_of_another_branch_on_the_bill(): void
+    {
+        [$here, $there] = [1, 2];
+        $branches = collect([$here, $there])->map(fn ($n) => \App\Models\Branch::create(['company_id' => $this->company->id, 'name' => "Branch {$n}", 'code' => "B{$n}", 'is_active' => true]));
+        $cashier = $this->makeUser(UserRole::Cashier, $this->company, ['branch_id' => $branches[0]->id]);
+        $this->actingAs($cashier);
+        $mine = $this->makeUser(UserRole::Doctor, $this->company, ['branch_id' => $branches[0]->id]);
+        $other = $this->makeUser(UserRole::Doctor, $this->company, ['branch_id' => $branches[1]->id]);
+        $s = $this->service(450);
+        $invoice = $this->draft($this->patient(['branch_id' => $branches[0]->id]), [[$s, 1]]);
+        $rows = [['service_id' => $s->id, 'quantity' => 1]];
+
+        $this->get("/invoices/{$invoice->id}")->assertInertia(fn (Assert $p) => $p->has('doctors', 1)->where('doctors.0.id', $mine->id));
+        $this->save($invoice, $rows, ['doctor'], ['doctor_id' => $other->id])->assertStatus(422)->assertJsonValidationErrors('doctor_id');
+        $this->save($invoice, $rows, ['doctor'], ['doctor_id' => $mine->id])->assertOk();
+    }
+
+    public function test_the_doctor_of_a_visit_bill_cannot_be_changed(): void
+    {
+        $this->as(UserRole::Owner);
+        $s = $this->service(450);
+        [$his, $other] = [$this->makeUser(UserRole::Doctor, $this->company), $this->makeUser(UserRole::Doctor, $this->company)];
+        $patient = $this->patient();
+        $visit = Visit::create(['company_id' => $this->company->id, 'patient_id' => $patient->id, 'doctor_id' => $his->id, 'visit_date' => '2026-11-02', 'status' => 'open']);
+        $rows = [['service_id' => $s->id, 'quantity' => 1]];
+
+        foreach (['visit_id', 'later_visit_id'] as $link) {
+            $invoice = $this->draft($patient, [[$s, 1]]);
+            $invoice->forceFill([$link => $visit->id, 'doctor_id' => $his->id])->save();
+            $this->get("/invoices/{$invoice->id}")->assertInertia(fn (Assert $p) => $p->where('invoice.doctor_fixed', true));
+            $this->save($invoice, $rows, ['doctor'], ['doctor_id' => $other->id])->assertStatus(422)->assertJsonValidationErrors('doctor_id');
+            $this->assertSame($his->id, $invoice->fresh()->doctor_id);
+            $this->save($invoice, $rows, [])->assertOk();
+            $invoice->forceFill([$link => null])->save();
+        }
+    }
+
+    // ── finding a bill by the phone ────────────────────────────────────
+
+    public function test_a_bill_is_found_by_the_phone_of_the_patient_however_it_is_typed(): void
+    {
+        $this->as(UserRole::Cashier);
+        $s = $this->service(100);
+        $bill = $this->draft($this->patient(['name' => 'Salma Adel', 'phone' => '0122 558 1001', 'phone_normal' => Patient::normalizePhone('0122 558 1001')]), [[$s, 1]]);
+        $this->draft($this->patient(['name' => 'Omar Nabil', 'phone' => '0100 777 8888', 'phone_normal' => Patient::normalizePhone('0100 777 8888')]), [[$s, 1]]);
+
+        foreach (['01225581001', '0122 558 1001', '+20 122 558 1001', '٠١٢٢٥٥٨١٠٠١'] as $typed) {
+            $this->get('/invoices?q='.urlencode($typed))->assertInertia(fn (Assert $p) => $p->has('invoices.data', 1)->where('invoices.data.0.id', $bill->id));
+        }
+        $this->get('/invoices?q=01225581009')->assertInertia(fn (Assert $p) => $p->has('invoices.data', 0));
+    }
+
+    /** Two people have one draft open. The second one, on a page opened before the first saved, changes only a quantity. */
+    public function test_what_somebody_else_chose_on_the_draft_stays_when_only_a_quantity_is_changed(): void
+    {
+        $this->company->update(['settings' => ['extra_currencies' => ['USD'], 'currency_rates' => ['USD' => 50]] + (array) $this->company->settings]);
+        $this->as(UserRole::Owner);
+        $s = $this->service(100);
+        $old  = ['discount_reason' => null, 'notes' => null, 'currency' => 'EGP', 'exchange_rate' => null, 'invoice_date' => '2026-11-02', 'wht_rate' => null];
+        $rows = fn (int $n) => [['service_id' => $s->id, 'quantity' => $n]];
+        $i    = $this->draft($this->patient(), [[$s, 1]]);
+
+        $theirs = ['discount_value' => 10, 'discount_reason' => 'Family', 'notes' => 'Call first', 'currency' => 'USD', 'exchange_rate' => 48, 'invoice_date' => '2026-11-01'];
+        $this->save($i, $rows(1), ['discount', 'notes', 'currency', 'invoice_date'], $theirs + $old)->assertOk();
+        $this->save($i, $rows(3), ["s{$s->id}.quantity"], $old)->assertOk()->assertJsonPath('invoice.discount_reason', 'Family');
+
+        $i->refresh();
+        $this->assertSame([10.0, 'Family', 'Call first', 'USD', 48.0, '2026-11-01', 270.0], [(float) $i->discount_value, $i->discount_reason, $i->notes, $i->currency, (float) $i->exchange_rate, $i->invoice_date->toDateString(), (float) $i->total]);
+
+        // both wrote a discount: the later one stays
+        $this->save($i, $rows(3), ['discount'], ['discount_value' => 5, 'discount_reason' => 'Staff'] + $old)->assertOk();
+        $this->assertSame([5.0, 'Staff', 'USD'], [(float) $i->refresh()->discount_value, $i->discount_reason, $i->currency]);
+
+        // a page opened before the update names nothing and writes everything, as before
+        $this->fill($i, [[$s, 3]], $old);
+        $this->assertSame([0.0, null, 'EGP'], [(float) $i->refresh()->discount_value, $i->discount_reason, $i->currency]);
+    }
+
+    public function test_the_withholding_rate_somebody_else_typed_stays(): void
+    {
+        $this->as(UserRole::Owner);
+        $s = $this->service(100);
+        $i = $this->draft($this->insured($this->contract(20)), [[$s, 1]], ['wht_rate' => 5]);
+        $this->save($i, [['service_id' => $s->id, 'quantity' => 2, 'covered' => true]], ["s{$s->id}.quantity"], ['wht_rate' => 1])->assertOk();
+        $this->assertEquals(5, $i->refresh()->wht_rate);
+        $this->save($i, [['service_id' => $s->id, 'quantity' => 2, 'covered' => true]], ['wht_rate'], ['wht_rate' => 3])->assertOk();
+        $this->assertEquals(3, $i->refresh()->wht_rate);
+    }
 }

@@ -116,7 +116,7 @@ const newPatient = async (p, name, ar, phone, more = {}, button = T.pt_save) => 
     await menu(p, '/patients');
     await follow(p, '/patients/create');
     const form = p.locator('main form').first();
-    await put(form, { [T.pt_l_name_en]: name, [T.pt_l_name_ar]: ar, [T.pt_l_mobile]: phone, [T.pt_l_dob]: '1990-05-21', ...more });
+    await put(form, { [T.pt_l_name_en]: name, [T.pt_l_name_ar]: ar, [T.pt_l_gender]: T.pt_male, [T.pt_l_mobile]: phone, [T.pt_l_dob]: '1990-05-21', ...more });
     const r = saved(`patient ${name}`, await save(p, button));
     return r;
 };

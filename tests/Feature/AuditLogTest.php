@@ -172,4 +172,34 @@ class AuditLogTest extends TestCase
             $this->assertArrayHasKey($key, $ar, "Arabic label missing for {$event}");
         }
     }
+
+    public function test_every_event_the_code_records_can_be_chosen_in_the_filter(): void
+    {
+        $names = [];
+        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(app_path(), \FilesystemIterator::SKIP_DOTS)) as $file) {
+            // The first argument: "Audit::record('x.y'," or "Audit::record($a ? 'x.y' : 'x.z',".
+            preg_match_all('/Audit::record\(((?:[^(),]|\([^()]*\))*),/', file_get_contents($file->getPathname()), $calls);
+            foreach ($calls[1] as $first) {
+                preg_match_all("/'([a-z_]+\\.[a-z_]+)'/", $first, $found);
+                array_push($names, ...$found[1]);
+            }
+        }
+
+        $this->assertGreaterThan(100, count(array_unique($names)), 'the search itself must work');
+        $this->assertSame([], array_values(array_diff(array_unique($names), AuditLog::EVENTS)));
+        foreach (['import.patients', 'import.services', 'subscription.renewed', 'subscription.changed'] as $built) {   // put together from parts
+            $this->assertContains($built, AuditLog::EVENTS);
+        }
+        $this->assertSame(array_values(array_unique(AuditLog::EVENTS)), AuditLog::EVENTS);
+    }
+
+    public function test_the_filter_finds_payroll_and_export_lines(): void
+    {
+        $company = $this->makeCompany();
+        $this->line($company->id, 'payroll.posted', 'December pay');
+        $this->line($company->id, 'report.exported', 'A report');
+
+        $this->actingAs($this->makeUser(UserRole::Owner, $company))->get('/audit-log?event=payroll.posted')
+            ->assertInertia(fn (Assert $p) => $p->has('logs.data', 1)->where('logs.data.0.description', 'December pay'));
+    }
 }

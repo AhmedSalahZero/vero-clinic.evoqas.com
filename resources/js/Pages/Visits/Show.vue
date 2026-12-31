@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import Card from '@/Components/Card.vue';
 import FieldError from '@/Components/FieldError.vue';
@@ -7,7 +7,10 @@ import Icon from '@/Components/Icon.vue';
 import Modal from '@/Components/Modal.vue';
 import { useT } from '@/composables/useT';
 import { useTab } from '@/composables/useTab';
+import { ageText } from '@/lib/age';
+import { byDrug, strip } from '@/lib/drugRows';
 import { money } from '@/lib/format';
+import { listChanges } from '@/lib/listChanges';
 
 const props = defineProps({
     visit: Object, patient: Object, vitals: Object, diagnoses: Array, prescriptions: Array, alerts: [Object, Array], services: Array, orders: Array,
@@ -24,43 +27,140 @@ const COLORS = ['var(--c1)', 'var(--c2)', 'var(--c3)', 'var(--c4)', 'var(--c5)',
 const initials = computed(() => pn(props.patient).replace(/^(Dr\.|د\.)\s*/, '').split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase());
 
 // ── saving as you type ───────────────────────────────────────────────
-const state = ref('');            // '' | saving | saved | error
+/* A nurse and a doctor may have the same visit open, so each save also says what was changed HERE (`touched` rows, `was` boxes) and the server writes only that.
+   One request at a time for the whole page: the answers come in the order of the changes, and an answer never replaces something typed after it was asked for. */
+const WAIT = 900;
+const TIMEOUT = 20000;
 const savedAt = ref('');
-const refused = ref('');           // why the server did not take it
 const savers = [];
-function saver(method, url, payload, after) {
-    let timer; let dirty = false;
-    const send = async () => {
-        clearTimeout(timer);
-        if (!dirty) return;
-        dirty = false;
-        state.value = 'saving';
+let line = Promise.resolve();
+let gone = false;                                                    // the page was left: what is not saved yet is still sent
+
+const reason = (e) => {
+    const { status, data } = e.response ?? {};
+    if (status === 401 || status === 419) return { kind: 'out', why: t('vs_signed_out') };
+    if (!status || status >= 500 || status === 429) return { kind: 'lost', why: t('vs_no_answer') };
+    const why = [...new Set(Object.values(data?.errors ?? {}).flat())].join(' ');
+    return why ? { kind: 'refused', why } : { kind: 'closed', why: data?.message ?? '' };          // finished from another screen: the visit itself is refused, not a box
+};
+
+/** `payload` gives null when nothing changed. `saved(answer, newer)`: newer = something was typed after the request left. `refused(answer)`: true = put right here, send once more. */
+function saver({ tab: of, method, url, payload, saved, refused }) {
+    let timer;
+    const s = reactive({ tab: of, dirty: false, sending: false, failed: null });
+    const request = async (again) => {
+        s.dirty = false;
+        const body = payload();
+        if (!body) { s.failed = null; return; }
         try {
-            const { data } = await window.axios[method](url, payload());
-            state.value = 'saved'; savedAt.value = data.saved_at || new Date().toTimeString().slice(0, 5);
-            after?.(data);
-        } catch (e) { state.value = 'error'; refused.value = Object.values(e.response?.data?.errors ?? {}).flat()[0] ?? ''; dirty = true; }
+            const { data } = await window.axios[method](url, body, { timeout: TIMEOUT });
+            if (typeof data !== 'object') throw new Error('not our answer');                       // a page, after a redirect
+            s.failed = null;
+            savedAt.value = data.saved_at || new Date().toTimeString().slice(0, 5);
+            saved(data, s.dirty);
+        } catch (e) {
+            if (again && refused?.(e.response?.data)) { await request(false); return; }
+            s.failed = reason(e);
+        }
     };
-    const s = { touch() { if (readonly.value) return; dirty = true; state.value = 'saving'; clearTimeout(timer); timer = setTimeout(send, 900); }, flush: send, stop: () => clearTimeout(timer) };
+    s.send = () => {
+        clearTimeout(timer);
+        line = line.then(async () => {
+            if (!s.dirty && !s.failed) return;
+            s.sending = true;
+            await request(true);
+            s.sending = false;
+        });
+        return line;
+    };
+    s.touch = () => { if (readonly.value) return; s.dirty = true; finishNote.value = ''; clearTimeout(timer); timer = setTimeout(s.send, WAIT); };
     savers.push(s);
     return s;
 }
-onBeforeUnmount(() => savers.forEach((s) => s.stop()));
+const finishNote = ref('');                                          // why "Finish" left the visit open
+const orderNote = ref('');                                           // a test that could not be taken off
+const tabName = (k) => t(TABS.find(([tabKey]) => tabKey === k)[1]);
+const saving = computed(() => savers.some((s) => s.dirty || s.sending));
+const notSaved = computed(() => [...new Set([
+    ...savers.filter((s) => s.failed).map((s) => (s.failed.kind === 'refused' ? `${tabName(s.tab)}: ${s.failed.why}` : s.failed.why)),
+    ...(orderNote.value ? [`${tabName('o')}: ${orderNote.value}`] : []),
+])]);
+watch(readonly, (locked) => { if (!locked) savers.forEach((s) => s.failed && s.send()); });       // opened again: what was refused because it was closed
+
+const beforeUnload = (e) => { if (savers.some((s) => s.dirty || s.sending || s.failed)) e.preventDefault(); };
+window.addEventListener('beforeunload', beforeUnload);
+// What was just typed is sent on the way out. What the server did not take already may be lost, so the person decides. The page opening itself again is not leaving.
+const stopAsking = router.on('before', ({ detail: { visit } }) => {
+    if (visit.method !== 'get' || visit.prefetch || new URL(visit.url, window.location.href).pathname === window.location.pathname) return;
+    if (savers.some((s) => s.failed) && !window.confirm(t('vs_leave_unsaved'))) return false;
+});
+onBeforeUnmount(() => { gone = true; stopAsking?.(); window.removeEventListener('beforeunload', beforeUnload); savers.forEach((s) => (s.dirty || !(s === notesSaver && Object.keys(theirs).length)) && s.send()); });       // never over the text of somebody else that was not looked at
 
 // notes
+const NOTES = ['chief_complaint', 'examination', 'plan'];
 const notes = reactive({ chief_complaint: props.visit.chief_complaint ?? '', examination: props.visit.examination ?? '', plan: props.visit.plan ?? '', follow_up_days: props.visit.follow_up_days ?? '', sick_leave_days: props.visit.sick_leave_days ?? 0 });
-const notesSaver = saver('patch', `/visits/${props.visit.id}`, () => ({ ...notes, follow_up_days: notes.follow_up_days || null }));
+const noteRows = () => ({ ...notes, ...Object.fromEntries(NOTES.map((k) => [k, strip(notes[k])])), follow_up_days: notes.follow_up_days || null });
+const noteList = listChanges(noteRows());
+const theirs = reactive({});                                         // what somebody else wrote in the same box
+let open = [];                                                       // boxes sent and not confirmed yet
+let tried = {};                                                      // their texts: one of them in the box is our own, its answer was lost
+const notesSaver = saver({
+    tab: 'c', method: 'patch', url: `/visits/${props.visit.id}`,
+    payload: () => {
+        const rows = noteRows();
+        open = [...new Set([...open, ...noteList.touched(rows)])];
+        if (!open.length) return null;
+        NOTES.forEach((k) => (tried[k] ??= []).push(rows[k]));
+        return { ...rows, was: Object.fromEntries(open.map((k) => [k, noteList.accepted()[k]])) };
+    },
+    saved: () => { noteList.saved(); open = []; tried = {}; },
+    refused: (answer) => {
+        if (!answer?.theirs) return false;
+        const now = Object.fromEntries(Object.entries(answer.theirs).map(([k, v]) => [k, strip(v)]));
+        const others = Object.entries(now).filter(([k, v]) => !tried[k].includes(v));
+        noteList.saved({ ...noteList.accepted(), ...now });
+        others.forEach(([k, v]) => { theirs[k] = v || '—'; });
+        return !others.length;
+    },
+});
 watch(notes, () => notesSaver.touch(), { deep: true });
+const closeTheirs = (k) => { delete theirs[k]; if (notesSaver.failed) notesSaver.touch(); };
 
 // prescription
 const rx = ref(props.prescriptions.map((r) => ({ ...r })));
-const alerts = ref(props.alerts ?? {});
-const rxSaver = saver('put', `/visits/${props.visit.id}/prescriptions`, () => ({ items: rx.value.filter((r) => r.drug.trim()).map((r) => ({ drug: r.drug, dose: r.dose, frequency: r.frequency, duration: r.duration })) }), (d) => { alerts.value = d.alerts; });
-watch(rx, () => rxSaver.touch(), { deep: true });
+const cleanDrug = (r) => ({ drug: strip(r.drug), dose: strip(r.dose), frequency: strip(r.frequency), duration: strip(r.duration) });
+const isEmpty = (r) => !Object.values(cleanDrug(r)).some(Boolean);
+const rxRows = () => rx.value.filter((r) => !isEmpty(r)).map(cleanDrug);         // a row with a dose and no name is sent, and refused with the reason
+const rxList = listChanges(byDrug(rxRows()));
+// the name is kept with its alert: the rows on the screen move, and a row may still be empty
+const alertRows = (found, rows) => Object.entries(found ?? {}).map(([i, clashes]) => ({ drug: rows[i]?.drug, clashes }));
+const alerts = ref(alertRows(props.alerts, props.prescriptions));
+let rxSent = [];
+const rxSaver = saver({
+    tab: 'r', method: 'put', url: `/visits/${props.visit.id}/prescriptions`,
+    payload: () => { rxSent = rxRows(); const touched = rxList.touched(byDrug(rxSent)); return touched.length ? { items: rxSent, touched } : null; },
+    saved: (d, newer) => {
+        const rows = (d.items ?? rxSent).map(cleanDrug);
+        alerts.value = alertRows(d.alerts, rows);
+        if (newer) { rxList.saved(); return; }
+        if (JSON.stringify(rows) !== JSON.stringify(rxSent)) { rxSeen = JSON.stringify(rows); rx.value = [...rows, ...rx.value.filter(isEmpty)]; }
+        rxList.saved(byDrug(rows));
+    },
+});
+let rxSeen = JSON.stringify(rxRows());
+watch(rx, () => { const now = JSON.stringify(rxRows()); if (now !== rxSeen) { rxSeen = now; rxSaver.touch(); } }, { deep: true });
+const familyName = (word) => { const key = `vs_family_${word}`; const name = t(key); return name === key ? word : name; };
 
 // services
 const lines = ref(props.services.map((l) => ({ ...l })));
-const svcSaver = saver('put', `/visits/${props.visit.id}/services`, () => ({ items: lines.value.map((l) => ({ service_id: l.service_id, quantity: l.quantity })) }), (d) => { lines.value = d.services; });
+const quantities = (rows) => Object.fromEntries(rows.map((l) => [l.service_id, l.quantity]));
+const svcList = listChanges(quantities(lines.value));
+const takeLines = (rows) => { lines.value = rows; svcList.saved(quantities(rows)); };
+const svcSaver = saver({
+    tab: 'b', method: 'put', url: `/visits/${props.visit.id}/services`,
+    payload: () => { const touched = svcList.touched(quantities(lines.value)); return touched.length ? { items: lines.value.map((l) => ({ service_id: l.service_id, quantity: l.quantity })), touched } : null; },
+    saved: (d, newer) => { if (newer || !d.services) svcList.saved(); else takeLines(d.services); },
+});
 const total = computed(() => lines.value.reduce((s, l) => s + l.quantity * l.unit_price, 0));
 const addService = ref('');
 const pushService = () => {
@@ -77,46 +177,73 @@ const dropService = (i) => { lines.value.splice(i, 1); svcSaver.touch(); };
 const orderIds = ref(new Set(props.orders.map((o) => o.service_id)));
 const orderRows = ref(props.orders.map((o) => ({ ...o })));                       // how far each ordered test has got (lab / radiology)
 const orderInfo = computed(() => Object.fromEntries(orderRows.value.map((o) => [o.service_id, o])));
+const ticks = (ids) => Object.fromEntries([...ids].map((id) => [id, true]));
+const orderList = listChanges(ticks(orderIds.value));
 // a test is put on the bill by itself, so the bill lines (and the progress of each test) come back with the answer
-const orderSaver = saver('put', `/visits/${props.visit.id}/orders`, () => ({ service_ids: [...orderIds.value] }), (d) => { if (d?.services) lines.value = d.services; if (d?.orders) orderRows.value = d.orders; });
+const orderSaver = saver({
+    tab: 'o', method: 'put', url: `/visits/${props.visit.id}/orders`,
+    payload: () => { const touched = orderList.touched(ticks(orderIds.value)); return touched.length ? { service_ids: [...orderIds.value], touched } : null; },
+    saved: (d, newer) => {
+        if (d.orders) orderRows.value = d.orders;
+        if (newer || !d.orders) orderList.saved(); else { orderIds.value = new Set(d.orders.map((o) => o.service_id)); orderList.saved(ticks(orderIds.value)); }
+        if (d.services && !svcSaver.dirty && !svcSaver.failed) takeLines(d.services);
+    },
+    // the lab started one of the tests taken off: the ticks that were removed go back, what was added stays and is sent again
+    refused: (answer) => {
+        const back = Object.keys(orderList.accepted()).map(Number).filter((id) => !orderIds.value.has(id));
+        if (!answer?.errors?.service_ids || !back.length) return false;
+        orderIds.value = new Set([...orderIds.value, ...back]);
+        orderNote.value = [answer.errors.service_ids].flat()[0];
+        return true;
+    },
+});
 const toggleOrder = (id) => {
     if (readonly.value) return;
     if (orderIds.value.has(id) && orderInfo.value[id]?.locked) return;           // the lab already started it: it cannot be taken back from here
+    orderNote.value = '';
     const s = new Set(orderIds.value); s.has(id) ? s.delete(id) : s.add(id); orderIds.value = s; orderSaver.touch();
 };
 const inCat = (cat) => props.catalog.filter((c) => c.category === cat);
 
 // ── diagnosis, written by the doctor ─────────────────────────────────
-const dxText = ref(''); const dxCode = ref(''); const dxHits = ref([]); const dxOpen = ref(false);
+const dxText = ref(''); const dxCode = ref(''); const dxHits = ref([]); const dxOpen = ref(false); const dxNote = ref('');
 let dxTimer;
 const dxSearch = () => {
+    dxNote.value = '';
     clearTimeout(dxTimer);
     dxTimer = setTimeout(async () => {
         try { const { data } = await window.axios.get('/diagnoses/search', { params: { q: dxText.value } }); dxHits.value = data.diagnoses; } catch (e) { dxHits.value = []; }
     }, 200);
 };
 const addDx = (name, code = '') => {
-    if (!name.trim() || readonly.value) return;
+    if (readonly.value) return;
+    dxNote.value = strip(name) ? '' : t('vs_dx_empty');
+    if (dxNote.value) return;
     router.post(`/visits/${props.visit.id}/diagnoses`, { name, code }, { preserveScroll: true, preserveState: true, only: ['diagnoses'], onSuccess: () => { dxText.value = ''; dxCode.value = ''; dxHits.value = []; dxOpen.value = false; } });
 };
 const removeDx = (d) => router.delete(`/visits/${props.visit.id}/diagnoses/${d.id}`, { preserveScroll: true, preserveState: true, only: ['diagnoses'] });
 
 // ── drugs: what the doctors wrote before is offered ──────────────────
-const drugText = ref(''); const drugHits = ref([]);
+const drugText = ref(''); const drugHits = ref([]); const drugNote = ref('');
 let drugTimer;
 const drugSearch = () => {
+    drugNote.value = '';
     clearTimeout(drugTimer);
     drugTimer = setTimeout(async () => {
         try { const { data } = await window.axios.get('/drugs/search', { params: { q: drugText.value } }); drugHits.value = data.drugs; } catch (e) { drugHits.value = []; }
     }, 200);
 };
-const addDrug = (name) => { const n = (name ?? drugText.value).trim(); if (!n || readonly.value) return; rx.value.push({ drug: n, dose: '', frequency: '', duration: '' }); drugText.value = ''; drugHits.value = []; };
+const addDrug = (name) => { const n = strip(name ?? drugText.value); if (readonly.value) return; drugNote.value = n ? '' : t('vs_rx_drug_first'); if (!n) return; rx.value.push({ drug: n, dose: '', frequency: '', duration: '' }); drugText.value = ''; drugHits.value = []; };
 const dropDrug = (i) => rx.value.splice(i, 1);
 
 // ── vitals ───────────────────────────────────────────────────────────
 const editingVitals = ref(false);
-const vf = useForm({ bp_systolic: props.vitals?.bp_systolic ?? '', bp_diastolic: props.vitals?.bp_diastolic ?? '', pulse: props.vitals?.pulse ?? '', temperature: props.vitals?.temperature ?? '', spo2: props.vitals?.spo2 ?? '', weight: props.vitals?.weight ?? '', height: props.vitals?.height ?? '' });
-const saveVitals = () => vf.post(`/visits/${props.visit.id}/vitals`, { preserveScroll: true, preserveState: true, only: ['vitals'], onSuccess: () => (editingVitals.value = false) });
+const measured = () => Object.fromEntries(['bp_systolic', 'bp_diastolic', 'pulse', 'temperature', 'spo2', 'weight', 'height'].map((k) => [k, props.vitals?.[k] ?? '']));
+const vf = useForm(measured());
+let vitalList = listChanges(measured());
+const startVitals = () => { Object.assign(vf, measured()); vf.clearErrors(); vitalList = listChanges(measured()); editingVitals.value = true; };       // as they are now: they may have been recorded since the page opened
+const saveVitals = () => vf.transform((d) => ({ ...d, was: Object.fromEntries(vitalList.touched(Object.fromEntries(Object.keys(measured()).map((k) => [k, d[k]]))).map((k) => [k, vitalList.accepted()[k]])) }))
+    .post(`/visits/${props.visit.id}/vitals`, { preserveScroll: true, preserveState: true, only: ['vitals'], onSuccess: () => (editingVitals.value = false) });
 const stats = computed(() => {
     const v = props.vitals;
     const f = v?.flags ?? {};
@@ -133,9 +260,31 @@ const stats = computed(() => {
 // ── finishing, reopening, printing ───────────────────────────────────
 const finishing = ref(false);
 const finish = async () => {
+    if (finishing.value) return;
     finishing.value = true;
-    await Promise.all(savers.map((s) => s.flush()));
-    router.post(`/visits/${props.visit.id}/finish`, {}, { onFinish: () => (finishing.value = false) });
+    finishNote.value = '';
+    const known = orderNote.value;
+    try {
+        if (notesSaver.failed && Object.keys(theirs).length && tab.value !== 'c') {         // text of somebody else that he has not seen: shown first, written over only by the next press
+            openTab('c');
+            finishNote.value = t('vs_finish_not_saved', { tab: tabName('c') });
+            return;
+        }
+        await Promise.all(savers.map((s) => s.send()));
+        if (gone) return;
+        const bad = savers.filter((s) => s.failed && s.failed.kind !== 'closed');                  // closed elsewhere: the server says so, with the way to open it again
+        const stop = bad.find((s) => s.failed.kind === 'refused') ?? bad[0] ?? (orderNote.value !== known ? orderSaver : null);
+        if (stop) {
+            const kind = stop.failed?.kind;
+            if (kind !== 'lost' && kind !== 'out') openTab(stop.tab);
+            finishNote.value = kind === 'lost' ? t('vs_finish_no_answer') : kind === 'out' ? t('vs_finish_signed_out') : t('vs_finish_not_saved', { tab: tabName(stop.tab) });
+            return;
+        }
+        await new Promise((done) => router.post(`/visits/${props.visit.id}/finish`, {}, { onFinish: done }));
+    } finally {
+        finishing.value = false;
+        if (finishNote.value) { await nextTick(); document.querySelector('[data-finish-note]')?.scrollIntoView?.({ block: 'center' }); }       // on a phone it is under the bottom bar
+    }
 };
 const reopen = () => router.post(`/visits/${props.visit.id}/reopen`, {}, { preserveScroll: true });
 const preview = ref(false);
@@ -151,13 +300,14 @@ const finishError = computed(() => page.props?.errors?.visit);
     <div class="pbanner" style="position:sticky;top:calc(var(--topH, 64px) + 8px);z-index:5;backdrop-filter:blur(8px)">
         <span class="av" :style="{ background: COLORS[patient.id % 8] }">{{ initials }}</span>
         <div>
-            <div style="font-size:18px;font-weight:700">{{ pn(patient) }}
-                <span class="mute small b"><template v-if="patient.age !== null">{{ patient.age }} {{ t('pt_years') }} · </template>{{ patient.gender === 'M' ? t('pt_male') : t('pt_female') }} · <span dir="ltr">{{ patient.code }}</span></span></div>
+            <div style="font-size:18px;font-weight:700"><bdi>{{ pn(patient) }}</bdi>{{ ' ' }}
+                <span class="mute small b"><template v-if="ageText(t, patient)">{{ ageText(t, patient) }} · </template>{{ patient.gender === 'M' ? t('pt_male') : t('pt_female') }} · <span dir="ltr">{{ patient.code }}</span></span></div>
             <div class="chips">
                 <span v-if="patient.allergies" class="bd bad">{{ t('pt_allergy_badge', { a: patient.allergies }) }}</span>
-                <span v-else class="bd ok">{{ t('pt_no_allergy') }}</span>
+                <span v-else-if="patient.no_known_allergies" class="bd ok">{{ t('pt_no_allergy') }}</span>
+                <span v-else class="bd warn">{{ t('pt_allergy_not_asked') }}</span>
                 <span v-if="patient.chronic_conditions" class="bd warn">{{ patient.chronic_conditions }}</span>
-                <span v-if="features.insurance" class="bd nodot" :class="{ cash: 'mute', insurance: 'info', corporate: 'vio' }[patient.payer_type]">{{ t('pt_pay_' + patient.payer_type) }}<template v-if="patient.insurer_name"> · {{ patient.insurer_name }}</template></span>
+                <span v-if="features.insurance" class="bd nodot" :class="{ cash: 'mute', insurance: 'info', corporate: 'vio' }[patient.payer_type]">{{ t('pt_pay_' + patient.payer_type) }}<template v-if="patient.insurer_name"> · {{ nm(patient, 'insurer_name') }}</template></span>
             </div>
         </div>
         <div class="meta">
@@ -166,7 +316,7 @@ const finishError = computed(() => page.props?.errors?.visit);
         </div>
     </div>
 
-    <div class="split">
+    <div class="split" :inert="finishing || null">
         <div style="min-width:0">
             <div v-if="!can_edit" class="note" role="status" data-other-branch><Icon name="lock" size="sm" /><span>{{ t('vs_read_only_branch', { branch: nm(clinic.branch ?? {}) }) }}</span></div>
             <div v-else-if="finished" class="note" role="status"><Icon name="lock" size="sm" /><span>{{ t('vs_finished_note') }}</span>
@@ -174,14 +324,19 @@ const finishError = computed(() => page.props?.errors?.visit);
 
             <div class="tabs"><button v-for="[k, key] in TABS" :key="k" type="button" :class="{ on: tab === k }" @click="openTab(k)">{{ t(key) }}</button></div>
             <div class="xs mute" style="text-align:end;min-height:16px;margin-bottom:6px" role="status">
-                <template v-if="state === 'saving'">{{ t('vs_saving') }}</template><template v-else-if="state === 'saved'">{{ t('vs_saved', { time: savedAt }) }}</template><span v-else-if="state === 'error'" class="neg">{{ t('vs_not_saved') }} {{ refused }}</span>
+                <div v-for="why in notSaved" :key="why" class="neg">{{ t('vs_not_saved') }} {{ why }}</div>
+                <template v-if="saving">{{ t('vs_saving') }}</template><template v-else-if="savedAt && !savers.some((s) => s.failed)">{{ t('vs_saved', { time: savedAt }) }}</template>
             </div>
 
             <!-- Consultation -->
             <Card v-if="tab === 'c'" :title="t('vs_notes')" acc="blue">
                 <div class="form">
-                    <div class="fld full"><label>{{ t('vs_complaint') }}</label><textarea v-model="notes.chief_complaint" class="inp" :disabled="readonly"></textarea></div>
-                    <div class="fld full"><label>{{ t('vs_exam') }}</label><textarea v-model="notes.examination" class="inp" :disabled="readonly"></textarea></div>
+                    <div class="fld full"><label>{{ t('vs_complaint') }}</label><textarea v-model="notes.chief_complaint" class="inp" :disabled="readonly"></textarea>
+                        <div v-if="theirs.chief_complaint" class="note" role="status" data-theirs="chief_complaint"><Icon name="info" size="sm" /><div style="flex:1;min-width:0">{{ t('vs_wrote_meanwhile') }}<div class="b" dir="auto" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:4px">{{ theirs.chief_complaint }}</div></div><button type="button" class="ib" :aria-label="t('close')" @click="closeTheirs('chief_complaint')"><Icon name="x" size="sm" /></button></div>
+                    </div>
+                    <div class="fld full"><label>{{ t('vs_exam') }}</label><textarea v-model="notes.examination" class="inp" :disabled="readonly"></textarea>
+                        <div v-if="theirs.examination" class="note" role="status" data-theirs="examination"><Icon name="info" size="sm" /><div style="flex:1;min-width:0">{{ t('vs_wrote_meanwhile') }}<div class="b" dir="auto" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:4px">{{ theirs.examination }}</div></div><button type="button" class="ib" :aria-label="t('close')" @click="closeTheirs('examination')"><Icon name="x" size="sm" /></button></div>
+                    </div>
 
                     <div class="fld full"><label>{{ t('vs_dx') }}</label>
                         <div class="chips">
@@ -194,7 +349,7 @@ const finishError = computed(() => page.props?.errors?.visit);
                                 <input v-model="dxCode" class="inp" style="max-width:130px" dir="ltr" :placeholder="t('vs_dx_code')" :aria-label="t('vs_dx_code')" maxlength="20" @keydown.enter.prevent="addDx(dxText, dxCode)">
                                 <button type="button" class="btn soft sm" @click="addDx(dxText, dxCode)"><Icon name="plus" size="sm" />{{ t('vs_dx_add') }}</button>
                             </div>
-                            <FieldError of="name" /><FieldError of="code" />
+                            <div v-if="dxNote" class="err">{{ dxNote }}</div><FieldError v-else of="name" /><FieldError of="code" />
                             <ul v-if="dxOpen && dxHits.length" class="ptresults" style="position:static;margin-top:6px">
                                 <li v-for="h in dxHits" :key="h.id"><button type="button" @click="addDx(h.name, h.code ?? '')">{{ h.name }}<span v-if="h.code" class="mute" dir="ltr"> · {{ h.code }}</span></button></li>
                             </ul>
@@ -202,7 +357,9 @@ const finishError = computed(() => page.props?.errors?.visit);
                         </div>
                     </div>
 
-                    <div class="fld full"><label>{{ t('vs_plan') }}</label><textarea v-model="notes.plan" class="inp" :disabled="readonly"></textarea></div>
+                    <div class="fld full"><label>{{ t('vs_plan') }}</label><textarea v-model="notes.plan" class="inp" :disabled="readonly"></textarea>
+                        <div v-if="theirs.plan" class="note" role="status" data-theirs="plan"><Icon name="info" size="sm" /><div style="flex:1;min-width:0">{{ t('vs_wrote_meanwhile') }}<div class="b" dir="auto" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:4px">{{ theirs.plan }}</div></div><button type="button" class="ib" :aria-label="t('close')" @click="closeTheirs('plan')"><Icon name="x" size="sm" /></button></div>
+                    </div>
                     <div class="fld"><label>{{ t('vs_followup') }}</label>
                         <select v-model="notes.follow_up_days" class="inp" :disabled="readonly"><option value="">{{ t('vs_followup_none') }}</option><option v-for="n in follow_up_choices" :key="n" :value="n">{{ t('vs_follow_n', { n }) }}</option></select></div>
                     <div class="fld"><label>{{ t('vs_sick') }}</label>
@@ -237,10 +394,10 @@ const finishError = computed(() => page.props?.errors?.visit);
             <!-- Prescription -->
             <Card v-if="tab === 'r'" :title="t('vs_rx')" acc="green">
                 <template #acts><button type="button" class="btn line sm" @click="preview = true"><Icon name="print" size="sm" />{{ t('vs_rx_print') }}</button></template>
-                <div v-for="(a, i) in Object.entries(alerts || {})" :key="a[0]" class="note bad" role="alert">
+                <div v-for="(a, i) in alerts" :key="i" class="note bad" role="alert">
                     <Icon name="alert" size="sm" />
-                    <div><b>{{ t('vs_alert') }}</b> — <b dir="auto">{{ rx[Number(a[0])]?.drug }}</b>
-                        <div v-for="c in a[1]" :key="c.type + c.word">{{ c.type === 'family' ? t('vs_alert_family', { family: c.word }) : t('vs_alert_word', { word: c.word }) }}</div>
+                    <div><b>{{ t('vs_alert') }}</b> — <b dir="auto">{{ a.drug }}</b>
+                        <div v-for="c in a.clashes" :key="c.type + c.word">{{ c.type === 'family' ? t('vs_alert_family', { family: familyName(c.word) }) : t('vs_alert_word', { word: c.word }) }}</div>
                         <div class="small" style="margin-top:2px">{{ t('vs_alert_note') }}</div></div>
                 </div>
 
@@ -256,6 +413,7 @@ const finishError = computed(() => page.props?.errors?.visit);
 
                 <div v-if="!readonly" class="dxbox mt">
                     <div class="row" style="gap:8px"><input v-model="drugText" class="inp sm" :placeholder="t('vs_rx_ph')" :aria-label="t('vs_rx_ph')" autocomplete="off" @input="drugSearch" @keydown.enter.prevent="addDrug()"><button type="button" class="btn soft sm" @click="addDrug()"><Icon name="plus" size="sm" />{{ t('vs_rx_add') }}</button></div>
+                    <div v-if="drugNote" class="err">{{ drugNote }}</div>
                     <ul v-if="drugHits.length" class="ptresults" style="position:static;margin-top:6px"><li v-for="h in drugHits" :key="h"><button type="button" @click="addDrug(h)">{{ h }}</button></li></ul>
                     <div class="hint" style="margin-top:6px">{{ t('vs_rx_hint') }}</div>
                 </div>
@@ -297,7 +455,7 @@ const finishError = computed(() => page.props?.errors?.visit);
                         </div>
                     </div>
                     <div v-else class="small mute">{{ t('vs_vitals_none') }}</div>
-                    <button v-if="!readonly" type="button" class="btn line sm mt" style="width:100%" @click="editingVitals = true">{{ t('vs_vitals_edit') }}</button>
+                    <button v-if="!readonly" type="button" class="btn line sm mt" style="width:100%" @click="startVitals">{{ t('vs_vitals_edit') }}</button>
                     <div v-if="vitals" class="hint" style="margin-top:8px">{{ t('vs_vitals_hint') }}</div>
                 </template>
                 <form v-else class="form" style="grid-template-columns:1fr 1fr" @submit.prevent="saveVitals" novalidate>
@@ -319,7 +477,7 @@ const finishError = computed(() => page.props?.errors?.visit);
             </Card>
 
             <button v-if="!readonly" type="button" class="btn green" style="height:46px" :disabled="finishing" @click="finish"><Icon name="check" size="sm" />{{ t('vs_finish') }}</button>
-            <div v-if="finishError" class="err">{{ finishError }}</div>
+            <div v-if="finishNote || finishError" class="err" role="alert" data-finish-note>{{ finishNote || finishError }}</div>
             <Link v-if="readonly" href="/queue" class="btn line">{{ t('vs_back') }}</Link>
         </div>
     </div>

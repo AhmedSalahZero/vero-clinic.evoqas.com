@@ -5,7 +5,10 @@ namespace Tests\Feature;
 use App\Enums\UserRole;
 use App\Models\AttendanceMark;
 use App\Models\DoctorLeave;
+use App\Models\Employee;
 use App\Models\LeaveRequest;
+use App\Models\PayrollLine;
+use App\Models\PayrollRun;
 use App\Services\AppointmentBooking;
 use App\Services\LeaveService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -476,5 +479,145 @@ class AttendanceAndLeaveTest extends TestCase
 
         $this->get("/employees/{$e->id}")->assertInertia(fn (Assert $p) => $p->component('Employees/Show')->where('balances.annual.left', 19)->where('attendance.absent', 1)->where('attendance.late_minutes', 15)
             ->where('attendance.leave', 2)->has('leaves', 1)->where('leaves.0.status', 'approved'));
+    }
+
+    // ── left and came back ──────────────────────────────────────────────
+
+    public function test_the_days_a_person_was_away_are_not_his_and_cannot_be_marked(): void
+    {
+        $e = $this->employee(['name' => 'Reda', 'away' => [['from' => '2026-10-11', 'to' => '2026-10-13']]]);
+        $long = $this->employee(['name' => 'Long away', 'away' => [['from' => '2026-09-20', 'to' => '2026-11-01']]]);
+        $this->signIn(UserRole::HrOfficer);
+
+        $this->month('2026-10')->assertInertia(fn (Assert $p) => $p->has('rows', 1)->where('rows.0.id', $e->id)
+            ->where('rows.0.cells.9.s', 'present')->where('rows.0.cells.10.s', 'none')->where('rows.0.cells.12.s', 'none')->where('rows.0.cells.13.s', 'present'));
+        $this->month('2026-11')->assertInertia(fn (Assert $p) => $p->has('rows', 2)->where('rows.0.id', $long->id)->where('rows.0.cells.0.s', 'none')->where('rows.0.cells.1.s', 'present'));
+
+        $this->mark($e->id, '2026-10-12', ['status' => 'absent'])->assertSessionHasErrors('date');
+        $this->mark($e->id, '2026-10-14', ['status' => 'absent'])->assertSessionHasNoErrors();
+    }
+
+    // ── a month that already has a payroll ──────────────────────────────
+
+    private function payrollOf(string $month, string $status, Employee $e, array $line = []): PayrollRun
+    {
+        $seq = PayrollRun::withoutGlobalScopes()->count() + 1;
+        $run = PayrollRun::withoutGlobalScopes()->create(['company_id' => $e->company_id, 'number' => "PR-{$seq}", 'series_ym' => 202600, 'seq' => $seq, 'month' => $month, 'status' => $status, 'rules' => []]);
+        PayrollLine::withoutGlobalScopes()->create($line + ['company_id' => $e->company_id, 'run_id' => $run->id, 'employee_id' => $e->id, 'employee_name' => $e->name, 'employee_code' => $e->code, 'job_title' => 'Nurse', 'department' => 'medical', 'employed_days' => 31, 'month_days' => 31]);
+
+        return $run;
+    }
+
+    public function test_a_mark_in_a_month_that_has_a_payroll_is_saved_and_says_so(): void
+    {
+        $e = $this->employee();
+        $run = $this->payrollOf('2026-10', 'posted', $e);
+        $this->signIn(UserRole::BranchManager);
+
+        $this->mark($e->id, '2026-10-12', ['status' => 'absent'])->assertSessionHasNoErrors()->assertSessionHas('warning', 'Saved. '.__('ui.pr_month_in_books', ['month' => '2026-10']));
+        $this->assertSame(1, AttendanceMark::query()->count());
+
+        $run->update(['status' => 'draft']);
+        $this->mark($e->id, '2026-10-13', ['status' => 'absent'])->assertSessionHas('warning', 'Saved. '.__('ui.pr_month_in_draft', ['month' => '2026-10']));
+
+        $run->update(['status' => 'cancelled']);
+        $this->mark($e->id, '2026-10-14', ['status' => 'absent'])->assertSessionHas('success', __('ui.at_marked'))->assertSessionMissing('warning');
+    }
+
+    public function test_a_person_left_out_or_another_months_payroll_gives_no_warning(): void
+    {
+        $e = $this->employee();
+        $this->payrollOf('2026-10', 'posted', $e, ['excluded' => true]);
+        $this->payrollOf('2026-09', 'posted', $e);
+        $this->payrollOf('2026-10', 'posted', $this->employee(['name' => 'Omar']));
+        $this->signIn(UserRole::Owner);
+
+        $this->mark($e->id, '2026-10-12', ['status' => 'absent'])->assertSessionHas('success')->assertSessionMissing('warning');
+    }
+
+    public function test_a_leave_over_two_months_names_the_ones_that_have_a_payroll(): void
+    {
+        $e = $this->employee();
+        $this->payrollOf('2026-10', 'posted', $e);
+        $this->payrollOf('2026-11', 'draft', $e);
+        $this->signIn(UserRole::HrOfficer);
+        $both = __('ui.pr_month_in_books', ['month' => '2026-10']).' '.__('ui.pr_month_in_draft', ['month' => '2026-11']);
+
+        $this->ask($e->id, '2026-10-28', '2026-11-04')->assertSessionHas('success')->assertSessionMissing('warning');                       // only asked
+        $leave = LeaveRequest::query()->firstOrFail();
+        $this->again();
+        $this->post("/leave/{$leave->id}/approve")->assertSessionHas('warning', __('ui.lv_approved').'. '.$both);
+        $this->again();
+        $this->post("/leave/{$leave->id}/cancel")->assertSessionHas('warning', __('ui.lv_cancelled').'. '.$both);
+        $this->ask($e->id, '2026-10-28', '2026-10-29', ['approve_now' => true])->assertSessionHas('warning', __('ui.lv_approved').'. '.__('ui.pr_month_in_books', ['month' => '2026-10']));
+
+        $this->ask($e->id, '2026-11-03', '2026-11-03');
+        $waiting = LeaveRequest::query()->orderByDesc('id')->firstOrFail();
+        $this->again();
+        $this->post("/leave/{$waiting->id}/cancel")->assertSessionHas('success')->assertSessionMissing('warning');                          // it was never taken
+        $this->ask($e->id, '2026-11-03', '2026-11-03');
+        $this->again();
+        $this->post('/leave/'.LeaveRequest::query()->max('id').'/decline', ['note' => 'Busy'])->assertSessionHas('success')->assertSessionMissing('warning');
+    }
+
+    public function test_a_doctors_leave_says_how_many_patients_are_booked_together_with_the_payroll(): void
+    {
+        $doctor = $this->makeUser(UserRole::Doctor, $this->company);
+        $e = $this->employee(['name' => 'Dr. Layla', 'user_id' => $doctor->id]);
+        $this->signIn(UserRole::Owner);
+        foreach ([['2026-11-10 10:00', 'booked'], ['2026-11-11 23:30', 'booked'], ['2026-11-10 11:00', 'cancelled'], ['2026-11-12 10:00', 'booked']] as [$at, $status]) {
+            \App\Models\Appointment::factory()->at($at, 20)->status($status)->create(['company_id' => $this->company->id, 'branch_id' => \App\Models\Branch::query()->value('id'), 'patient_id' => $this->patient()->id, 'doctor_id' => $doctor->id]);
+        }
+        $booked = __('ui.lv_still_booked', ['n' => 2]);
+
+        $this->ask($e->id, '2026-11-09', '2026-11-11', ['approve_now' => true])->assertSessionHas('warning', __('ui.lv_approved').'. '.$booked);
+        $leave = LeaveRequest::query()->firstOrFail();
+        $this->again();
+        $this->post("/leave/{$leave->id}/cancel")->assertSessionHas('success')->assertSessionMissing('warning');
+
+        $this->payrollOf('2026-11', 'draft', $e);
+        $this->ask($e->id, '2026-11-09', '2026-11-11');
+        $this->again();
+        $this->post('/leave/'.LeaveRequest::query()->max('id').'/approve')->assertSessionHas('warning', __('ui.lv_approved').'. '.__('ui.pr_month_in_draft', ['month' => '2026-11']).' '.$booked);
+    }
+
+    public function test_leave_is_not_given_for_days_the_person_was_away(): void
+    {
+        $e = $this->employee(['away' => [['from' => '2026-10-11', 'to' => '2026-10-13']]]);
+        $this->signIn(UserRole::HrOfficer);
+        $ask = fn (string $from, string $to) => $this->post('/leave', ['employee_id' => $e->id, 'type' => 'annual', 'starts_on' => $from, 'ends_on' => $to]);
+
+        $ask('2026-10-13', '2026-10-15')->assertSessionHasErrors(['starts_on' => __('ui.lv_was_away', ['from' => '2026-10-11', 'to' => '2026-10-13'])]);
+        $ask('2026-10-10', '2026-10-11')->assertSessionHasErrors('starts_on');
+        $this->assertSame(0, LeaveRequest::query()->count());
+        $ask('2026-10-14', '2026-10-15')->assertSessionHasNoErrors();
+        $this->assertSame(1, LeaveRequest::query()->count());
+
+        // asked for before he left, and still waiting after he came back
+        $leave = LeaveRequest::query()->first();
+        $e->update(['away' => [['from' => '2026-10-11', 'to' => '2026-10-14']]]);
+        $this->post("/leave/{$leave->id}/approve")->assertSessionHasErrors('status');
+        $this->assertSame('pending', $leave->refresh()->status);
+    }
+
+    public function test_an_emptied_box_of_leave_days_and_a_holiday_without_a_name_are_refused(): void
+    {
+        $this->signIn(UserRole::HrOfficer);
+        $ok = ['weekly_off' => [5], 'holidays' => [], 'annual_days' => 24, 'casual_days' => 5];
+        $save = function (array $over) use ($ok) {
+            $this->again();
+
+            return $this->put('/attendance/rules', $over + $ok);
+        };
+        $save([])->assertSessionHasNoErrors();
+
+        $save(['annual_days' => null])->assertSessionHasErrors('annual_days');
+        $save(['casual_days' => null])->assertSessionHasErrors('casual_days');
+        $save(['annual_days' => 10, 'holidays' => [['date' => '2026-11-10', 'name' => null]]])->assertSessionHasErrors('holidays.0.name');
+        $p = LeaveService::policy($this->company->refresh());
+        $this->assertSame([24, 5, []], [$p['annual_days'], $p['casual_days'], $p['holidays']]);
+
+        $save(['casual_days' => 0])->assertSessionHasNoErrors();
+        $this->assertSame(0, LeaveService::policy($this->company->refresh())['casual_days']);
     }
 }

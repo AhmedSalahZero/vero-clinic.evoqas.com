@@ -1,19 +1,31 @@
 <script setup>
-import { Head, Link } from '@inertiajs/vue3';
+import { ref } from 'vue';
+import { Head, Link, router } from '@inertiajs/vue3';
+import FieldError from '@/Components/FieldError.vue';
+import Modal from '@/Components/Modal.vue';
 import PageHeader from '@/Components/PageHeader.vue';
 import Icon from '@/Components/Icon.vue';
 import { useT } from '@/composables/useT';
 import { money } from '@/lib/format';
 
-defineProps({ payment: Object, patient: Object, invoice: Object, credit: Number, main_currency: String, clinic: Object });
+const props = defineProps({ payment: Object, patient: Object, invoice: Object, credit: Number, main_currency: String, clinic: Object });
 const { t, tt, pn } = useT();
 const print = () => window.print();
+
+const voiding = ref(false);
+const reason = ref('');
+const sending = ref(false);
+const startVoid = () => { reason.value = ''; voiding.value = true; };
+const doVoid = () => sending.value || router.post(`/payments/${props.payment.id}/void`, { reason: reason.value }, {
+    preserveScroll: true, onStart: () => (sending.value = true), onFinish: () => (sending.value = false), onSuccess: () => (voiding.value = false),
+});
 </script>
 
 <template>
     <Head :title="`${t('py_receipt_title')} ${payment.number}`" />
     <PageHeader class="no-print" :title="payment.number" :subtitle="`${pn(patient)} · ${payment.paid_at}`">
         <Link v-if="invoice && invoice.can_open !== false" :href="`/invoices/${invoice.id}`" class="btn ghost">{{ invoice.number }}</Link>
+        <button v-if="payment.can_void" type="button" class="btn line" @click="startVoid">{{ t('py_void') }}</button>
         <button type="button" class="btn" @click="print"><Icon name="print" size="sm" />{{ t('py_print_receipt') }}</button>
     </PageHeader>
 
@@ -48,4 +60,12 @@ const print = () => window.print();
         <div v-if="payment.void_reason" class="small" style="margin-top:14px">{{ payment.void_reason }}</div>
         <div class="small" style="margin-top:26px;text-align:center">{{ t('inv_thanks') }}</div>
     </div>
+
+    <Modal v-if="voiding" class="no-print" @close="voiding = false">
+        <form class="mdl" @submit.prevent="doVoid" novalidate>
+            <div class="mh"><h3>{{ t('py_void') }} — <span dir="ltr">{{ payment.number }}</span></h3><span class="sp"></span><button class="ib" type="button" :aria-label="t('close')" @click="voiding = false"><Icon name="x" /></button></div>
+            <div class="mc"><div class="fld"><label for="void-reason">{{ t('py_void_reason') }}</label><input id="void-reason" v-model="reason" class="inp" required><FieldError of="reason payment shift refused" /></div></div>
+            <div class="mf"><button class="btn line" type="button" @click="voiding = false">{{ t('cancel') }}</button><button class="btn red" type="submit" :disabled="!reason.trim() || sending">{{ t('py_void_confirm') }}</button></div>
+        </form>
+    </Modal>
 </template>

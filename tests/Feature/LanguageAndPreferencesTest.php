@@ -96,4 +96,25 @@ class LanguageAndPreferencesTest extends TestCase
             $this->assertDoesNotMatchRegularExpression('/[a-z]|الـ?ال/u', $sentence);
         }
     }
+
+    public function test_the_language_stays_after_signing_out(): void
+    {
+        $user = $this->makeUser(UserRole::Owner, null, ['language' => 'ar']);
+
+        $this->actingAs($user)->post('/logout')->assertRedirect('/');
+        app()->setLocale('en');                                     // a new request starts from the default again
+        $this->get('/login')->assertInertia(fn (Assert $p) => $p->where('locale', 'ar')->where('dir', 'rtl'));
+    }
+
+    public function test_somebody_signed_out_in_the_middle_of_work_keeps_the_language_and_reads_why(): void
+    {
+        $user = $this->makeUser(UserRole::Receptionist, null, ['language' => 'ar']);
+        $this->actingAs($user)->get('/dashboard')->assertOk();
+        $user->update(['is_active' => false]);
+
+        $this->get('/dashboard')->assertRedirect('/login');
+        app()->setLocale('en');
+        $this->get('/login')->assertInertia(fn (Assert $p) => $p->where('locale', 'ar')
+            ->where('errors.email', trans('errors.account_suspended', [], 'ar')));
+    }
 }

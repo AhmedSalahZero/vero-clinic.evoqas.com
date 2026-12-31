@@ -107,7 +107,7 @@ class InsurerContractController extends Controller
             'notes'            => ['nullable', 'string', 'max:2000'],
             'is_active'        => ['nullable', 'boolean'],
             'items'                  => ['nullable', 'array', 'max:500'],
-            'items.*.service_id'     => ['required', Rule::exists('services', 'id')->where('company_id', $companyId)],
+            'items.*.service_id'     => ['required', 'integer', Rule::exists('services', 'id')->where('company_id', $companyId)],
             'items.*.price'          => ['nullable', 'numeric', 'min:0', 'max:9999999'],
             'items.*.covered'        => ['nullable', 'boolean'],
             'items.*.needs_approval' => ['nullable', 'boolean'],

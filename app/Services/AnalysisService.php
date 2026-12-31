@@ -7,7 +7,6 @@ use App\Models\Branch;
 use App\Models\CashierShift;
 use App\Models\Claim;
 use App\Models\ClaimInvoice;
-use App\Models\CommissionStatement;
 use App\Models\Employee;
 use App\Models\Insurer;
 use App\Models\Investigation;
@@ -81,7 +80,8 @@ class AnalysisService
             default     => [],
         };
 
-        return ['tab' => $tab, 'from' => $from, 'to' => $to, 'prev' => $c['prev'], 'blocks' => $blocks];
+        return ['tab' => $tab, 'from' => $from, 'to' => $to, 'prev' => $c['prev'], 'blocks' => $blocks]
+            + ($tab === 'people' && $branch && Branch::query()->count() > 1 ? ['one_branch' => true] : []);     // it leaves out the staff of no branch, and says so
     }
 
     // ── revenue ─────────────────────────────────────────────────────────
@@ -281,11 +281,11 @@ class AnalysisService
         $visits = self::visitQuery($c, $c['from'], $c['to'])->selectRaw('doctor_id, count(*) as n')->groupBy('doctor_id')->pluck('n', 'doctor_id');
         $appts  = Appointment::query()->whereBetween('starts_at', [$c['from'].' 00:00:00', $c['to'].' 23:59:59'])->whereIn('status', ['done', 'noshow'])->when($c['branch'], fn ($q) => $q->where('branch_id', $c['branch']))
             ->when($c['only'], fn ($q) => $q->where('doctor_id', $c['only']))->selectRaw('doctor_id, status, count(*) as n')->groupBy('doctor_id', 'status')->get()->groupBy('doctor_id');
-        $earned = CommissionStatement::query()->inMyBranch()->where('status', 'accrued')->whereBetween('period_end', [$c['from'], $c['to']])->selectRaw('user_id, coalesce(sum(total), 0) as t')->groupBy('user_id')->pluck('t', 'user_id');
+        $earned = CommissionService::earnedBetween($c['from'], $c['to'], $c['only'] && Branches::pinned() ? null : $c['branch']);      // a doctor tied to a branch cannot choose another, so he reads all he earned
         $util   = collect(AnalysisMath::days($c['from'], $c['to']) <= 93 ? self::utilization($c) : [])->keyBy('id');
 
         $rows = [];
-        foreach (self::doctorsOf($c) as $d) {
+        foreach (self::doctorsOf($c, $earned->filter()->keys()->all()) as $d) {
             $r = $rev[$d->id]['revenue'] ?? 0.0;
             $v = (int) ($visits[$d->id] ?? 0);
             $a = ($appts[$d->id] ?? collect())->pluck('n', 'status');
@@ -428,7 +428,7 @@ class AnalysisService
         $lines = DB::table('payroll_lines')->whereIn('run_id', $runs->pluck('id'))->where('excluded', false)->when($c['branch'], fn ($q) => $q->where('branch_id', $c['branch']));
         $cost  = round((float) (clone $lines)->selectRaw('coalesce(sum(gross + employer_insurance), 0) as t')->value('t'), 2);
         $rev   = StatementService::income($c['cid'], $c['from'], $c['to'], $c['branch'])['net_revenue'];
-        $comm  = round((float) CommissionStatement::query()->inMyBranch()->where('status', 'accrued')->whereBetween('period_end', [$c['from'], $c['to']])->sum('total'), 2);
+        $comm  = round(CommissionService::earnedBetween($c['from'], $c['to'], $c['branch'] ?: null)->sum(), 2);
 
         $blocks = [self::kpis('summary', [
             self::kpi('headcount', Employee::query()->where('status', 'active')->when($c['branch'], fn ($q) => $q->where('branch_id', $c['branch']))->count(), null, 'number'),
@@ -593,15 +593,17 @@ class AnalysisService
     /**
      * The people who see patients. For a pinned person: the ones of their branch, and anyone else who invoiced, saw or was booked for
      * somebody there in this stretch, so the total still holds all the revenue of the branch.
+     *
+     * @param  array<int, int>  $also  and these, who earned something and may not be doctors any more
      */
-    private static function doctorsOf(array $c)
+    private static function doctorsOf(array $c, array $also = [])
     {
-        $doctors = CommissionService::doctors()->with('doctorProfile.leaves')->when($c['only'], fn ($q) => $q->whereKey($c['only']));
+        $doctors = CommissionService::everEarned()->where(fn ($q) => $q->practicing()->orWhereIn('id', $also))->with('doctorProfile.leaves')->when($c['only'], fn ($q) => $q->whereKey($c['only']));
 
         if ($branch = Branches::pinned()) {
             $here = Invoice::query()->where('branch_id', $branch)->where('status', 'issued')->whereBetween('invoice_date', [$c['from'], $c['to']])->whereNotNull('doctor_id')->distinct()->pluck('doctor_id')
                 ->concat(Visit::query()->where('branch_id', $branch)->whereBetween('visit_date', [$c['from'], $c['to']])->distinct()->pluck('doctor_id'))
-                ->concat(Appointment::query()->where('branch_id', $branch)->whereBetween('starts_at', [$c['from'].' 00:00:00', $c['to'].' 23:59:59'])->distinct()->pluck('doctor_id'))->unique()->all();
+                ->concat(Appointment::query()->where('branch_id', $branch)->whereBetween('starts_at', [$c['from'].' 00:00:00', $c['to'].' 23:59:59'])->distinct()->pluck('doctor_id'))->concat($also)->unique()->all();
             $doctors->where(fn ($q) => $q->where('branch_id', $branch)->orWhereIn('id', $here));
         }
 

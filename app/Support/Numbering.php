@@ -5,7 +5,7 @@ namespace App\Support;
 /** Document numbers: PREFIX-YYYY-MM-NNNNN, the sequence restarting every month (INV-2026-11-00001). */
 final class Numbering
 {
-    public const PREFIXES = ['INV', 'RC', 'CN', 'SH', 'JV', 'CL', 'IP', 'PK', 'EX', 'BL', 'PY', 'ST', 'TX', 'AJ', 'LAB', 'RAD', 'CM', 'DP', 'PR', 'SP', 'DR'];
+    public const PREFIXES = ['INV', 'RC', 'CN', 'SH', 'JV', 'CL', 'IP', 'PK', 'EX', 'BL', 'PY', 'ST', 'TX', 'AJ', 'LAB', 'RAD', 'CM', 'DP', 'PR', 'SP', 'DR', 'MV'];
 
     public static function format(string $prefix, int $year, int $month, int $seq): string
     {

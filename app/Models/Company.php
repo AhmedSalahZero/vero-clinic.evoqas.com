@@ -50,10 +50,6 @@ class Company extends Model
         'vat_rate'          => 14,        // %
         'wht_sales'         => 1,         // % withheld by customers
         'wht_purchases'     => 1,         // % we withhold from suppliers
-        'rounding'          => 'two',     // two | whole
-        'fiscal_year_start' => 1,         // month number, 1 = January
-        'posting_mode'      => 'auto',    // auto | manual
-        'period_lock'       => 'monthly', // monthly | quarterly
         'discount_limit_staff'   => 10,   // % of an invoice that reception, cashiers and accountants may discount without approval
         'discount_limit_manager' => 30,   // % a branch manager may; the Organization Admin may give any
         'packages_need_payment'  => true,  // a package paid for in part gives only the sessions the payments cover

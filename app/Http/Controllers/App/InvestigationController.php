@@ -83,6 +83,7 @@ class InvestigationController extends Controller
             ],
             'tests'   => Service::query()->where('category', $kind)->where('is_active', true)->orderBy('seq')->get(['id', 'code', 'name', 'name_ar'])->all(),
             'can_write' => InvestigationFlow::mayWrite($user->role),
+            'can_start' => InvestigationFlow::mayStart($user->role),
             'can_edit_tests' => $kind === 'lab' && InvestigationFlow::mayEditTests($user->role),
             'base'    => $kind === 'lab' ? '/lab' : '/radiology',
         ]);
@@ -112,8 +113,8 @@ class InvestigationController extends Controller
         abort_unless(InvestigationFlow::mayStart(auth()->user()->role), 403, __('errors.forbidden'));
 
         $data = $request->validate([
-            'patient_id' => ['required', Rule::exists('patients', 'id')->where('company_id', auth()->user()->company_id)],
-            'service_id' => ['required', Rule::exists('services', 'id')->where('company_id', auth()->user()->company_id)->where('category', $kind)->where('is_active', true)],
+            'patient_id' => ['required', 'integer', Rule::exists('patients', 'id')->where('company_id', auth()->user()->company_id)],
+            'service_id' => ['required', 'integer', Rule::exists('services', 'id')->where('company_id', auth()->user()->company_id)->where('category', $kind)->where('is_active', true)],
         ]);
 
         $inv = InvestigationService::walkIn(auth()->user(), Patient::query()->findOrFail($data['patient_id']), Service::query()->findOrFail($data['service_id']));
@@ -134,7 +135,7 @@ class InvestigationController extends Controller
         if ($mine) {
             InvestigationService::ensureResults($investigation);
         }
-        $investigation->load(['patient', 'orderedBy:id,name', 'startedBy:id,name', 'releasedBy:id,name', 'supplier:id,name,name_ar', 'bill:id,number', 'results', 'files', 'visit:id,visit_date']);
+        $investigation->load(['patient', 'orderedBy:id,name', 'startedBy:id,name', 'releasedBy:id,name', 'supplier:id,name,name_ar', 'bill:id,number,status,branch_id', 'results', 'files', 'visit:id,visit_date']);
 
         $open = $investigation->isOpen();
 
@@ -382,17 +383,24 @@ class InvestigationController extends Controller
             'supplier_id'   => ['nullable', 'integer'],
             'external_cost' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
             'external_ref'  => ['nullable', 'string', 'max:60'],
+            'was'           => ['nullable', 'array'],
         ]);
+        $was = $request->has('was') ? (array) $request->input('was') : null;
+
+        $billed = $inv->liveBill();
+        if ($inv->supplier_bill_id && ! $billed) {
+            $inv->update(['supplier_bill_id' => null, 'external_cost' => null]);       // its bill was cancelled: the cost is typed again, never taken from it
+        }
 
         // a bill already made for the outside lab cannot be changed from here
-        if (! $inv->supplier_bill_id) {
+        if (! $billed && ($was === null || array_key_exists('outside', $was))) {
             InvestigationService::saveOutside($inv, [
                 'external' => (bool) ($data['external'] ?? false), 'supplier_id' => $data['supplier_id'] ?? null,
                 'external_cost' => $data['external_cost'] ?? null, 'external_ref' => $data['external_ref'] ?? null,
             ]);
         }
 
-        InvestigationService::saveWork($inv->refresh(), $data['values'] ?? [], $data['comment'] ?? null, $data['findings'] ?? null, $data['impression'] ?? null);
+        InvestigationService::saveWork($inv->refresh(), $data['values'] ?? [], $data['comment'] ?? null, $data['findings'] ?? null, $data['impression'] ?? null, $was);
     }
 
     private function row(Investigation $i): array
@@ -407,17 +415,19 @@ class InvestigationController extends Controller
 
     private function detail(Investigation $i): array
     {
+        $again = $i->bill?->status === 'cancelled' && $i->isOpen();       // the cost of a cancelled bill is not offered for the next one
+
         return $this->row($i) + [
             'visit_id' => $i->visit_id, 'visit_date' => $i->visit?->visit_date?->toDateString(),
             'started_at' => $i->started_at?->format('Y-m-d H:i'), 'started_by' => $i->startedBy?->name,
             'released_at' => $i->released_at?->format('Y-m-d H:i'), 'released_by' => $i->releasedBy?->name,
             'findings' => $i->findings, 'impression' => $i->impression, 'comment' => $i->comment,
-            'external_cost' => $i->external_cost === null ? null : (float) $i->external_cost, 'external_ref' => $i->external_ref,
+            'external_cost' => $i->external_cost === null || $again ? null : (float) $i->external_cost, 'external_ref' => $i->external_ref,
             'supplier' => $i->supplier ? ['id' => $i->supplier->id, 'name' => $i->supplier->name, 'name_ar' => $i->supplier->name_ar] : null,
-            'bill' => Branches::canSee($i->bill) ? ['id' => $i->bill->id, 'number' => $i->bill->number] : null,
+            'bill' => Branches::canSee($i->bill) ? ['id' => $i->bill->id, 'number' => $i->bill->number, 'cancelled' => $i->bill->status === 'cancelled'] : null,
             'charged_at' => $i->charged_at?->toDateString(),
             'invoice' => $i->invoice_id && ($inv = \App\Models\Invoice::query()->inMyBranch()->find($i->invoice_id)) ? ['id' => $inv->id, 'number' => $inv->number, 'status' => $inv->status] : null,
-            'patient_full' => $i->patient ? ['gender' => $i->patient->gender, 'age' => $i->patient->age, 'allergies' => $i->patient->allergies] : null,
+            'patient_full' => $i->patient ? ['gender' => $i->patient->gender, 'age' => $i->patient->age, 'age_in' => $i->patient->ageIn(), 'allergies' => $i->patient->allergies] : null,
             'results' => $i->results->map(fn (InvestigationResult $r) => [
                 'id' => $r->id, 'name' => $r->name, 'name_ar' => $r->name_ar, 'unit' => $r->unit, 'ref_low' => $r->ref_low, 'ref_high' => $r->ref_high,
                 'range' => ResultFlags::range($r->ref_low, $r->ref_high), 'value' => $r->value, 'flag' => $r->flag,

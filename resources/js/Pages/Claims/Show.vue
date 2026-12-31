@@ -39,7 +39,7 @@ const estimate = computed(() => {
 });
 const taxShown = computed(() => (edited.value && pf.withheld !== '' ? Number(pf.withheld) : estimate.value));
 const net = computed(() => Math.round(((Number(pf.gross) || 0) - taxShown.value) * 100) / 100);
-const startPay = () => { pf.gross = props.pay_default.gross; pf.withheld = ''; pf.reference = ''; edited.value = false; errors.value = {}; paying.value = true; };
+const startPay = () => { Object.assign(pf, { method: 'transfer', gross: props.pay_default.gross, withheld: '', reference: '', received_on: today() }); edited.value = false; errors.value = {}; paying.value = true; };
 const pay = () => router.post(`/claims/${props.claim.id}/pay`, { method: pf.method, gross: pf.gross, withheld: edited.value && pf.withheld !== '' ? pf.withheld : null, reference: pf.reference || null, received_on: pf.received_on }, done(() => (paying.value = false)));
 
 // ── give up on an amount ──
@@ -87,25 +87,25 @@ watch(() => props.claim.status, () => { errors.value = {}; });
             <Card :title="t('cl_invoices')" acc="blue" pad0>
                 <div class="tw" style="border:0;box-shadow:none">
                     <table class="tbl dense">
-                        <thead><tr><th>{{ t('cl_inv_col') }}</th><th class="num">{{ t('cl_claimed') }}</th><th class="num">{{ t('cl_approved') }}</th><th class="num">{{ t('cl_paid') }}</th><th class="num">{{ t('cl_written_off') }}</th><th class="num">{{ t('cl_outstanding') }}</th><th></th></tr></thead>
+                        <thead><tr><th>{{ t('cl_inv_col') }}</th><th class="num">{{ t('cl_claimed') }}</th><th class="num">{{ t('cl_approved') }}</th><th class="num">{{ t('cl_paid') }}</th><th class="num">{{ t('cl_written_off') }}</th><th class="num">{{ t('cl_outstanding') }}</th></tr></thead>
                         <tbody>
                             <tr v-for="l in lines" :key="l.id" :class="{ 'is-off': l.state === 'returned' }">
                                 <td><Link :href="`/invoices/${l.invoice.id}`" class="b" dir="ltr" style="white-space:nowrap">{{ l.invoice.number }}</Link>
                                     <span v-if="l.state === 'returned'" class="bd mute nodot" style="margin-inline-start:6px">{{ t('cl_state_returned') }}</span>
                                     <div class="xs mute">{{ pn(l.invoice.patient) }} · <span dir="ltr">{{ l.invoice.date }}</span></div>
-                                    <div v-if="l.reason" class="xs neg">{{ l.reason }}</div></td>
+                                    <div v-if="l.reason" class="xs neg">{{ l.reason }}</div>
+                                    <div v-if="can.edit || l.can_release || (can.writeoff && l.can_writeoff)" class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px">
+                                        <button v-if="can.edit" type="button" class="btn ghost xs" @click="removeLine(l)">{{ t('cl_remove') }}</button>
+                                        <button v-if="l.can_release" type="button" class="btn soft xs" @click="release(l)">{{ t('cl_release') }}</button>
+                                        <button v-if="can.writeoff && l.can_writeoff" type="button" class="btn line xs" @click="startWrite(l)">{{ t('cl_writeoff') }}</button>
+                                    </div></td>
                                 <td class="num" dir="ltr">{{ money(l.claimed) }}</td>
                                 <td class="num" dir="ltr">{{ l.approved === null ? '—' : money(l.approved) }}</td>
                                 <td class="num" dir="ltr">{{ money(l.paid) }}<div v-if="l.withheld > 0" class="xs mute">− {{ money(l.withheld) }}</div></td>
                                 <td class="num" dir="ltr">{{ l.written_off > 0 ? money(l.written_off) : '—' }}</td>
                                 <td class="num" dir="ltr"><b :class="{ neg: l.outstanding > 0 && claim.status === 'rejected' }">{{ l.state === 'open' ? money(l.outstanding) : '—' }}</b></td>
-                                <td class="num" style="white-space:nowrap">
-                                    <button v-if="can.edit" type="button" class="btn ghost xs" @click="removeLine(l)">{{ t('cl_remove') }}</button>
-                                    <button v-if="l.can_release" type="button" class="btn soft xs" @click="release(l)">{{ t('cl_release') }}</button>
-                                    <button v-if="can.writeoff && l.can_writeoff" type="button" class="btn line xs" @click="startWrite(l)">{{ t('cl_writeoff') }}</button>
-                                </td>
                             </tr>
-                            <tr v-if="!lines.length"><td colspan="7" class="mute" style="text-align:center;padding:22px">{{ t('cl_none') }}</td></tr>
+                            <tr v-if="!lines.length"><td colspan="6" class="mute" style="text-align:center;padding:22px">{{ t('cl_none') }}</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -113,15 +113,15 @@ watch(() => props.claim.status, () => { errors.value = {}; });
             </Card>
 
             <Card :title="t('cl_payments')" acc="green" pad0>
-                <div class="tw"><table class="tbl dense"><thead><tr><th>{{ t('cs_col_receipt') }}</th><th>{{ t('cl_pay_method') }}</th><th class="num">{{ t('cl_pay_gross') }}</th><th class="num">{{ t('cl_withheld') }}</th><th class="num">{{ t('cl_pay_net') }}</th><th></th></tr></thead>
+                <div class="tw"><table class="tbl dense fit"><thead><tr><th>{{ t('cs_col_receipt') }}</th><th>{{ t('cl_pay_method') }}</th><th class="num">{{ t('cl_pay_gross') }}</th><th class="num">{{ t('cl_withheld') }}</th><th class="num">{{ t('cl_pay_net') }}</th></tr></thead>
                     <tbody>
                         <tr v-for="p in payments" :key="p.id" :class="{ 'is-off': p.status === 'voided' }">
-                            <td><b dir="ltr" style="white-space:nowrap">{{ p.number }}</b><span v-if="p.status === 'voided'" class="bd bad nodot" style="margin-inline-start:6px">{{ t('py_voided') }}</span><div class="xs mute" dir="ltr">{{ p.received_on }}<template v-if="p.reference"> · {{ p.reference }}</template></div></td>
+                            <td><b dir="ltr" style="white-space:nowrap">{{ p.number }}</b><span v-if="p.status === 'voided'" class="bd bad nodot" style="margin-inline-start:6px">{{ t('py_voided') }}</span><div class="xs mute" dir="ltr">{{ p.received_on }}<template v-if="p.reference"> · {{ p.reference }}</template></div>
+                                <button v-if="can.void && p.status === 'posted'" type="button" class="btn ghost xs" style="margin-top:6px" @click="voiding = p">{{ t('cl_void') }}</button></td>
                             <td>{{ t('cl_m_' + p.method) }}</td>
                             <td class="num" dir="ltr">{{ money(p.gross) }}</td><td class="num" dir="ltr">{{ p.withheld > 0 ? money(p.withheld) : '—' }}</td><td class="num" dir="ltr"><b>{{ money(p.net) }}</b></td>
-                            <td class="num"><button v-if="can.void && p.status === 'posted'" type="button" class="btn ghost xs" @click="voiding = p">{{ t('cl_void') }}</button></td>
                         </tr>
-                        <tr v-if="!payments.length"><td colspan="6" class="mute" style="text-align:center;padding:20px">{{ t('cl_no_payments') }}</td></tr>
+                        <tr v-if="!payments.length"><td colspan="5" class="mute" style="text-align:center;padding:20px">{{ t('cl_no_payments') }}</td></tr>
                     </tbody></table></div>
             </Card>
 

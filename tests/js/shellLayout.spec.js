@@ -82,6 +82,21 @@ describe('the subscription warning', () => {
         expect(note.querySelector('a').getAttribute('href')).toBe('mailto:help@vero.test');
     });
 
+    it.each([
+        ['en', null, null, []], ['ar', null, null, []],
+        ['en', 'help@vero.test', null, ['mailto:help@vero.test']], ['ar', null, '+20 100 555', ['tel:+20 100 555']],
+        ['en', 'help@vero.test', '+20 100 555', ['mailto:help@vero.test', 'tel:+20 100 555']],
+    ])('%s: is a whole sentence, and names who to contact only when there is somebody (%s, %s)', async (lang, email, phone, links) => {
+        ctx.locale = lang;
+        const el = await open({ user: { company: { sub_expiring: true, sub_days_left: 3, sub_ends_at: '2026-10-08' } }, props: { support: { email, phone } } });
+        const note = el.querySelector('.main > .note');
+        expect([...note.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(links);
+        expect(note.textContent.includes(ui[lang].sub_renew_contact)).toBe(links.length > 0);
+        if (!links.length) expect(note.textContent.trim()).toBe(ui[lang].sub_ending.replace(':days', '3').replace(':date', '2026-10-08'));
+        expect(ui[lang].sub_ending).toMatch(/\.$/);
+        expect(ui[lang].sub_ends_today).toMatch(/\.$/);
+    });
+
     it('on the last day it says it ends today, and without a support email there is no link', async () => {
         const el = await open({ user: { company: { sub_expiring: true, sub_days_left: 0, sub_ends_at: '2026-12-01' } }, props: { support: { email: null } } });
         const note = el.querySelector('.main > .note');

@@ -201,6 +201,22 @@ describe('a month that lost money', () => {
     });
 });
 
+describe('the profit of one branch', () => {
+    const profit = (el) => el.querySelector('[data-tile="profit"]').textContent;
+    const accountant = (over = {}) => ({ kind: 'accountant', today: '2026-11-05', currency: 'EGP', attention: [], tiles: { cash: { value: 0 }, receivables: { value: 0, insurers: 0 }, payables: { value: 0 }, vat: { value: 0 }, profit: { value: 10000, ...over } }, checklist: [], cash_trend: [], recent: [] });
+
+    it.each(['en', 'ar'])('the owner and the accountant are told that costs without a branch are left out, in %s', async (lang) => {
+        ctx.locale = lang;
+        const tiles = { ...owner().tiles, profit: { value: 10000, margin: 100, delta: null, one_branch: true } };
+        expect(profit(await show(owner({ tiles })))).toContain(ui[lang].st_no_branch_note);
+        expect(profit(await show(accountant({ one_branch: true })))).toContain(ui[lang].st_no_branch_note);
+    });
+    it('nothing is said under All branches', async () => {
+        expect(profit(await show(owner()))).not.toContain(ui.en.st_no_branch_note);
+        expect(profit(await show(accountant()))).not.toContain(ui.en.st_no_branch_note);
+    });
+});
+
 describe('needs attention', () => {
     it('the dot stays between the words and the amount in Arabic', async () => {
         ctx.locale = 'ar';
@@ -365,5 +381,22 @@ describe('the dashboard page', () => {
     });
     it('every wording the dashboards use exists in both languages', () => {
         for (const k of Object.keys(ui.en).filter((x) => x.startsWith('db_'))) expect(ui.ar[k], k).toBeTruthy();
+    });
+});
+
+describe('a patient with an Arabic name only', () => {
+    const patient = { id: 5, code: 'P-10005', name: null, name_ar: 'مجدي أنيس' };
+    const text = async (page, d) => { const { default: Page } = await import(`../../resources/js/Pages/Dashboards/${page}.vue`); return (await mount(Page, { d })).textContent; };
+    const row = { id: 1, time: '10:00', minutes: null, status: 'arrived', patient, doctor: 'Dr. Mona', service: null };
+
+    it('has his name on the home pages in English too', async () => {
+        const doctorPage = { kind: 'doctor', tiles: { patients: { value: 1, seen: 0 }, consult: { value: null }, results: { value: 0, lab: 0, imaging: 0 }, earnings: { value: 0, owed: 0, waiting: 0 } }, next: row, schedule: [row], earnings: [] };
+        expect((await text('Doctor', doctorPage)).split('مجدي أنيس').length - 1).toBe(2);
+    });
+    it('the branch manager and the front desk see it as well', async () => {
+        const branch = { kind: 'branch', currency: 'EGP', attention: [], tiles: { appointments: { value: 1, done: 0, noshow: 0 }, waiting: { value: 0, avg_wait: null }, revenue: { value: 0 }, collected: { value: 0, by_method: {} }, unpaid: { value: 0, amount: 0 } }, schedule: [row], utilization: [] };
+        const front = { kind: 'front', currency: 'EGP', attention: [], long_wait: 20, tiles: { arrived: { value: 1 }, later: { value: 0 }, to_pay: { value: 0 }, unpaid: { value: 0, amount: 0 } }, queue: [{ id: 1, arrived: '09:05', patient, doctor: 'Dr. Mona', status: 'waiting', wait: 5 }] };
+        expect(await text('Branch', branch)).toContain('مجدي أنيس');
+        expect(await text('Front', front)).toContain('مجدي أنيس');
     });
 });

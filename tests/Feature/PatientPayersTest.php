@@ -23,10 +23,10 @@ class PatientPayersTest extends TestCase
         return $this->co = $this->makeCompany(['features' => ['insurance' => true]]);
     }
 
-    /** An insurer of the current organization, made once per name. */
+    /** An insurer of the current organization, made once per name. Acme is a corporate client. */
     private function insurer(string $name = 'MedNet'): Insurer
     {
-        return Insurer::withoutGlobalScopes()->firstOrCreate(['company_id' => $this->co->id, 'name' => $name], ['type' => 'insurance', 'credit_terms_days' => 30, 'is_active' => true]);
+        return Insurer::withoutGlobalScopes()->firstOrCreate(['company_id' => $this->co->id, 'name' => $name], ['type' => $name === 'Acme' ? 'corporate' : 'insurance', 'credit_terms_days' => 30, 'is_active' => true]);
     }
 
     /** A self-pay patient registered `$days` days ago, with her first payer line. */
@@ -244,5 +244,44 @@ class PatientPayersTest extends TestCase
             'name' => 'Cashier Hany', 'email' => 'hany@clinic.test', 'role' => 'cashier', 'language' => 'en',
             'password' => 'Strong#Pass1', 'password_confirmation' => 'Strong#Pass1', 'permissions' => ['patients', 'payer'],
         ])->assertSessionHasNoErrors();
+    }
+
+    public function test_the_company_has_to_be_of_the_kind_that_pays(): void
+    {
+        $company = $this->company();
+        $p = $this->registered($company);
+        $nile = $this->insurer('Nile Engineering');
+        $nile->update(['type' => 'corporate']);
+        $this->actingAs($this->makeUser(UserRole::Receptionist, $company));
+        $new = fn (string $type, Insurer $i) => ['name' => 'Salma', 'gender' => 'F', 'phone' => '0100 123 4567', 'payer_type' => $type, 'insurer_id' => $i->id];
+
+        foreach ([['insurance', $nile], ['corporate', $this->insurer('MedNet')]] as [$type, $wrong]) {
+            $this->post("/patients/{$p->id}/payer", $this->insurance(['payer_type' => $type, 'insurer_id' => $wrong->id]))->assertSessionHasErrors('insurer_id');
+            $this->post('/patients', $new($type, $wrong))->assertSessionHasErrors('insurer_id');
+        }
+        $this->post("/patients/{$p->id}/payer", $this->insurance(['payer_type' => 'corporate', 'insurer_id' => $nile->id]))->assertSessionHasNoErrors();
+        $this->post('/patients', $new('corporate', $nile))->assertSessionHasNoErrors();
+        $this->assertSame(2, Patient::where('payer_type', 'corporate')->count());
+    }
+
+    /** Pharaonic Medical Care is switched off. The window still sends the company it no longer shows. */
+    public function test_a_patient_of_a_switched_off_insurer_can_pay_himself_and_have_his_details_edited(): void
+    {
+        $company = $this->company();
+        $p = $this->registered($company, 100);
+        $this->actingAs($this->makeUser(UserRole::Receptionist, $company))->post("/patients/{$p->id}/payer", $this->insurance(['starts_on' => now()->subDays(50)->toDateString()]));
+        $mednet = $this->insurer('MedNet');
+        $mednet->update(['is_active' => false]);
+
+        $this->patch("/patients/{$p->id}", ['name' => 'Tamer Zaki', 'gender' => 'M', 'phone' => '0122 333 4444', 'payer_type' => 'insurance', 'insurer_id' => $mednet->id, 'member_number' => 'MN-1', 'card_expiry' => 'soon'])->assertSessionHasNoErrors();
+        $this->assertSame(['0122 333 4444', $mednet->id, 'insurance'], array_values($p->fresh()->only(['phone', 'insurer_id', 'payer_type'])));
+
+        $this->post("/patients/{$p->id}/payer", $this->insurance(['member_number' => 'MN-2']))->assertSessionHasErrors('insurer_id');
+        $this->post("/patients/{$p->id}/payer", $this->insurance(['payer_type' => 'cash']))->assertSessionHasNoErrors();
+        $this->assertSame(['cash', null, null], array_values($p->fresh()->only(['payer_type', 'insurer_id', 'member_number'])));
+        $this->assertSame(now()->subDay()->toDateString(), PatientPayer::where('patient_id', $p->id)->where('payer_type', 'insurance')->firstOrFail()->ends_on->toDateString());
+
+        $this->post('/patients', ['name' => 'Ihab Lotfy', 'gender' => 'M', 'phone' => '0111 222 3333', 'payer_type' => 'cash', 'insurer_id' => $mednet->id])->assertSessionHasNoErrors();
+        $this->assertNull(Patient::where('name', 'Ihab Lotfy')->firstOrFail()->insurer_id);
     }
 }

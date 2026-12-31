@@ -8,6 +8,7 @@ use App\Models\CashierShift;
 use App\Models\Company;
 use App\Models\Expense;
 use App\Models\Invoice;
+use App\Models\MoneyMovement;
 use App\Models\Patient;
 use App\Models\Payment;
 use App\Models\User;
@@ -68,7 +69,7 @@ class PaymentService
         return self::openShiftOf($by) ?? throw ValidationException::withMessages(['shift' => __('ui.bl_no_open_shift')]);
     }
 
-    /** What went through a shift, by method, the expenses its drawer paid, and what should be in the drawer. */
+    /** What went through a shift, by method, the expenses its drawer paid, the cash taken out of it to the bank or elsewhere (moved), and what should be in the drawer. */
     public static function totals(CashierShift $shift): array
     {
         $rows = Payment::query()->where('shift_id', $shift->id)->where('status', 'posted')->whereIn('type', ['payment', 'advance', 'refund'])->get();
@@ -86,9 +87,10 @@ class PaymentService
         }
 
         $expenses = (float) Expense::query()->where('shift_id', $shift->id)->where('status', 'posted')->sum('total');
-        $cashOut += $expenses;
+        $moved    = (float) MoneyMovement::query()->where('shift_id', $shift->id)->where('status', 'posted')->sum('amount');
+        $cashOut += $expenses + $moved;
 
-        return ['by_method' => array_map(fn ($v) => round($v, 2), $by), 'cash_in' => round($cashIn, 2), 'cash_out' => round($cashOut, 2), 'expenses' => round($expenses, 2),
+        return ['by_method' => array_map(fn ($v) => round($v, 2), $by), 'cash_in' => round($cashIn, 2), 'cash_out' => round($cashOut, 2), 'expenses' => round($expenses, 2), 'moved' => round($moved, 2),
             'expected' => ShiftMath::expected((float) $shift->opening_float, $cashIn, $cashOut)];
     }
 
@@ -190,7 +192,7 @@ class PaymentService
                 }
 
                 [$currency, $rate] = self::currencyOf($company, $d);
-                $r = PaymentMath::settle($amount, $currency, $rate, $company->currency, $invoice->currency, (float) $invoice->exchange_rate);
+                $r = PaymentMath::settle($amount, $currency, $rate, $company->currency, $invoice->currency, (float) $invoice->exchange_rate, $due);
 
                 if ($r['cleared'] > $due + 0.004) {
                     throw ValidationException::withMessages(['amount' => __('ui.bl_exceeds_balance', ['due' => number_format($due, 2)])]);

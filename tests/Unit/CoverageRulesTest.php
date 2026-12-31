@@ -78,4 +78,15 @@ class CoverageRulesTest extends TestCase
         $this->assertSame('expired', $make(['starts_on' => '2025-01-01', 'ends_on' => '2026-10-31'])->state($today));
         $this->assertSame('switched_off', $make(['starts_on' => '2026-01-01', 'ends_on' => null, 'is_active' => false])->state($today));
     }
+
+    public function test_another_standard_price_is_used_when_it_is_given_and_the_price_of_the_contract_still_wins(): void
+    {
+        $service  = new Service(['price' => 140]);
+        $contract = new InsurerContract(['unlisted_covered' => true]);
+        $listed   = fn (?float $price) => new ContractService(['price' => $price, 'covered' => true, 'needs_approval' => false]);
+
+        $this->assertEquals(405, $contract->termsFor($service, $listed(405), 120)['price']);
+        $this->assertEquals(120, $contract->termsFor($service, $listed(null), 120)['price']);
+        $this->assertEquals(140, $contract->termsFor($service, $listed(null))['price']);
+    }
 }

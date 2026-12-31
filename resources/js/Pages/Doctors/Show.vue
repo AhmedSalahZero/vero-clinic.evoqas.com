@@ -12,7 +12,8 @@ import { money } from '@/lib/format';
 // One doctor: what is waiting to be added, the statements, paying him, and how he is paid.
 const props = defineProps({
     doctor: Object, contract: Object, history: Array, pending: Object, statements: Array, payments: Array, balance: Number, services: Array,
-    categories: Array, default_categories: Array, today: String, currency: String, can_manage: Boolean,
+    categories: Array, default_categories: Array, today: String, currency: String, can_manage: Boolean, can_terms: Boolean, can_payroll: Boolean, payroll: Object,
+    cash_branches: { type: Array, default: () => [] }, cash_branch: Number,
 });
 const { t, nm } = useT();
 
@@ -22,27 +23,38 @@ const form = reactive({
     percent: props.contract?.percent ?? '',
     categories: [...(props.contract?.categories ?? props.default_categories)],
     fixed_monthly: props.contract?.fixed_monthly ?? '',
+    in_payroll: !!props.contract?.in_payroll,
     notes: props.contract?.notes ?? '',
     fees: (props.contract?.fees ?? []).map((f) => ({ ...f })),
 });
 const toggleCat = (c) => { const i = form.categories.indexOf(c); i < 0 ? form.categories.push(c) : form.categories.splice(i, 1); };
 const addFee = () => form.fees.push({ service_id: '', fee: '' });
 const dropFee = (i) => form.fees.splice(i, 1);
+const locked = computed(() => !props.can_payroll && !!props.contract?.in_payroll);   // part of his salary: not for a branch manager
 const saveTerms = () => router.put(`/doctors/${props.doctor.id}/contract`, {
     starts_on: form.starts_on, percent: form.percent === '' ? null : Number(form.percent), categories: form.categories,
     fixed_monthly: form.fixed_monthly === '' ? null : Number(form.fixed_monthly), notes: form.notes || null,
-    fees: form.fees.filter((f) => f.service_id !== '' && f.fee !== '').map((f) => ({ service_id: Number(f.service_id), fee: Number(f.fee) })),
+    fees: form.fees.filter((f) => f.service_id !== '' || f.fee !== '').map((f) => ({ service_id: f.service_id === '' ? null : Number(f.service_id), fee: f.fee === '' ? null : Number(f.fee) })),
+    ...(props.can_payroll ? { in_payroll: form.in_payroll } : {}),
 }, { preserveScroll: true });
 
 // paying him
-const pay = reactive({ amount: props.balance > 0 ? props.balance : '', paid_from: 'cash', paid_on: props.today, reference: '' });
+const pay = reactive({ amount: props.balance > 0 ? props.balance : '', paid_from: 'cash', paid_on: props.today, reference: '', cash_branch_id: props.cash_branch ?? '' });
+const cashOfWhich = computed(() => props.cash_branches.length > 0 && pay.paid_from === 'cash');      // he has no branch: whose cash pays him
 const payAll = () => { pay.amount = props.balance > 0 ? props.balance : ''; };
-const submitPay = () => router.post(`/doctors/${props.doctor.id}/pay`, { amount: Number(pay.amount), paid_from: pay.paid_from, paid_on: pay.paid_on, reference: pay.reference || null }, { preserveScroll: true });
+const submitPay = () => router.post(`/doctors/${props.doctor.id}/pay`, { amount: Number(pay.amount), paid_from: pay.paid_from, paid_on: pay.paid_on, reference: pay.reference || null, ...(cashOfWhich.value ? { cash_branch_id: pay.cash_branch_id } : {}) }, { preserveScroll: true });
 
 // cancelling a payment
 const voiding = ref(null);
 const voidReason = ref('');
+const askVoid = (p) => { voiding.value = voiding.value === p.id ? null : p.id; voidReason.value = ''; };
 const submitVoid = (p) => router.post(`/doctor-payments/${p.id}/void`, { reason: voidReason.value }, { preserveScroll: true, onSuccess: () => { voiding.value = null; voidReason.value = ''; } });
+
+const terms = (h) => [
+    h.percent !== null && t('dc_terms_percent', { p: h.percent }),
+    h.fees_count && t('dc_terms_fees', { n: h.fees_count }),
+    h.fixed_monthly && t(h.in_payroll ? 'dc_terms_fixed' : 'dc_terms_fixed_only', { amount: money(h.fixed_monthly) }),
+].filter(Boolean).join(' · ');
 
 const runOne = () => router.post('/doctors/run', { doctor_id: props.doctor.id }, { preserveScroll: true });
 const earned = computed(() => props.statements.filter((s) => s.status === 'accrued').reduce((a, s) => a + s.total, 0));
@@ -99,11 +111,11 @@ const paid = computed(() => props.payments.filter((p) => p.status === 'posted').
                     <tbody>
                         <template v-for="p in payments" :key="p.id">
                             <tr data-payment :class="{ 'is-off': p.status === 'voided' }">
-                                <td><span class="b" dir="ltr">{{ p.number }}</span><div class="xs mute" dir="ltr">{{ p.paid_on }} · {{ t(p.paid_from === 'cash' ? 'dc_cash_label' : 'dc_bank_label') }}</div></td>
+                                <td><span class="b" dir="ltr">{{ p.number }}</span><div class="xs mute" dir="ltr">{{ p.paid_on }} · {{ t(p.paid_from === 'cash' ? 'dc_cash_label' : 'dc_bank_label') }}<template v-if="p.reference"> · <bdi>{{ p.reference }}</bdi></template></div></td>
                                 <td class="num" dir="ltr">{{ money(p.amount) }}</td>
                                 <td class="num">
                                     <span v-if="p.status === 'voided'" class="bd mute nodot">{{ t('dc_status_cancelled') }}</span>
-                                    <button v-else-if="can_manage && p.can_void !== false" type="button" class="btn ghost xs" data-act="void" @click="voiding = voiding === p.id ? null : p.id">{{ t('dc_void') }}</button>
+                                    <button v-else-if="can_manage && p.can_void !== false" type="button" class="btn ghost xs" data-act="void" @click="askVoid(p)">{{ t('dc_void') }}</button>
                                 </td>
                             </tr>
                             <tr v-if="voiding === p.id" data-void-form><td colspan="3">
@@ -124,6 +136,7 @@ const paid = computed(() => props.payments.filter((p) => p.status === 'posted').
                             <button type="button" class="btn line sm" data-act="pay-all" @click="payAll">{{ t('dc_pay_all') }}</button></div><FieldError of="amount" /></div>
                     <div class="fld"><label>{{ t('dc_pay_from') }}</label>
                         <select v-model="pay.paid_from" class="inp" name="paid_from"><option value="cash">{{ t('dc_cash') }}</option><option value="bank">{{ t('dc_bank') }}</option></select><FieldError of="paid_from" /></div>
+                    <div v-if="cashOfWhich" class="fld"><label>{{ t('px_f_cash_branch') }}</label><select v-model="pay.cash_branch_id" class="inp" name="cash_branch_id"><option v-for="b in cash_branches" :key="b.id" :value="b.id">{{ nm(b) }}</option></select><FieldError of="cash_branch_id" /></div>
                     <div class="fld"><label>{{ t('dc_pay_date') }}</label><input v-model="pay.paid_on" class="inp" name="paid_on" type="date" :max="today" dir="ltr"><FieldError of="paid_on" /></div>
                     <div class="fld"><label>{{ t('dc_pay_ref') }}</label><input v-model="pay.reference" class="inp" name="reference"><FieldError of="reference" /></div>
                     <button type="button" class="btn" data-act="pay" @click="submitPay"><Icon name="cash" size="sm" />{{ t('dc_pay_btn') }}</button>
@@ -132,7 +145,7 @@ const paid = computed(() => props.payments.filter((p) => p.status === 'posted').
             </Card>
 
             <Card :title="t('dc_card_terms')" acc="violet" data-card="terms">
-                <template v-if="can_manage">
+                <template v-if="can_terms">
                     <div class="form" style="grid-template-columns:1fr">
                         <div class="fld"><label>{{ t('dc_f_start') }}</label><input v-model="form.starts_on" class="inp" name="starts_on" type="date" dir="ltr"><div class="hint">{{ t('dc_f_change_hint') }}</div><FieldError of="starts_on" /></div>
                         <div class="fld"><label>{{ t('dc_f_percent') }}</label><input v-model="form.percent" class="inp" name="percent" type="number" min="0" max="100" step="0.01" dir="ltr"><div class="hint">{{ t('dc_f_percent_hint') }}</div><FieldError of="percent" /></div>
@@ -145,9 +158,15 @@ const paid = computed(() => props.payments.filter((p) => p.status === 'posted').
                                 <button type="button" class="btn ghost xs" data-act="drop-fee" @click="dropFee(i)">{{ t('dc_f_remove') }}</button>
                             </div>
                             <button type="button" class="btn line sm" data-act="add-fee" style="margin-top:8px;align-self:flex-start" @click="addFee"><Icon name="plus" size="sm" />{{ t('dc_f_fee_add') }}</button><FieldError of="fees" /></div>
-                        <div class="fld"><label>{{ t('dc_f_fixed') }} ({{ currency }})</label><input v-model="form.fixed_monthly" class="inp" name="fixed_monthly" type="number" min="0" step="0.01" dir="ltr"><div class="hint">{{ t('dc_f_fixed_hint') }}</div><FieldError of="fixed_monthly" /></div>
+                        <div class="fld"><label>{{ t('dc_f_fixed') }} ({{ currency }})</label><input v-model="form.fixed_monthly" class="inp" name="fixed_monthly" type="number" min="0" step="0.01" dir="ltr"><div v-if="can_payroll" class="hint">{{ t('dc_f_fixed_hint') }}</div><FieldError of="fixed_monthly" />
+                            <template v-if="can_payroll">
+                                <label class="row" style="gap:8px;margin-top:8px"><input v-model="form.in_payroll" type="checkbox" name="in_payroll" :disabled="!payroll?.linked && !form.in_payroll"> {{ t('dc_f_in_payroll') }}</label>
+                                <div v-if="!payroll?.linked" class="hint">{{ t('dc_in_payroll_no_file') }}</div>
+                                <div v-else-if="payroll.allowances.length" class="hint" data-allowances>{{ t('dc_f_in_payroll_has') }} <template v-for="(a, i) in payroll.allowances" :key="i"><template v-if="i"> · </template>{{ nm(a) }} <bdi>{{ money(a.amount) }}</bdi></template></div>
+                            </template>
+                            <div v-else-if="locked" class="hint">{{ t('dc_in_payroll_who') }}</div><FieldError of="in_payroll" /></div>
                         <div class="fld"><label>{{ t('dc_f_notes') }}</label><input v-model="form.notes" class="inp" name="notes"><FieldError of="notes" /></div>
-                        <button type="button" class="btn" data-act="save-terms" @click="saveTerms"><Icon name="check" size="sm" />{{ t('dc_f_save') }}</button>
+                        <button type="button" class="btn" data-act="save-terms" :disabled="locked" @click="saveTerms"><Icon name="check" size="sm" />{{ t('dc_f_save') }}</button>
                     </div>
                 </template>
                 <dl v-else-if="contract" class="kv">
@@ -158,9 +177,9 @@ const paid = computed(() => props.payments.filter((p) => p.status === 'posted').
             </Card>
 
             <Card v-if="history.length > 1" :title="t('dc_history')" acc="blue">
-                <div v-for="h in history" :key="h.id" class="row small" style="padding:4px 0">
+                <div v-for="h in history" :key="h.id" class="row small" data-history style="padding:4px 0">
                     <span dir="ltr">{{ h.starts_on }}</span><span class="sp"></span>
-                    <span>{{ h.percent !== null ? t('dc_terms_percent', { p: h.percent }) : '' }}<template v-if="h.fees_count"> · {{ t('dc_terms_fees', { n: h.fees_count }) }}</template></span>
+                    <span>{{ terms(h) }}</span>
                 </div>
             </Card>
         </div>

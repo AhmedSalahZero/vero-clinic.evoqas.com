@@ -33,6 +33,25 @@ describe('patient search box', () => {
     };
     const search = async (el, text) => { await type(el.querySelector('input'), text); await vi.advanceTimersByTimeAsync(300); await tick(); };
 
+    it('says that nobody was found, and only after the answer', async () => {
+        const { el } = harness(vi.fn(async () => ({ data: { patients: [] } })));
+        await type(el.querySelector('input'), 'Zzyzx');
+        expect(el.querySelector('[data-none]')).toBeNull();
+        await vi.advanceTimersByTimeAsync(300); await tick();
+        expect(el.querySelector('[data-none]').textContent).toBe(ui.en.pt_none_found);
+        await type(el.querySelector('input'), 'Z');
+        expect(el.querySelector('[data-none]')).toBeNull();
+    });
+
+    it('drops an answer that comes after the words were changed', async () => {
+        let late;
+        const { el } = harness(vi.fn(() => new Promise((r) => { late = r; })));
+        await type(el.querySelector('input'), 'Sal'); await vi.advanceTimersByTimeAsync(300);
+        await type(el.querySelector('input'), 'Salx');
+        late({ data: { patients: [salma] } }); await tick(); await tick();
+        expect(el.querySelector('.ptresults')).toBeNull();
+    });
+
     it('does not search for fewer than two letters', async () => {
         const get = vi.fn(async () => ({ data: { patients: [salma] } }));
         const { el } = harness(get);

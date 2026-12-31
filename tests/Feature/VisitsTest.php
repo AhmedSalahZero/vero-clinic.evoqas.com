@@ -512,6 +512,225 @@ class VisitsTest extends TestCase
         $this->putJson("/visits/{$visit->id}/orders", ['service_ids' => []])->assertOk()->assertJsonPath('count', 0);
     }
 
+    // ── two people on the same visit ───────────────────────────────────
+
+    private function service(string $name, float $price, string $category = 'proc', array $over = []): Service
+    {
+        return Service::factory()->create(array_merge(['company_id' => $this->company->id, 'name' => $name, 'price' => $price, 'category' => $category], $over));
+    }
+
+    /** The nurse adds a dressing (150) while the doctor's page, opened before it, adds an ECG (300) to the consultation (450): the bill is 900. */
+    public function test_two_people_each_add_a_service_and_both_are_on_the_bill(): void
+    {
+        $doctor = $this->doctor();
+        $visit = $this->visit($doctor);
+        [$consult, $dressing, $ecg] = [$this->service('Consultation', 450), $this->service('Wound dressing', 150), $this->service('ECG', 300)];
+        $this->actingAs($doctor)->putJson("/visits/{$visit->id}/services", ['items' => [['service_id' => $consult->id, 'quantity' => 1]]])->assertOk();
+
+        $this->actingAs($this->nurse())->putJson("/visits/{$visit->id}/services", ['touched' => [$dressing->id], 'items' => [
+            ['service_id' => $consult->id, 'quantity' => 1], ['service_id' => $dressing->id, 'quantity' => 1],
+        ]])->assertOk();
+        $r = $this->actingAs($doctor)->putJson("/visits/{$visit->id}/services", ['touched' => [(string) $ecg->id], 'items' => [
+            ['service_id' => $consult->id, 'quantity' => 1], ['service_id' => $ecg->id, 'quantity' => 1],
+        ]])->assertOk();
+
+        $this->assertSame(['Consultation', 'ECG', 'Wound dressing'], array_column($r->json('services'), 'name'), 'this screen first, then the others');
+        $this->post("/visits/{$visit->id}/finish")->assertSessionHasNoErrors();
+        $this->assertSame(900.0, (float) \App\Models\Invoice::query()->where('visit_id', $visit->id)->value('total'));
+    }
+
+    public function test_a_service_somebody_else_took_off_does_not_come_back_and_one_taken_off_here_goes(): void
+    {
+        $doctor = $this->doctor();
+        $visit = $this->visit($doctor);
+        [$consult, $dressing, $ecg] = [$this->service('Consultation', 450), $this->service('Wound dressing', 150), $this->service('ECG', 300)];
+        $row = fn (Service $s, int $n = 1) => ['service_id' => $s->id, 'quantity' => $n];
+        $names = fn () => VisitService::orderBy('sort')->pluck('name')->all();
+        $this->actingAs($doctor);
+        $this->putJson("/visits/{$visit->id}/services", ['items' => [$row($consult), $row($dressing)]])->assertOk();
+        $this->putJson("/visits/{$visit->id}/services", ['touched' => [$dressing->id], 'items' => [$row($consult)]])->assertOk();
+        $this->assertSame(['Consultation'], $names());
+
+        // the older screen still shows the dressing and adds an ECG
+        $this->putJson("/visits/{$visit->id}/services", ['touched' => [$ecg->id], 'items' => [$row($consult), $row($dressing), $row($ecg)]])->assertOk();
+        $this->assertSame(['Consultation', 'ECG'], $names());
+
+        // both changed the quantity of the same service: the later one stays
+        $this->putJson("/visits/{$visit->id}/services", ['touched' => [$ecg->id], 'items' => [$row($consult), $row($ecg, 3)]])->assertOk();
+        $this->putJson("/visits/{$visit->id}/services", ['touched' => [$ecg->id], 'items' => [$row($consult), $row($ecg, 2)]])->assertOk();
+        $this->assertSame(2, VisitService::where('service_id', $ecg->id)->value('quantity'));
+
+        // a page opened before this existed sends no list of changes: it replaces, as before
+        $this->putJson("/visits/{$visit->id}/services", ['items' => [$row($consult)]])->assertOk();
+        $this->assertSame(['Consultation'], $names());
+    }
+
+    public function test_a_service_switched_off_while_it_is_on_the_visit_can_still_be_saved(): void
+    {
+        $doctor = $this->doctor();
+        $visit = $this->visit($doctor);
+        $other = $this->visit($doctor);
+        [$old, $new] = [$this->service('Old ECG', 300), $this->service('Wound dressing', 150)];
+        $items = [['service_id' => $old->id, 'quantity' => 1], ['service_id' => $new->id, 'quantity' => 1]];
+        $this->actingAs($doctor)->putJson("/visits/{$visit->id}/services", ['items' => [$items[0]]])->assertOk();
+        $old->update(['is_active' => false, 'price' => 999]);
+
+        $r = $this->putJson("/visits/{$visit->id}/services", ['touched' => [$new->id], 'items' => $items])->assertOk();
+        $this->assertEquals([300, 150], array_column($r->json('services'), 'unit_price'), 'at the price it had');
+        $this->putJson("/visits/{$visit->id}/services", ['items' => $items])->assertOk();
+
+        // on a visit that does not have it, it is refused by name
+        foreach ([['items' => $items], ['items' => $items, 'touched' => [$old->id, $new->id]]] as $body) {
+            $this->putJson("/visits/{$other->id}/services", $body)->assertStatus(422)->assertJsonPath('errors', ['items.0.service_id' => [__('ui.vs_service_off', ['name' => 'Old ECG'])]]);
+        }
+        $this->assertSame(0, VisitService::where('visit_id', $other->id)->count());
+
+        // somebody else took it off: the list of the older screen is not refused for it
+        $this->putJson("/visits/{$visit->id}/services", ['touched' => [$old->id], 'items' => [$items[1]]])->assertOk();
+        $this->putJson("/visits/{$visit->id}/services", ['touched' => [$new->id], 'items' => [$items[0], ['service_id' => $new->id, 'quantity' => 2]]])->assertOk();
+        $this->assertSame(['Wound dressing'], VisitService::where('visit_id', $visit->id)->pluck('name')->all());
+    }
+
+    public function test_two_people_order_tests_and_a_started_one_of_the_other_does_not_refuse_the_list(): void
+    {
+        $doctor = $this->doctor();
+        $visit = $this->visit($doctor);
+        [$cbc, $tsh, $xray] = [$this->service('CBC', 180, 'lab'), $this->service('TSH', 250, 'lab'), $this->service('Chest X-ray', 350, 'rad')];
+        $ordered = fn () => $visit->orders()->orderBy('id')->pluck('name')->all();
+
+        $this->actingAs($this->nurse())->putJson("/visits/{$visit->id}/orders", ['service_ids' => [$cbc->id], 'touched' => [$cbc->id]])->assertOk();
+        \App\Services\InvestigationService::start(\App\Models\Investigation::firstOrFail(), $doctor);
+
+        $this->actingAs($doctor)->putJson("/visits/{$visit->id}/orders", ['service_ids' => [$tsh->id, $xray->id], 'touched' => [(string) $tsh->id, (string) $xray->id]])
+            ->assertOk()->assertJsonPath('count', 3)->assertJsonCount(3, 'orders');
+        $this->assertSame(['CBC', 'TSH', 'Chest X-ray'], $ordered());
+
+        $this->putJson("/visits/{$visit->id}/orders", ['service_ids' => [$cbc->id, $xray->id], 'touched' => [$tsh->id]])->assertOk();
+        $this->assertSame(['CBC', 'Chest X-ray'], $ordered());
+
+        // this person takes the started one off: refused, and nothing of the list is lost
+        $this->putJson("/visits/{$visit->id}/orders", ['service_ids' => [$xray->id], 'touched' => [$cbc->id]])->assertStatus(422)->assertJsonValidationErrors('service_ids');
+        $this->assertSame(['CBC', 'Chest X-ray'], $ordered());
+    }
+
+    public function test_two_people_write_the_prescription_and_both_drugs_stay(): void
+    {
+        $doctor = $this->doctor();
+        $visit = $this->visit($doctor, $this->patient(['allergies' => 'Penicillin']));
+        $this->actingAs($doctor);
+        $put = fn (array $items, ?array $touched) => $this->putJson("/visits/{$visit->id}/prescriptions", ['items' => array_map(fn ($i) => (array) $i, $items)] + ($touched === null ? [] : ['touched' => $touched]));
+
+        $put([['drug' => 'Amoxicillin']], ['Amoxicillin#1'])->assertOk();
+        $r = $put([['drug' => 'Paracetamol', 'dose' => '500 mg']], ['Paracetamol#1'])->assertOk();
+        $this->assertSame([['drug' => 'Paracetamol', 'dose' => '500 mg', 'frequency' => null, 'duration' => null], ['drug' => 'Amoxicillin', 'dose' => null, 'frequency' => null, 'duration' => null]], $r->json('items'));
+        $this->assertSame('family', $r->json('alerts.1.0.type'), 'the alert follows the rows of the answer');
+
+        // a taper has the same drug twice: changing the second leaves the first
+        $put([['drug' => 'Prednisolone', 'dose' => '40 mg'], ['drug' => 'Prednisolone', 'dose' => '20 mg']], ['Prednisolone#1', 'Prednisolone#2'])->assertOk();
+        $put([['drug' => 'Prednisolone', 'dose' => 'old'], ['drug' => 'Prednisolone', 'dose' => '10 mg']], ['Prednisolone#2'])->assertOk();
+        $this->assertEqualsCanonicalizing(['40 mg', '10 mg'], VisitPrescription::where('drug', 'Prednisolone')->pluck('dose')->all());
+
+        $put([], ['Paracetamol#1'])->assertOk();
+        $this->assertSame(0, VisitPrescription::where('drug', 'Paracetamol')->count());
+        $this->assertSame(1, VisitPrescription::where('drug', 'Amoxicillin')->count());
+    }
+
+    /** Text pasted from Arabic files carries marks that are not seen (RLM, LRM, zero width space); the framework takes them off, so the names of the rows must lose them too. */
+    public function test_a_drug_with_marks_that_are_not_seen_is_saved(): void
+    {
+        $doctor = $this->doctor();
+        $visit = $this->visit($doctor);
+        $this->actingAs($doctor);
+
+        foreach (["\u{200F}بنادول\u{200F}", "\u{200E}Panadol", "Brufen\u{200B} "] as $drug) {
+            VisitPrescription::query()->delete();
+            $this->putJson("/visits/{$visit->id}/prescriptions", ['items' => [['drug' => $drug]], 'touched' => [$drug.'#1']])->assertOk();
+            $this->assertSame([\Illuminate\Support\Str::trim($drug)], VisitPrescription::pluck('drug')->all());
+        }
+
+        // whatever the name of a row looks like, a drug on the screen is never answered as saved without being saved
+        $r = $this->putJson("/visits/{$visit->id}/prescriptions", ['items' => [['drug' => 'Brufen'], ['drug' => 'Zyrtec']], 'touched' => ['zyrtec #1']])->assertOk();
+        $this->assertSame(['Brufen', 'Zyrtec'], array_column($r->json('items'), 'drug'));
+
+        // added and removed again while no answer came: nothing to refuse
+        $this->putJson("/visits/{$visit->id}/prescriptions", ['items' => [['drug' => 'Brufen'], ['drug' => 'Zyrtec']], 'touched' => ['Adol#1']])->assertOk();
+        $this->assertSame(2, VisitPrescription::count());
+    }
+
+    public function test_a_row_without_the_name_of_the_drug_is_refused_with_the_reason_and_the_saved_rows_stay(): void
+    {
+        $doctor = $this->doctor();
+        $visit = $this->visit($doctor);
+        $this->actingAs($doctor)->putJson("/visits/{$visit->id}/prescriptions", ['items' => [['drug' => 'Amlodipine 5 mg', 'dose' => '1 tablet']]])->assertOk();
+
+        $this->putJson("/visits/{$visit->id}/prescriptions", ['items' => [['drug' => '', 'dose' => '1 tablet']], 'touched' => ['Amlodipine 5 mg#1', '#1']])
+            ->assertStatus(422)->assertJsonPath('errors', ['items.0.drug' => [__('ui.vs_rx_name_missing')]]);
+        $this->assertSame(['Amlodipine 5 mg'], VisitPrescription::pluck('drug')->all());
+    }
+
+    public function test_two_people_write_different_notes_and_the_same_box_is_refused_once_with_the_text_of_the_other(): void
+    {
+        $doctor = $this->doctor();
+        $visit = $this->visit($doctor);
+        $empty = ['chief_complaint' => '', 'examination' => '', 'plan' => '', 'follow_up_days' => null, 'sick_leave_days' => 0];
+        $this->actingAs($this->nurse())->patchJson("/visits/{$visit->id}", ['chief_complaint' => 'Headache for 3 days', 'was' => ['chief_complaint' => '']] + $empty)->assertOk();
+
+        $this->actingAs($doctor);
+        $this->patchJson("/visits/{$visit->id}", ['plan' => 'Rest', 'follow_up_days' => 7, 'was' => ['plan' => '', 'follow_up_days' => null]] + $empty)->assertOk();
+        $this->assertSame(['Headache for 3 days', 'Rest', 7], array_values($visit->fresh()->only(['chief_complaint', 'plan', 'follow_up_days'])));
+
+        $mine = ['chief_complaint' => 'Migraine', 'was' => ['chief_complaint' => '']] + $empty;
+        $this->patchJson("/visits/{$visit->id}", $mine)->assertStatus(422)
+            ->assertJsonPath('errors', ['chief_complaint' => [__('ui.vs_wrote_meanwhile')]])->assertJsonPath('theirs', ['chief_complaint' => 'Headache for 3 days']);
+        $this->assertSame('Headache for 3 days', $visit->fresh()->chief_complaint);
+
+        $this->patchJson("/visits/{$visit->id}", ['chief_complaint' => 'Migraine, headache for 3 days', 'was' => ['chief_complaint' => 'Headache for 3 days ']] + $empty)->assertOk();
+        $this->assertSame('Migraine, headache for 3 days', $visit->fresh()->chief_complaint);
+
+        // the same text from both, and an answer that was lost and is sent again: nothing to ask
+        $this->patchJson("/visits/{$visit->id}", ['chief_complaint' => 'Migraine, headache for 3 days', 'was' => ['chief_complaint' => '']] + $empty)->assertOk();
+        // for the days the later person wins
+        $this->patchJson("/visits/{$visit->id}", ['follow_up_days' => 30, 'was' => ['follow_up_days' => null]] + $empty)->assertOk();
+        $this->assertSame(30, $visit->fresh()->follow_up_days);
+        $this->patchJson("/visits/{$visit->id}", ['was' => []] + $empty)->assertOk();
+        $this->assertSame('Rest', $visit->fresh()->plan, 'nothing changed here, nothing written');
+    }
+
+    public function test_the_doctor_adds_the_weight_and_the_blood_pressure_of_the_nurse_stays(): void
+    {
+        $visit = $this->visit();
+        $none = array_fill_keys(['bp_systolic', 'bp_diastolic', 'pulse', 'temperature', 'spo2', 'weight', 'height'], '');
+        $send = fn (array $boxes, array $was) => $this->from("/visits/{$visit->id}")->post("/visits/{$visit->id}/vitals", $boxes + ['was' => $was] + $none);
+        $this->actingAs($this->nurse());
+        $send(['bp_systolic' => 150, 'bp_diastolic' => 95], ['bp_systolic' => '', 'bp_diastolic' => ''])->assertSessionHasNoErrors();
+        $send(['weight' => 70], ['weight' => ''])->assertSessionHasNoErrors();
+        $this->assertSame([150, 95, 70.0], [VisitVital::first()->bp_systolic, VisitVital::first()->bp_diastolic, (float) VisitVital::first()->weight]);
+
+        // the pressure is one box: the lower number alone is checked with the other as it is on this screen
+        $send(['bp_systolic' => 90, 'bp_diastolic' => 95], ['bp_systolic' => 150, 'bp_diastolic' => 95])->assertSessionHasErrors('bp_diastolic');
+        $send(['bp_systolic' => 130, 'bp_diastolic' => ''], ['bp_diastolic' => 95])->assertSessionHasErrors('bp_diastolic');
+        $this->assertSame(150, VisitVital::first()->bp_systolic);
+        $send(['bp_systolic' => '', 'bp_diastolic' => ''], ['bp_systolic' => 150, 'bp_diastolic' => 95])->assertSessionHasNoErrors();
+        $this->assertNull(VisitVital::first()->bp_systolic);
+        $send(['weight' => ''], ['weight' => 70])->assertSessionHasErrors('bp_systolic');           // nothing would be left
+
+        // two people, one half each: the later one is kept as it was on his screen, never the two mixed
+        $send(['bp_systolic' => 150, 'bp_diastolic' => 95], ['bp_systolic' => '', 'bp_diastolic' => ''])->assertSessionHasNoErrors();
+        $send(['bp_systolic' => 130, 'bp_diastolic' => 95], ['bp_systolic' => 150])->assertSessionHasNoErrors();
+        $send(['bp_systolic' => 150, 'bp_diastolic' => 80], ['bp_diastolic' => 95])->assertSessionHasNoErrors();
+        $this->assertSame([150, 80], [VisitVital::first()->bp_systolic, VisitVital::first()->bp_diastolic]);
+        $this->assertSame(1, VisitVital::count());
+    }
+
+    public function test_the_visit_page_says_whether_the_allergies_were_asked_about(): void
+    {
+        $doctor = $this->doctor();
+        foreach ([[null, false], [null, true], ['Penicillin', false]] as [$text, $none]) {
+            $visit = $this->visit($doctor, $this->patient(['allergies' => $text, 'no_known_allergies' => $none]));
+            $this->actingAs($doctor)->get("/visits/{$visit->id}")->assertInertia(fn (Assert $p) => $p->where('patient.allergies', $text)->where('patient.no_known_allergies', $none));
+        }
+    }
+
     // ── finishing ──────────────────────────────────────────────────────
 
     public function test_finishing_sends_the_patient_to_billing_and_the_appointment_is_done(): void

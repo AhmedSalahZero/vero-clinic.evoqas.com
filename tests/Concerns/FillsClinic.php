@@ -27,6 +27,7 @@ use App\Models\Invoice;
 use App\Models\JournalEntry;
 use App\Models\LeaveRequest;
 use App\Models\LoanInstallment;
+use App\Models\MoneyMovement;
 use App\Models\OpeningBalance;
 use App\Models\Package;
 use App\Models\PackageSession;
@@ -292,6 +293,11 @@ trait FillsClinic
         $this->send('POST', '/tax/payments', $this->taxPaymentForm(400));
         $c['taxPayment'] = TaxPayment::query()->latest('id')->first();
         $this->send('POST', '/tax/file', ['month' => '2026-09']);
+        foreach (['movement', 'movementVoided'] as $as) {
+            $this->send('POST', '/money', $this->movementForm());
+            $c[$as] = MoneyMovement::query()->latest('id')->first();
+        }
+        $this->send('POST', "/money/{$c['movementVoided']->id}/void", ['reason' => 'Entered twice']);
 
         // ── statements, adjustments, closed months ──
         $this->send('POST', '/statements/issue', ['from' => '2026-10-01', 'to' => '2026-10-31', 'compare' => true]);
@@ -349,7 +355,7 @@ trait FillsClinic
         $week = Schedule::defaults();
         $doctorPart = ['doctor' => ['specialty' => 'Cardiology', 'specialty_ar' => 'القلب', 'color' => 'c2', 'slot_minutes' => 30, 'schedule' => $week]];
         $person = ['name' => 'Salma Adel', 'role' => 'doctor', 'branch_id' => $c['branch']->id, 'language' => 'en', 'phone' => '0100', 'sees_patients' => true, 'password' => 'Strong#Pass1', 'password_confirmation' => 'Strong#Pass1', 'permissions' => null] + $doctorPart;
-        $accounting = ['vat_rate' => 14, 'wht_sales' => 1, 'wht_purchases' => 1, 'rounding' => 'two', 'fiscal_year_start' => 1, 'posting_mode' => 'auto', 'period_lock' => 'monthly',
+        $accounting = ['vat_rate' => 14, 'wht_sales' => 1, 'wht_purchases' => 1,
             'discount_limit_staff' => 10, 'discount_limit_manager' => 50, 'refund_limit_staff' => 500, 'packages_need_payment' => true, 'extra_currencies' => ['USD']];
         $branch = ['name' => 'Zamalek', 'name_ar' => 'الزمالك', 'code' => 'ZAM', 'address' => 'Hassan Sabry', 'phone' => '0227350000'];
         $organization = ['name' => 'Smile Dental', 'name_ar' => 'سمايل', 'currency' => 'EGP', 'clinic_type' => 'dental', 'features' => ['lab' => true, 'insurance' => true], 'max_users' => 5, 'price_per_user' => 150,
@@ -383,7 +389,7 @@ trait FillsClinic
             'users.resend' => [$o, "/users/{$c['idle']->id}/resend-invitation", []],
 
             // patients
-            'patients.store' => [$o, '/patients', $this->patientForm('Hoda Ali', 'هدى علي', '01119998887')],
+            'patients.store' => [$o, '/patients', ['payer_type' => 'insurance', 'insurer_id' => $c['insurer']->id, 'member_number' => 'M-7', 'card_expiry' => '2027-01-01'] + $this->patientForm('Hoda Ali', 'هدى علي', '01119998887')],
             'patients.update' => [$o, "/patients/{$c['patient']->id}", array_diff_key($this->patientForm('Sara Adel', 'سارة عادل', '01001234567'), ['payer_type' => 1, 'insurer_id' => 1, 'member_number' => 1, 'card_expiry' => 1])],
             'patients.payer' => [$o, "/patients/{$c['patient']->id}/payer", ['payer_type' => 'insurance', 'insurer_id' => $c['insurer']->id, 'member_number' => 'M-9', 'card_expiry' => '2027-01-01', 'starts_on' => '2026-11-02', 'note' => 'New card', 'correction' => false]],
             'patients.documents.store' => [$o, "/patients/{$c['patient']->id}/documents", ['file' => $this->paper()]],
@@ -486,7 +492,7 @@ trait FillsClinic
             'employees.store' => [$o, '/employees', $this->employeeForm('Mina Gerges')],
             'employees.update' => [$o, "/employees/{$c['employee']->id}", $this->employeeForm('Rasha Kamel')],
             'employees.end' => [$o, "/employees/{$c['employee2']->id}/end", ['end_date' => '2026-11-01', 'end_reason' => 'Moved']],
-            'employees.reactivate' => [$o, "/employees/{$c['left']->id}/reactivate", []],
+            'employees.reactivate' => [$o, "/employees/{$c['left']->id}/reactivate", ['back_on' => '2026-10-01']],
             'employees.documents.store' => [$o, "/employees/{$c['employee']->id}/documents", ['file' => $this->paper(), 'type' => 'contract', 'name' => 'Contract', 'expires_on' => '2027-01-01']],
             'employees.documents.destroy' => [$o, "/employees/{$c['employee']->id}/documents/{$c['employeeDocument']->id}", []],
             'attendance.mark' => [$o, '/attendance/mark', ['employee_id' => $c['employee2']->id, 'date' => '2026-11-01', 'status' => 'present', 'late_minutes' => 5, 'overtime_hours' => 1, 'note' => 'Rain']],
@@ -523,6 +529,9 @@ trait FillsClinic
             'bills.cancel' => [$o, "/bills/{$c['billUnpaid']->id}/cancel", $why],
             'bills.payments.void' => [$o, "/bill-payments/{$c['billPayment']->id}/void", $why],
             'suppliers.store' => [$o, '/suppliers', ['name' => 'Nile Supplies', 'name_ar' => 'النيل', 'phone' => '0100', 'tax_number' => '99']],
+            'suppliers.update' => [$o, "/suppliers/{$c['supplier']->id}", ['name' => 'MediSupply Egypt', 'name_ar' => 'ميدي سبلاي', 'phone' => '0101', 'tax_number' => '123-457']],
+            'money.store' => [$o, '/money', $this->movementForm()],
+            'money.void' => [$o, "/money/{$c['movement']->id}/void", $why],
             'tax.file' => [$o, '/tax/file', ['month' => '2026-10']],
             'tax.reopen' => [$o, '/tax/reopen', ['month' => '2026-09'] + $why],
             'tax.pay' => [$o, '/tax/payments', $this->taxPaymentForm(100)],
@@ -624,7 +633,7 @@ trait FillsClinic
     private function patientForm(string $name, string $ar, string $phone): array
     {
         return ['name' => $name, 'name_ar' => $ar, 'gender' => 'F', 'date_of_birth' => '1990-05-01', 'phone' => $phone, 'email' => 'person@example.test', 'national_id' => '2900501'.substr($phone, -6), 'source' => 'walkin', 'address' => 'Road 9',
-            'payer_type' => 'cash', 'insurer_id' => null, 'member_number' => null, 'card_expiry' => null, 'blood_group' => 'O+', 'allergies' => 'Penicillin', 'chronic_conditions' => 'Diabetes', 'surgeries' => 'None', 'family_history' => 'None', 'emergency_contact' => 'Ali', 'emergency_details' => 'Brother'];
+            'payer_type' => 'cash', 'insurer_id' => null, 'member_number' => null, 'card_expiry' => null, 'blood_group' => 'O+', 'allergies' => 'Penicillin', 'no_known_allergies' => false, 'chronic_conditions' => 'Diabetes', 'surgeries' => 'None', 'family_history' => 'None', 'emergency_contact' => 'Ali', 'emergency_details' => 'Brother'];
     }
 
     private function appointmentForm(int $patient, int $doctor, string $time): array
@@ -685,7 +694,7 @@ trait FillsClinic
 
     private function doctorTermsForm(): array
     {
-        return ['starts_on' => '2026-01-01', 'percent' => 40, 'categories' => ['cons', 'derm'], 'fixed_monthly' => 1000, 'notes' => 'Agreed', 'fees' => [['service_id' => $this->c['scan']->id, 'fee' => 100]]];
+        return ['starts_on' => '2026-01-01', 'percent' => 40, 'categories' => ['cons', 'derm'], 'fixed_monthly' => 1000, 'in_payroll' => false, 'notes' => 'Agreed', 'fees' => [['service_id' => $this->c['scan']->id, 'fee' => 100]]];
     }
 
     private function employeeForm(string $name): array
@@ -713,13 +722,18 @@ trait FillsClinic
 
     private function expenseForm(): array
     {
-        return ['expense_date' => '2026-11-01', 'category_id' => $this->c['category']->id, 'description' => 'Cleaning', 'net' => 200, 'vat' => true, 'paid_from' => 'bank', 'branch_id' => $this->c['branch']->id, 'receipt' => $this->paper()];
+        return ['expense_date' => '2026-11-01', 'category_id' => $this->c['category']->id, 'description' => 'Cleaning', 'net' => 200, 'vat' => true, 'paid_from' => 'bank', 'branch_id' => $this->c['branch']->id, 'cash_branch_id' => $this->c['branch']->id, 'receipt' => $this->paper()];
     }
 
     private function billForm(): array
     {
         return ['supplier_id' => $this->c['supplier']->id, 'supplier_ref' => 'INV-7', 'bill_date' => '2026-11-01', 'due_date' => '2026-12-01', 'lines' => [['category_id' => $this->c['category']->id, 'description' => 'Gloves', 'amount' => 400]],
             'vat' => true, 'wht' => true, 'wht_rate' => 1, 'notes' => 'Monthly', 'branch_id' => $this->c['branch']->id, 'receipt' => $this->paper()];
+    }
+
+    private function movementForm(): array
+    {
+        return ['kind' => 'owner_out', 'amount' => 250, 'moved_on' => '2026-11-02', 'place' => 'cash', 'drawer' => 'safe', 'branch_id' => $this->c['branch']->id, 'reference' => 'M-1', 'note' => 'For the owner'];
     }
 
     private function taxPaymentForm(float $amount): array

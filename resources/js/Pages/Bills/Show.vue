@@ -1,6 +1,6 @@
 <script setup>
-import { ref } from 'vue';
-import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
+import { computed, ref } from 'vue';
+import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import PageHeader from '@/Components/PageHeader.vue';
 import Card from '@/Components/Card.vue';
 import FieldError from '@/Components/FieldError.vue';
@@ -9,17 +9,16 @@ import Modal from '@/Components/Modal.vue';
 import { useT } from '@/composables/useT';
 import { money } from '@/lib/format';
 
-const props = defineProps({ bill: Object, currency: String, today: String, branch: Number, balances: Object, can_pay: Boolean });
+const props = defineProps({ bill: Object, currency: String, today: String, branch: Number, balances: Object, pay_branches: { type: Array, default: () => [] }, can_pay: Boolean });
 const { t, nm } = useT();
-const page = usePage();
-const errors = () => page.props.errors ?? {};
 
 const badge = (s) => ({ unpaid: 'warn', part: 'info', paid: 'ok', cancelled: 'mute' }[s] ?? 'mute');
 const livePayments = () => props.bill.payments.filter((p) => p.status === 'posted').length;
 
 // ── paying ──
 const paying = ref(false);
-const pf = useForm({ amount: '', paid_from: 'cash', paid_on: props.today, reference: '' });
+const pf = useForm({ amount: '', paid_from: 'cash', paid_on: props.today, reference: '', ...(props.pay_branches.length ? { branch_id: props.branch } : {}) });
+const cash = computed(() => props.pay_branches.find((b) => b.id === pf.branch_id)?.cash ?? props.balances.cash);
 const openPay = () => { pf.amount = props.bill.balance; paying.value = true; };
 const pay = () => pf.post(`/bills/${props.bill.id}/pay`, { preserveScroll: true, onSuccess: () => { paying.value = false; pf.reset(); } });
 
@@ -77,6 +76,7 @@ const submitReason = () => {
                     <dt>{{ t('px_bf_date') }}</dt><dd dir="ltr">{{ bill.date }}</dd>
                     <template v-if="bill.due"><dt>{{ t('px_col_due') }}</dt><dd dir="ltr">{{ bill.due }}</dd></template>
                     <template v-if="bill.ref"><dt>{{ t('px_bf_ref') }}</dt><dd dir="ltr">{{ bill.ref }}</dd></template>
+                    <template v-if="bill.shared"><dt>{{ t('px_f_branch') }}</dt><dd data-test="px-shared">{{ t('fa_shared') }}</dd></template>
                     <dt>{{ t('px_sum_net') }}</dt><dd dir="ltr">{{ money(bill.net) }} {{ currency }}</dd>
                     <template v-if="bill.vat > 0"><dt>{{ t('px_sum_vat') }} ({{ bill.vat_rate }}%)</dt><dd dir="ltr">{{ money(bill.vat) }} {{ currency }}</dd></template>
                     <template v-if="bill.wht > 0"><dt>{{ t('px_sum_wht') }} ({{ bill.wht_rate }}%)</dt><dd dir="ltr">− {{ money(bill.wht) }} {{ currency }}</dd></template>
@@ -85,6 +85,7 @@ const submitReason = () => {
                     <dt><b>{{ t('px_col_balance') }}</b></dt><dd dir="ltr"><b data-test="px-balance">{{ money(bill.balance) }} {{ currency }}</b></dd>
                     <dt>{{ t('px_col_status') }}</dt><dd><span class="bd" :class="badge(bill.status)" data-test="px-status">{{ t('px_st_' + bill.status) }}</span></dd>
                 </dl>
+                <p v-if="bill.notes" class="small mt" style="white-space:pre-wrap" data-test="px-bill-notes"><span class="mute">{{ t('px_bf_notes') }}:</span> {{ bill.notes }}</p>
                 <p v-if="bill.cancel_reason" class="mute xs mt">{{ bill.cancel_reason }}</p>
                 <a v-if="bill.has_receipt" :href="`/bills/${bill.id}/receipt`" class="btn line" style="width:100%;margin-top:16px"><Icon name="folder" size="sm" />{{ t('px_receipt') }}</a>
             </Card>
@@ -97,10 +98,11 @@ const submitReason = () => {
             <div class="mc"><div class="form">
                 <div class="fld"><label>{{ t('px_pay_amount') }} ({{ currency }})</label><input v-model="pf.amount" class="inp" type="number" min="0" step="0.01" dir="ltr" data-test="px-pay-amount"><div v-if="pf.errors.amount" class="err" data-test="px-pay-error">{{ pf.errors.amount }}</div></div>
                 <div class="fld"><label>{{ t('px_pay_from') }}</label><div class="chips"><button v-for="k in ['cash', 'bank']" :key="k" type="button" class="chip" :class="{ on: pf.paid_from === k }" :data-test="'px-pay-' + k" @click="pf.paid_from = k">{{ t('px_from_' + k) }}</button></div><FieldError of="paid_from" /></div>
+                <div v-if="pay_branches.length && pf.paid_from === 'cash'" class="fld"><label>{{ t('px_f_cash_branch') }}</label><select v-model="pf.branch_id" class="inp" data-test="px-pay-branch"><option v-for="b in pay_branches" :key="b.id" :value="b.id">{{ nm(b) }}</option></select><FieldError of="branch_id" /></div>
                 <div class="fld"><label>{{ t('px_pay_date') }}</label><input v-model="pf.paid_on" class="inp" type="date" dir="ltr" :max="today" data-test="px-pay-date"><FieldError of="paid_on" /></div>
                 <div class="fld"><label>{{ t('px_pay_ref') }}</label><input v-model="pf.reference" class="inp" dir="ltr"><FieldError of="reference" /></div>
             </div>
-            <p class="mute xs mt" data-test="px-available">{{ t('px_pay_available', { cash: money(balances.cash), bank: money(balances.bank) }) }}</p>
+            <p class="mute xs mt" data-test="px-available">{{ t('px_pay_available', { cash: money(cash), bank: money(balances.bank) }) }}</p>
             </div>
             <div class="mf"><button class="btn line" type="button" @click="paying = false">{{ t('cancel') }}</button><button class="btn" type="submit" :disabled="pf.processing || !(Number(pf.amount) > 0)" data-test="px-pay-confirm">{{ t('px_pay_confirm') }}</button></div>
         </form>
@@ -110,7 +112,7 @@ const submitReason = () => {
         <form class="mdl" novalidate @submit.prevent="submitReason">
             <div class="mh"><h3>{{ cancelling ? t('px_cancel_title', { number: bill.number }) : t('px_void_title', { number: voiding.number }) }}</h3><span class="sp"></span><button class="ib" type="button" :aria-label="t('close')" @click="close"><Icon name="x" /></button></div>
             <div class="mc"><p class="mute mb">{{ cancelling ? t('px_cancel_text') : t('px_void_text') }}</p><div class="fld"><label>{{ cancelling ? t('px_cancel_reason') : t('px_void_reason') }}</label><input v-model="reason" class="inp" required data-test="px-reason"></div>
-                <div v-if="errors().reason" class="err" data-test="px-reason-error">{{ errors().reason }}</div></div>
+                <FieldError of="reason" data-test="px-reason-error" /></div>
             <div class="mf"><button class="btn line" type="button" @click="close">{{ t('back') }}</button><button class="btn red" type="submit" :disabled="!reason.trim()" data-test="px-reason-confirm">{{ cancelling ? t('px_cancel_confirm') : t('px_void_confirm') }}</button></div>
         </form>
     </Modal>

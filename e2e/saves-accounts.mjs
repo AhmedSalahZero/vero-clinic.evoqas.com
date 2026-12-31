@@ -5,6 +5,7 @@ export default async function () {
     const by = 'accountant', no = ['pharmacy', 'reception'], old = `${BEFORE}-10`;
     // ── suppliers and bills: 200 + 14% = 228 ──
     await R('POST suppliers', { by, deny: ['reception', 'nurse'], body: () => ({ name: `Saved supplier ${TAG}` }), count: ['suppliers'], bad: [[{ name: '' }, ['name']], [{ name: 'Supplier Maadi' }, ['name']]], vue: 'Pages/Bills/Index' });
+    await R('PATCH suppliers/{supplier}', { by, deny: ['reception', 'nurse'], path: () => `/suppliers/${last('suppliers')}`, body: () => ({ name: `Saved supplier ${TAG}`, phone: '01012345678' }), after: ['select phone from suppliers order by id desc limit 1', '01012345678'], many: true, bad: [[{ name: '' }, ['name']], [{ name: 'Supplier Maadi' }, ['name']]], vue: 'Pages/Bills/Supplier' });
     const cat = () => Number(one(`select id from expense_categories where company_id=${C1} limit 1`)), bill = () => last('supplier_bills');
     const body = () => ({ supplier_id: Number(last('suppliers')), bill_date: TODAY, due_date: TODAY, vat: true, wht: false, lines: [{ category_id: cat(), description: 'Gloves', amount: 200 }] });
     await R('POST bills', { by, deny: ['reception', 'nurse'], body, count: ['supplier_bills'], bad: [[{ supplier_id: null, bill_date: '' }, ['supplier_id', 'bill_date']], [{ lines: [{ category_id: null, description: '', amount: 0 }] }, ['lines']]], vue: 'Pages/Bills/Form' });
@@ -15,6 +16,9 @@ export default async function () {
     await R('POST expense-categories', { by, deny: no, body: () => ({ name: `Saved kind ${TAG}`, account_code: '5200' }), count: ['expense_categories'], bad: [[{ name: '' }, ['name']], [{ account_code: '9' }, ['account_code']]], vue: 'Pages/Expenses/Index' });
     await R('POST expenses', { by, deny: no, body: () => ({ expense_date: TODAY, category_id: cat(), description: 'Water', net: 100, vat: true, paid_from: 'bank' }), count: ['expenses'], bad: [[{ net: 0, description: '' }, ['net', 'description']], [{ expense_date: '2099-01-01' }, ['expense_date']], [{ category_id: null }, ['category_id']]], vue: 'Pages/Expenses/Index' });
     await R('POST expenses/{expense}/void', { by, deny: no, path: () => `/expenses/${last('expenses')}/void`, body: () => ({ reason: 'Typed twice' }), after: ['select status from expenses order by id desc limit 1', 'voided'], bad: reason, vue: 'Pages/Expenses/Index' });
+    // ── cash and bank: the owner puts 500 in the bank, and the movement is voided ──
+    await R('POST money', { by, deny: [...no, 'cashier'], body: () => ({ kind: 'owner_in', amount: 500, moved_on: TODAY, place: 'bank' }), count: ['money_movements'], bad: [[{ kind: '', amount: 0 }, ['kind', 'amount']], [{ moved_on: '2099-01-01' }, ['moved_on']], [{ place: '' }, ['place']]], vue: 'Pages/Money/Index' });
+    await R('POST money/{movement}/void', { by, deny: [...no, 'cashier'], path: () => `/money/${last('money_movements')}/void`, body: () => ({ reason: 'Typed twice' }), after: ['select status from money_movements order by id desc limit 1', 'voided'], bad: reason, vue: 'Pages/Money/Index' });
     // ── tax of last month: one expense of 100 + 14 ──
     await send(by, 'POST', '/bills', { ...body(), bill_date: old, due_date: old });
     await R('POST tax/file', { by, deny: no, body: () => ({ month: BEFORE }), count: ['tax_filings', `company_id=${C1}`] });

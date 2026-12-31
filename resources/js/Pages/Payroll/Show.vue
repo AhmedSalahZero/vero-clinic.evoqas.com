@@ -10,8 +10,8 @@ import { useT } from '@/composables/useT';
 import { money } from '@/lib/format';
 
 // One payroll month: check and adjust it, put it in the books, pay the salaries, print the payslips.
-const props = defineProps({ run: Object, lines: Array, departments: Array, payments: Array, today: String, currency: String, can_prepare: Boolean, can_post: Boolean });
-const { t, pn } = useT();
+const props = defineProps({ run: Object, lines: Array, departments: Array, payments: Array, today: String, currency: String, can_prepare: Boolean, can_post: Boolean, cash_branches: { type: Array, default: () => [] }, cash_branch: Number });     // cash_branches: only while somebody without a branch is not paid yet
+const { t, nm, pn } = useT();
 
 const draft = computed(() => props.run.status === 'draft');
 const posted = computed(() => props.run.status === 'posted');
@@ -35,18 +35,22 @@ const post = () => router.post(`/payroll/${props.run.id}/post`, {}, { preserveSc
 // ── cancelling the month ────────────────────────────────────────────
 const cancelling = ref(false);
 const reason = ref('');
-const cancel = () => router.post(`/payroll/${props.run.id}/cancel`, { reason: reason.value }, { preserveScroll: true });
+const cancel = () => router.post(`/payroll/${props.run.id}/cancel`, { reason: reason.value }, { preserveScroll: true, onSuccess: () => { cancelling.value = false; reason.value = ''; } });
 
 // ── paying ──────────────────────────────────────────────────────────
-const pay = reactive({ paid_from: 'cash', paid_on: props.today, reference: '' });
+const pay = reactive({ paid_from: 'cash', paid_on: props.today, reference: '', cash_branch_id: props.cash_branch ?? '' });
+const cashOfWhich = computed(() => props.cash_branches.length > 0 && pay.paid_from === 'cash');
+const paid = () => ({ paid_from: pay.paid_from, paid_on: pay.paid_on, reference: pay.reference || null, ...(cashOfWhich.value ? { cash_branch_id: pay.cash_branch_id } : {}) });
 const owed = computed(() => props.lines.reduce((a, l) => a + (l.excluded ? 0 : l.remaining), 0));
-const payAll = () => router.post(`/payroll/${props.run.id}/pay`, { paid_from: pay.paid_from, paid_on: pay.paid_on, reference: pay.reference || null }, { preserveScroll: true });
-const payOne = (l) => router.post(`/payroll/${props.run.id}/pay`, { paid_from: pay.paid_from, paid_on: pay.paid_on, reference: pay.reference || null, line_ids: [l.id] }, { preserveScroll: true });
+const payAll = () => router.post(`/payroll/${props.run.id}/pay`, paid(), { preserveScroll: true });
+const payOne = (l) => router.post(`/payroll/${props.run.id}/pay`, { ...paid(), line_ids: [l.id] }, { preserveScroll: true });
 
 const voiding = ref(null);
 const voidReason = ref('');
+const askVoid = (p) => { voiding.value = voiding.value === p.id ? null : p.id; voidReason.value = ''; };
 const submitVoid = (p) => router.post(`/payroll-payments/${p.id}/void`, { reason: voidReason.value }, { preserveScroll: true, onSuccess: () => { voiding.value = null; voidReason.value = ''; } });
 
+const KEEP = 'position:sticky;inset-inline-end:0;border-inline-start:1px solid var(--line)';       // the last column stays in sight on a narrow screen
 const lessDays = (l) => l.employed_days < l.month_days;
 const absence = (l) => l.absence_deduction + l.late_deduction;
 const deductions = (l) => l.fixed_deductions + l.other_deduction;
@@ -60,7 +64,7 @@ const paidTotal = computed(() => props.lines.reduce((a, l) => a + l.paid_amount,
         <Link v-if="posted && can_prepare" :href="`/payroll/${run.id}/slips`" class="btn line" data-act="slips"><Icon name="print" size="sm" />{{ t('pr_slips') }}</Link>
         <button v-if="draft && can_prepare" type="button" class="btn line" data-act="recalc" :title="t('pr_recalc_hint')" @click="recalc"><Icon name="refresh" size="sm" />{{ t('pr_recalc') }}</button>
         <button v-if="draft && can_post" type="button" class="btn" data-act="post" :title="t('pr_post_hint')" @click="post"><Icon name="check" size="sm" />{{ t('pr_post') }}</button>
-        <button v-if="posted && can_post" type="button" class="btn line" data-act="ask-cancel" @click="cancelling = !cancelling">{{ t('pr_cancel_btn') }}</button>
+        <button v-if="(draft || posted) && can_post" type="button" class="btn line" data-act="ask-cancel" @click="cancelling = !cancelling">{{ t('pr_cancel_btn') }}</button>
     </PageHeader>
 
     <div class="row" style="gap:10px;margin-bottom:12px"><span class="bd nodot" :class="BADGE[run.status]" data-status>{{ t('pr_status_' + run.status) }}</span>
@@ -94,15 +98,15 @@ const paidTotal = computed(() => props.lines.reduce((a, l) => a + l.paid_amount,
     </div>
 
     <div class="tw">
-        <table class="tbl dense">
+        <table class="tbl dense fit">
             <thead><tr>
                 <th>{{ t('pr_c_employee') }}</th><th class="num">{{ t('pr_c_basic') }}</th><th class="num">{{ t('pr_c_allow') }}</th><th class="num">{{ t('pr_c_ot') }}</th><th class="num">{{ t('pr_c_bonus') }}</th>
                 <th class="num">{{ t('pr_c_abs') }}</th><th class="num">{{ t('pr_c_gross') }}</th><th class="num">{{ t('pr_c_ins') }}</th><th class="num">{{ t('pr_c_tax') }}</th><th class="num">{{ t('pr_c_ded') }}</th>
-                <th class="num">{{ t('pr_c_net') }}</th><th v-if="posted" class="num">{{ t('pr_c_paid') }}</th><th></th>
+                <th class="num" :style="KEEP" style="z-index:2">{{ t('pr_c_net') }}</th>
             </tr></thead>
             <tbody>
                 <tr v-for="l in lines" :key="l.id" data-line :class="{ 'is-off': l.excluded }">
-                    <td><span class="b">{{ pn(l) }}</span> <span class="xs mute" dir="ltr">{{ l.code }}</span>
+                    <td style="min-width:150px"><span class="b">{{ pn(l) }}</span> <span class="xs mute" dir="ltr">{{ l.code }}</span>
                         <div class="xs mute"><span v-if="l.excluded" class="bd mute nodot">{{ t('pr_left_out') }}</span>
                             <span v-if="lessDays(l)" data-part> {{ t('pr_part_month', { d: l.employed_days, m: l.month_days }) }}</span>
                             <span v-if="l.absent_days"> · {{ t('pr_days_absent', { n: l.absent_days }) }}</span><span v-if="l.unpaid_days"> · {{ t('pr_days_unpaid', { n: l.unpaid_days }) }}</span>
@@ -110,9 +114,9 @@ const paidTotal = computed(() => props.lines.reduce((a, l) => a + l.paid_amount,
                     <td class="num" dir="ltr">{{ money(l.basic) }}</td><td class="num" dir="ltr">{{ money(l.allowances) }}</td><td class="num" dir="ltr">{{ money(l.overtime_pay) }}</td><td class="num" dir="ltr">{{ money(l.bonus) }}</td>
                     <td class="num" dir="ltr">{{ money(absence(l)) }}</td><td class="num" dir="ltr"><b>{{ money(l.gross) }}</b></td>
                     <td class="num" dir="ltr">{{ money(l.employee_insurance) }}</td><td class="num" dir="ltr">{{ money(l.income_tax) }}</td><td class="num" dir="ltr">{{ money(deductions(l)) }}</td>
-                    <td class="num" dir="ltr"><b data-net :class="{ neg: l.net < 0 }">{{ money(l.net) }}</b></td>
-                    <td v-if="posted" class="num" dir="ltr">{{ money(l.paid_amount) }}</td>
-                    <td class="num" style="white-space:nowrap">
+                    <td class="num keep" :style="KEEP" style="white-space:nowrap;background:var(--card)">
+                        <div dir="ltr"><b data-net :class="{ neg: l.net < 0 }">{{ money(l.net) }}</b></div>
+                        <div v-if="posted" class="xs mute" data-paid>{{ t('pr_c_paid') }} <bdi>{{ money(l.paid_amount) }}</bdi></div>
                         <button v-if="draft && can_prepare" type="button" class="btn ghost xs" data-act="adjust" @click="open(l)">{{ t('pr_adjust') }}</button>
                         <button v-if="posted && can_post && l.remaining > 0" type="button" class="btn soft xs" data-act="pay-one" @click="payOne(l)">{{ t('pr_pay_one') }}</button>
                         <Link v-if="posted && can_prepare && !l.excluded" :href="`/payroll/${run.id}/slips?line=${l.id}`" class="btn ghost xs" data-act="slip">{{ t('pr_slip_one') }}</Link>
@@ -127,7 +131,8 @@ const paidTotal = computed(() => props.lines.reduce((a, l) => a + l.paid_amount,
             <Card v-if="posted && can_post" :title="t('pr_pay_title')" acc="green" data-card="pay">
                 <div v-if="owed > 0.004" class="form">
                     <div class="fld"><label>{{ t('pr_pay_from') }}</label><select v-model="pay.paid_from" class="inp" name="paid_from"><option value="cash">{{ t('pr_cash') }}</option><option value="bank">{{ t('pr_bank') }}</option></select><FieldError of="paid_from" /></div>
-                    <div class="fld"><label>{{ t('pr_pay_date') }}</label><input v-model="pay.paid_on" class="inp" name="paid_on" type="date" :max="today" dir="ltr"><FieldError of="paid_on" /></div>
+                    <div v-if="cashOfWhich" class="fld"><label>{{ t('pr_cash_branch') }}</label><select v-model="pay.cash_branch_id" class="inp" name="cash_branch_id"><option v-for="b in cash_branches" :key="b.id" :value="b.id">{{ nm(b) }}</option></select><FieldError of="cash_branch_id" /></div>
+                    <div class="fld"><label>{{ t('pr_pay_date') }}</label><input v-model="pay.paid_on" class="inp" name="paid_on" type="date" :min="run.entry_date" :max="today" dir="ltr"><FieldError of="paid_on" /></div>
                     <div class="fld"><label>{{ t('pr_pay_ref') }}</label><input v-model="pay.reference" class="inp" name="reference"><FieldError of="reference" /></div>
                 </div>
                 <div v-if="owed > 0.004" class="row" style="gap:10px;margin-top:10px"><button type="button" class="btn" data-act="pay-all" @click="payAll"><Icon name="cash" size="sm" />{{ t('pr_pay_all') }}</button>
@@ -139,10 +144,10 @@ const paidTotal = computed(() => props.lines.reduce((a, l) => a + l.paid_amount,
                 <div class="tw"><table class="tbl dense"><tbody>
                     <template v-for="p in payments" :key="p.id">
                         <tr data-payment :class="{ 'is-off': p.status === 'voided' }">
-                            <td><span class="b" dir="ltr">{{ p.number }}</span><div class="xs mute" dir="ltr">{{ p.paid_on }} · {{ t(p.paid_from === 'cash' ? 'pr_cash_label' : 'pr_bank_label') }}</div></td>
+                            <td><span class="b" dir="ltr">{{ p.number }}</span><div class="xs mute" dir="ltr">{{ p.paid_on }} · {{ t(p.paid_from === 'cash' ? 'pr_cash_label' : 'pr_bank_label') }}<template v-if="p.reference"> · <bdi>{{ p.reference }}</bdi></template></div></td>
                             <td class="num" dir="ltr">{{ money(p.amount) }}</td>
                             <td class="num"><span v-if="p.status === 'voided'" class="bd mute nodot">{{ t('pr_status_cancelled') }}</span>
-                                <button v-else-if="can_post" type="button" class="btn ghost xs" data-act="void" @click="voiding = voiding === p.id ? null : p.id">{{ t('pr_void') }}</button></td>
+                                <button v-else-if="can_post" type="button" class="btn ghost xs" data-act="void" @click="askVoid(p)">{{ t('pr_void') }}</button></td>
                         </tr>
                         <tr v-if="voiding === p.id" data-void-form><td colspan="3"><div class="row" style="gap:8px"><input v-model="voidReason" class="inp" name="reason" :placeholder="t('pr_void_reason')" :aria-label="t('pr_void_reason')">
                             <button type="button" class="btn sm" data-act="void-confirm" :disabled="!voidReason.trim()" @click="submitVoid(p)">{{ t('pr_void_confirm') }}</button></div><FieldError of="reason" /></td></tr>

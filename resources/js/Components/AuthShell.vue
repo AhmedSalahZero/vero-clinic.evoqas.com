@@ -56,7 +56,10 @@ const toggleTheme = () => {
                     <button class="ib" type="button" :aria-label="t('theme')" @click="toggleTheme"><Icon :name="theme === 'dark' ? 'sun' : 'moon'" /></button>
                 </div>
 
-                <div class="lg-form"><slot /></div>
+                <div class="lg-form">
+                    <img class="logo" :src="theme === 'dark' ? '/images/logo-light.png' : '/images/logo.png'" alt="Vero Clinic">
+                    <slot />
+                </div>
             </div>
         </div>
     </div>

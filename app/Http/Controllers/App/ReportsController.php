@@ -93,6 +93,7 @@ class ReportsController extends Controller
             [[$user->company->nameIn(app()->getLocale()), 't']], [[$t('an_tab_'.$report['tab']), 'b']], [],
             [$t('an_from'), $report['from']], [$t('an_to'), $report['to']], [$t('an_vs_label'), $report['prev']['from'].' → '.$report['prev']['to']],
             [$t('an_branch'), $branch ? (Branch::query()->whereKey($branch)->value($arabic ? 'name_ar' : 'name') ?: Branch::query()->whereKey($branch)->value('name')) : $t('an_all_branches')],
+            ...(isset($report['one_branch']) ? [[$t('an_people_note')]] : []),
         ]]);
 
         Audit::record('report.exported', "Downloaded the {$report['tab']} analysis", null, ['tab' => $report['tab'], 'from' => $report['from'], 'to' => $report['to']]);

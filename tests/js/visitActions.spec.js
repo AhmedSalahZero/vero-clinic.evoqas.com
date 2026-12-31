@@ -19,6 +19,7 @@ const base = (over = {}) => ({
     orders: [], catalog: [{ id: 1, code: 'S01', name: 'General consultation', name_ar: 'كشف عام', price: 450, category: 'cons' }, { id: 18, code: 'S18', name: 'CBC', name_ar: 'صورة دم', price: 180, category: 'lab' }, { id: 23, code: 'S23', name: 'Chest X-ray', name_ar: 'أشعة', price: 350, category: 'rad' }],
     previous: null, features: { lab: true, radiology: true, insurance: false }, currency: 'EGP', clinic: { name: 'Vero', name_ar: 'فيرو', branch: null }, follow_up_choices: [7, 14, 30], sick_leave_choices: [0, 1, 2, 3], tab: 'c', ...over });
 const api = { patch: vi.fn(), put: vi.fn(), get: vi.fn(), post: vi.fn() };
+const once = expect.objectContaining({ timeout: 20000 });                        // no request waits for ever
 const total = (el) => [...el.querySelectorAll('.row.mt .b')].map((e) => e.textContent).find((x) => x.includes('EGP'));
 const qtyBoxes = (el) => [...el.querySelectorAll('input.qty')];
 
@@ -96,7 +97,7 @@ describe('services and the live total', () => {
         await type(qtyBoxes(el)[1], '3');                                  // 450 + 3 x 300 = 1,350
         expect(total(el)).toBe('1,350 EGP');
         await vi.advanceTimersByTimeAsync(1000);
-        expect(api.put).toHaveBeenCalledWith('/visits/5/services', { items: [{ service_id: 1, quantity: 1 }, { service_id: 5, quantity: 3 }] });
+        expect(api.put).toHaveBeenCalledWith('/visits/5/services', { items: [{ service_id: 1, quantity: 1 }, { service_id: 5, quantity: 3 }], touched: ['5'] }, once);
     });
 
     it('adding a service adds a line; adding it again raises its quantity', async () => {
@@ -139,7 +140,7 @@ describe('prescription', () => {
         expect(el.querySelectorAll('.rx input[aria-label]').length).toBe(4);
         await type(el.querySelectorAll('.rx input[aria-label]')[1], '1 tab');
         await vi.advanceTimersByTimeAsync(1000);
-        expect(api.put).toHaveBeenCalledWith('/visits/5/prescriptions', { items: [{ drug: 'Ibuprofen 400 mg', dose: '1 tab', frequency: '', duration: '' }] });
+        expect(api.put).toHaveBeenCalledWith('/visits/5/prescriptions', { items: [{ drug: 'Ibuprofen 400 mg', dose: '1 tab', frequency: '', duration: '' }], touched: ['Ibuprofen 400 mg#1'] }, once);
     });
 
     it('ignores an empty or spaces-only drug name', async () => {
@@ -232,13 +233,13 @@ describe('lab and radiology orders', () => {
         const rows = el.querySelectorAll('button.ordrow');
         await click(rows[0]);                                             // CBC
         await vi.advanceTimersByTimeAsync(1000);
-        expect(api.put).toHaveBeenLastCalledWith('/visits/5/orders', { service_ids: [18] });
+        expect(api.put).toHaveBeenLastCalledWith('/visits/5/orders', { service_ids: [18], touched: ['18'] }, once);
         await click(rows[1]);                                             // chest X-ray
         await vi.advanceTimersByTimeAsync(1000);
-        expect(api.put).toHaveBeenLastCalledWith('/visits/5/orders', { service_ids: [18, 23] });
+        expect(api.put).toHaveBeenLastCalledWith('/visits/5/orders', { service_ids: [18, 23], touched: ['23'] }, once);
         await click(rows[0]);
         await vi.advanceTimersByTimeAsync(1000);
-        expect(api.put).toHaveBeenLastCalledWith('/visits/5/orders', { service_ids: [23] });
+        expect(api.put).toHaveBeenLastCalledWith('/visits/5/orders', { service_ids: [23], touched: ['18'] }, once);
     });
 });
 

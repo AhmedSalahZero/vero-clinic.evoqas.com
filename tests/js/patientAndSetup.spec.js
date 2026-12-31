@@ -4,7 +4,8 @@
 // The patient form's live duplicate check; the settings tabs (currencies typed as "USD, EUR", branches); and the
 // three-step set-up wizard with its module switches.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { button, click, ctx, lastCall, mount, reset, submit, tick, type, ui } from './helpers.js';
+import { reactive } from 'vue';
+import { button, click, ctx, lastCall, mount, pick, reset, submit, tick, type, ui } from './helpers.js';
 
 vi.mock('@inertiajs/vue3', async () => (await import('./helpers.js')).inertiaMock());
 
@@ -17,7 +18,7 @@ beforeEach(() => { reset(); vi.useFakeTimers(); get.mockReset(); get.mockResolve
 afterEach(() => vi.useRealTimers());
 
 describe('patient form: duplicate check', () => {
-    const props = (over = {}) => ({ patient: null, can_clinical: true, insurance_on: true, insurers: [{ id: 1, name: 'MedNet', name_ar: 'ميدنت' }], can_manage_insurers: true, sources: ['walkin', 'referral'], blood_groups: ['A+', 'O+'], after_actions: { book: true, checkin: true }, ...over });
+    const props = (over = {}) => ({ patient: null, can_clinical: true, insurance_on: true, insurers: [{ id: 1, name: 'MedNet', name_ar: 'ميدنت', type: 'insurance' }], can_manage_insurers: true, sources: ['walkin', 'referral'], blood_groups: ['A+', 'O+'], after_actions: { book: true, checkin: true }, ...over });
     const field = (el, label) => [...el.querySelectorAll('.fld')].find((f) => f.querySelector('label')?.textContent.startsWith(label)).querySelector('input,select,textarea');
     const settle = async () => { await vi.advanceTimersByTimeAsync(500); await tick(); await tick(); };
     const asked = () => get.mock.calls.filter((c) => c[0] === '/patients/check-duplicate').map((c) => c[1].params);
@@ -98,6 +99,74 @@ describe('patient form: duplicate check', () => {
     });
 });
 
+describe('patient form: what is chosen and what is changed', () => {
+    const file = { id: 3, name: 'Salma Adel', name_ar: null, gender: 'F', phone: '0100 123 4567', payer_type: 'cash', blood_group: 'A-', allergies: 'Penicillin', no_known_allergies: false, address: 'Dokki' };
+    const props = (over = {}) => ({ patient: null, can_clinical: true, insurance_on: true, insurers: [{ id: 1, name: 'MedNet', type: 'insurance' }, { id: 2, name: 'Nile Engineering', type: 'corporate' }], can_manage_insurers: true, sources: [], blood_groups: ['A+', 'A-'], after_actions: {}, ...over });
+    const box = (el, label) => [...el.querySelectorAll('.fld')].find((f) => f.textContent.includes(label)).querySelector('input, select');
+    const none = (el) => el.querySelector('[data-no-allergy] .cb');
+    beforeEach(() => { reset(); window.axios = { get: vi.fn().mockResolvedValue({ data: { matches: [] } }) }; });
+
+    it('the gender is chosen, never taken as male', async () => {
+        const el = await mount(PatientForm, props());
+        await submit(el.querySelector('form'));
+        expect(lastCall('/patients').data.gender).toBe('');
+        await pick(box(el, ui.en.pt_l_gender), 'F');
+        await submit(el.querySelector('form'));
+        expect(lastCall('/patients').data.gender).toBe('F');
+    });
+
+    it('the list of companies follows the kind that pays', async () => {
+        const el = await mount(PatientForm, props());
+        const offered = () => [...box(el, ui.en.pt_l_insurer).options].slice(1).map((o) => o.textContent);
+        await click(button(el, ui.en.pt_pay_insurance));
+        expect(offered()).toEqual(['MedNet']);
+        await pick(box(el, ui.en.pt_l_insurer), '1');
+        await click(button(el, ui.en.pt_pay_corporate));
+        expect(offered()).toEqual(['Nile Engineering']);
+        await submit(el.querySelector('form'));
+        expect(lastCall('/patients').data).toMatchObject({ payer_type: 'corporate', insurer_id: '' });
+
+        const only = await mount(PatientForm, props({ insurers: [{ id: 1, name: 'MedNet', type: 'insurance' }] }));
+        await click(button(only, ui.en.pt_pay_corporate));
+        expect(only.textContent).toContain(ui.en.pt_no_insurers);
+    });
+
+    it('the minus of a blood group stays on its side, and the plain letters are sent', async () => {
+        const el = await mount(PatientForm, props({ patient: file }));
+        const list = box(el, ui.en.pt_l_blood);
+        expect([...list.options].map((o) => o.textContent)).toEqual(['?', 'A+\u200E', 'A-\u200E']);
+        expect(list.value).toBe('A-');
+    });
+
+    it('a written allergy and "none known" never stand together', async () => {
+        const el = await mount(PatientForm, props({ patient: file }));
+        await click(none(el));
+        expect(box(el, ui.en.pt_l_allergies).value).toBe('');
+        await submit(el.querySelector('form'));
+        expect(lastCall('/patients/3').data).toMatchObject({ allergies: '', no_known_allergies: true, was: { allergies: 'Penicillin', no_known_allergies: false } });
+        await type(box(el, ui.en.pt_l_allergies), 'Latex');
+        expect(none(el).getAttribute('aria-checked')).toBe('false');
+    });
+
+    it('sends what the changed boxes held, and saves again after the other text was shown', async () => {
+        const live = reactive(props({ patient: file }));
+        const el = await mount(PatientForm, live);
+        await type(box(el, ui.en.pt_l_address), 'Maadi');
+        await submit(el.querySelector('form'));
+        expect(lastCall('/patients/3').data.was).toEqual({ address: 'Dokki' });
+
+        lastCall('/patients/3').options.onError({ phone: 'too short' }); await tick(); await tick();
+        await submit(el.querySelector('form'));
+        expect(lastCall('/patients/3').data.was).toEqual({ address: 'Dokki' });               // another reason: nothing was seen
+
+        live.patient = { ...file, address: 'Giza', allergies: 'Latex' };
+        lastCall('/patients/3').options.onError({ address: 'x', clash: 'address' }); await tick(); await tick();
+        await submit(el.querySelector('form'));
+        expect(lastCall('/patients/3').data).toMatchObject({ address: 'Maadi', was: { address: 'Giza' } });
+        expect(lastCall('/patients/3').data.was).not.toHaveProperty('allergies');
+    });
+});
+
 describe('patient form: payer and saving', () => {
     const props = (over = {}) => ({ patient: null, can_clinical: true, insurance_on: true, insurers: [], can_manage_insurers: true, sources: [], blood_groups: [], after_actions: {}, ...over });
 
@@ -137,7 +206,7 @@ describe('patient form: payer and saving', () => {
 
 describe('settings', () => {
     const company = { id: 1, name: 'Vero Clinic', name_ar: 'فيرو', currency: 'EGP', commercial_register: null, tax_number: null, phone: null, email: null };
-    const settings = { vat_rate: 14, wht_sales: 1, wht_purchases: 5, rounding: 'two', fiscal_year_start: 1, posting_mode: 'auto', period_lock: 'monthly', extra_currencies: ['USD'] };
+    const settings = { vat_rate: 14, wht_sales: 1, wht_purchases: 5, extra_currencies: ['USD'] };
     const branch_list = [{ id: 1, name: 'Maadi', name_ar: 'المعادي', code: 'MD', address: 'Street 9', phone: '02 111', is_active: true }, { id: 2, name: 'Zayed', name_ar: 'زايد', code: 'ZY', address: null, phone: null, is_active: false }];
     const props = (over = {}) => ({ company, settings, features: { branches: true }, branch_list, branch_limit: { used: 1, max: 3 }, currency_locked: false, ...over });
     const tab = (el, k) => click(button(el, ui.en['tab_' + k]));
@@ -152,12 +221,33 @@ describe('settings', () => {
         expect(el.textContent).toContain(ui.en.vat_rate);
     });
 
-    it('extra currencies typed as text become a clean list: capitals, no duplicates, only 3-letter codes', async () => {
+    it('extra currencies typed as text become a list in capitals without repeats, and a wrong code is sent so the server can refuse it', async () => {
         const el = await mount(Settings, props());
         await tab(el, 'accounting');
-        await type(currencies(el), 'usd, eur; gbp، USD  sar xx euro 12');
+        await type(currencies(el), 'usd, eur; gbp، USD  sar ,, Euro');
         await submit(el.querySelector('form'));
-        expect(lastCall('/settings/accounting').data.extra_currencies).toEqual(['USD', 'EUR', 'GBP', 'SAR']);
+        expect(lastCall('/settings/accounting').data.extra_currencies).toEqual(['USD', 'EUR', 'GBP', 'SAR', 'EURO']);
+    });
+
+    it('a refused currency is explained under its box', async () => {
+        ctx.page = { errors: { 'extra_currencies.1': ui.en.currency_code_hint } };
+        const el = await mount(Settings, props());
+        await tab(el, 'accounting');
+        expect(currencies(el).closest('.fld').textContent).toContain(ui.en.currency_code_hint);
+    });
+
+    it.each(['en', 'ar'])('the four choices that did nothing are gone and one line says how the books work (%s)', async (lang) => {
+        ctx.locale = lang;
+        const el = await mount(Settings, props());
+        await click(button(el, ui[lang].tab_accounting));
+        expect(el.querySelectorAll('form select').length).toBe(0);
+        expect(el.textContent).toContain(ui[lang].books_rules_hint);
+    });
+
+    it.each([[false, 2], [true, 0]])('with withholding on = %s its hint is shown %i times', async (wht, times) => {
+        const el = await mount(Settings, props({ features: { branches: true, vat: true, wht } }));
+        await tab(el, 'accounting');
+        expect(el.textContent.split(ui.en.wht_off_hint).length - 1).toBe(times);
     });
 
     it('starts with the currencies already chosen, and an empty box clears them', async () => {
@@ -172,11 +262,11 @@ describe('settings', () => {
     it('the main currency is locked once anything is posted', async () => {
         const open = await mount(Settings, props());
         await tab(open, 'accounting');
-        expect(open.querySelector('input[maxlength="8"]').disabled).toBe(false);
+        expect(open.querySelector('input[maxlength="3"]').disabled).toBe(false);
         reset();
         const locked = await mount(Settings, props({ currency_locked: true }));
         await tab(locked, 'accounting');
-        expect(locked.querySelector('input[maxlength="8"]').disabled).toBe(true);
+        expect(locked.querySelector('input[maxlength="3"]').disabled).toBe(true);
         expect(locked.textContent).toContain(ui.en.currency_locked);
     });
 
@@ -187,7 +277,7 @@ describe('settings', () => {
         await type(vat, '15');
         await submit(el.querySelector('form'));
         expect(lastCall('/settings/accounting').method).toBe('patch');
-        expect(lastCall('/settings/accounting').data).toMatchObject({ vat_rate: 15, wht_sales: 1, rounding: 'two', fiscal_year_start: 1, period_lock: 'monthly', currency: 'EGP' });
+        expect(lastCall('/settings/accounting').data).toMatchObject({ vat_rate: 15, wht_sales: 1, currency: 'EGP' });
     });
 
     it('saves the organization details with PATCH', async () => {
@@ -248,7 +338,7 @@ describe('settings', () => {
 
 describe('set-up wizard', () => {
     const catalog = [{ key: 'inventory', icon: 'box', en: 'Inventory', ar: 'المخزون', desc_en: '', desc_ar: '' }, { key: 'dispense', icon: 'pill', en: 'Dispensing', ar: 'الصرف', desc_en: '', desc_ar: '' }];
-    const props = (over = {}) => ({ company: { id: 5, name: 'Vero', name_ar: 'فيرو', clinic_type: 'general', country: 'EG', currency: 'EGP', completed: false }, settings: { default_language: 'en', vat_rate: 14, wht_sales: 1, wht_purchases: 5, rounding: 'two', fiscal_year_start: 1, posting_mode: 'auto', period_lock: 'monthly' },
+    const props = (over = {}) => ({ company: { id: 5, name: 'Vero', name_ar: 'فيرو', clinic_type: 'general', country: 'EG', currency: 'EGP', completed: false }, settings: { default_language: 'en', vat_rate: 14, wht_sales: 1, wht_purchases: 5 },
         features: { inventory: false, dispense: false }, catalog, currency_locked: false, for_platform: false, start_step: 1, ...over });
     const current = (el) => el.querySelector('.stepper .on').dataset.n;
 
@@ -292,7 +382,23 @@ describe('set-up wizard', () => {
         expect(current(el)).toBe('2');
         await click(button(el, ui.en.continue_btn));
         await submit(el.querySelector('form'));
-        expect(lastCall('/setup/step/3').data).toMatchObject({ vat_rate: 14, rounding: 'two', period_lock: 'monthly', fiscal_year_start: 1 });
+        expect(lastCall('/setup/step/3').data).toEqual({ vat_rate: 14, wht_sales: 1, wht_purchases: 5 });
+    });
+
+    it.each(['en', 'ar'])('step 3 has no choice that does nothing, and says how the books work (%s)', async (lang) => {
+        ctx.locale = lang;
+        const el = await mount(Wizard, props({ start_step: 3 }));
+        expect(el.querySelectorAll('form select').length).toBe(0);
+        expect(el.textContent).toContain(ui[lang].books_rules_hint);
+    });
+
+    it('a rate says when its module is off, and says nothing when it is on', async () => {
+        const off = await mount(Wizard, props({ start_step: 3 }));
+        expect(off.textContent).toContain(ui.en.vat_off_hint);
+        expect(off.textContent.split(ui.en.wht_off_hint).length - 1).toBe(2);
+        const on = await mount(Wizard, props({ start_step: 3, features: { vat: true, wht: true } }));
+        expect(on.textContent).not.toContain(ui.en.vat_off_hint);
+        expect(on.textContent).not.toContain(ui.en.wht_off_hint);
     });
 
     it('says when set-up was already completed', async () => {
@@ -304,7 +410,7 @@ describe('set-up wizard', () => {
 describe('Arabic', () => {
     it('settings show in Arabic', async () => {
         ctx.locale = 'ar';
-        const el = await mount(Settings, { company: { id: 1, name: 'V', name_ar: 'فيرو', currency: 'EGP' }, settings: { extra_currencies: [], vat_rate: 14, wht_sales: 0, wht_purchases: 0, rounding: 'two', fiscal_year_start: 1, posting_mode: 'auto', period_lock: 'monthly' }, features: { branches: true }, branch_list: [], branch_limit: { used: 0, max: null }, currency_locked: false });
+        const el = await mount(Settings, { company: { id: 1, name: 'V', name_ar: 'فيرو', currency: 'EGP' }, settings: { extra_currencies: [], vat_rate: 14, wht_sales: 0, wht_purchases: 0 }, features: { branches: true }, branch_list: [], branch_limit: { used: 0, max: null }, currency_locked: false });
         expect(el.textContent).toContain(ui.ar.tab_accounting);
     });
 });

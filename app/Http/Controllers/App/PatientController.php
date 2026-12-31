@@ -21,7 +21,9 @@ use App\Services\Audit;
 use App\Services\PatientPayerService;
 use App\Support\Branches;
 use App\Support\Impersonation;
+use App\Support\ImportValues;
 use App\Support\Navigation;
+use App\Support\OneAtATime;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -30,7 +32,9 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -43,10 +47,18 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  *   · only people with the "Clinical record" permission see or change allergies, conditions,
  *     history, the visit timeline and documents. Opening a patient is written to the activity
  *     record (once per person, patient and day).
+ *
+ * Two people may have the same file open: the form says which boxes were changed on it (`was`: what each held before), and only those are written.
  */
 class PatientController extends Controller
 {
-    private const CLINICAL_FIELDS = ['blood_group', 'allergies', 'chronic_conditions', 'surgeries', 'family_history'];
+    /** What the window kept from an insurer it no longer shows is not looked at. */
+    private const INSURED = 'exclude_unless:payer_type,insurance,corporate';
+
+    private const CLINICAL_FIELDS = ['blood_group', 'allergies', 'no_known_allergies', 'chronic_conditions', 'surgeries', 'family_history'];
+
+    /** The boxes where the later person does not simply win: what somebody else wrote meanwhile is shown first. */
+    private const WRITTEN = ['name', 'name_ar', 'date_of_birth', 'phone', 'email', 'national_id', 'address', 'blood_group', 'allergies', 'chronic_conditions', 'surgeries', 'family_history', 'emergency_contact', 'emergency_details'];
 
     public function index(Request $request): Response
     {
@@ -65,7 +77,7 @@ class PatientController extends Controller
         $everywhere = Branches::pinned() !== null && $q !== '';
         $names      = $everywhere ? $this->branchNames() : null;
 
-        $patients = ($everywhere ? Patient::query() : (clone $base))
+        $patients = ($everywhere ? Patient::query() : (clone $base))->with('insurer:id,name,name_ar')
             ->withCount(['visits as visits_count' => fn ($q) => $q->where('status', 'finished')])
             ->withMax(['visits as last_visit' => fn ($q) => $q->where('status', 'finished')], 'visit_date')
             ->when(in_array($payer, Patient::PAYERS, true), fn ($b) => $b->where('payer_type', $payer))
@@ -150,10 +162,24 @@ class PatientController extends Controller
     public function update(Request $request, Patient $patient): RedirectResponse
     {
         $data = $this->validated($request, $patient);
+        $was  = $request->has('was') ? (array) $request->input('was') : null;
 
-        $patient->fill($data);
-        $changed = array_keys($patient->getDirty());
-        $patient->save();
+        $changed = OneAtATime::run($patient->company_id, function () use ($patient, $data, $was) {
+            $patient->refresh();
+
+            if ($was !== null) {
+                $data = $this->changedHere($patient, $data, $was);
+            }
+
+            $patient->fill($data);
+            if (filled($patient->allergies)) {
+                $patient->no_known_allergies = false;
+            }
+            $changed = array_keys($patient->getDirty());
+            $patient->save();
+
+            return $changed;
+        });
 
         if ($changed) {
             Audit::record('patient.updated', "Updated patient {$patient->code} (".implode(', ', $changed).')', $patient, ['changed' => $changed]);
@@ -237,9 +263,9 @@ class PatientController extends Controller
 
         $data = $request->validate([
             'payer_type'    => ['required', Rule::in(Patient::PAYERS)],
-            'insurer_id'    => ['nullable', $this->insurerRule($user->company_id), Rule::requiredIf(fn () => in_array($request->input('payer_type'), ['insurance', 'corporate'], true))],
-            'member_number' => ['nullable', 'string', 'max:60'],
-            'card_expiry'   => ['nullable', 'date', new Day],
+            'insurer_id'    => [self::INSURED, 'nullable', 'integer', $this->insurerRule($user->company_id, $request->input('payer_type')), Rule::requiredIf(fn () => in_array($request->input('payer_type'), ['insurance', 'corporate'], true))],
+            'member_number' => [self::INSURED, 'nullable', 'string', 'max:60'],
+            'card_expiry'   => [self::INSURED, 'nullable', 'date', new Day],
             'starts_on'     => ['required', 'date', new Day, 'before_or_equal:today'],
             'note'          => ['nullable', 'string', 'max:255'],
             'correction'    => ['nullable', 'boolean'],
@@ -390,9 +416,10 @@ class PatientController extends Controller
         return Insurer::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'name_ar', 'type'])->all();
     }
 
-    private function insurerRule(int $companyId): \Illuminate\Validation\Rules\Exists
+    /** Switched on, this organization's, and of the kind that pays: an insurance company or a corporate client. */
+    private function insurerRule(int $companyId, mixed $type): \Illuminate\Validation\Rules\Exists
     {
-        return Rule::exists('insurers', 'id')->where('company_id', $companyId)->where('is_active', true);
+        return Rule::exists('insurers', 'id')->where('company_id', $companyId)->where('is_active', true)->where('type', is_string($type) ? $type : '');
     }
 
     private function requireClinical(): void
@@ -418,18 +445,18 @@ class PatientController extends Controller
     /** Every period of who-pays, newest first. A patient without any line yet shows the current payer from registration. */
     private function payerHistory(Patient $patient): array
     {
-        $rows = $patient->payers()->with('changedBy:id,name')->get();
+        $rows = $patient->payers()->with(['changedBy:id,name', 'insurer:id,name,name_ar'])->get();
 
         if ($rows->isEmpty()) {
             return [[
-                'id' => 0, 'payer_type' => $patient->payer_type, 'insurer_id' => $patient->insurer_id, 'insurer_name' => $patient->insurer_name,
+                'id' => 0, 'payer_type' => $patient->payer_type, 'insurer_id' => $patient->insurer_id, 'insurer_name' => $patient->insurer_name, 'insurer_name_ar' => $patient->insurer?->name_ar,
                 'member_number' => $patient->member_number, 'card_expiry' => $patient->card_expiry?->toDateString(),
                 'starts_on' => $patient->created_at->toDateString(), 'ends_on' => null, 'note' => null, 'by' => null, 'current' => true,
             ]];
         }
 
         return $rows->map(fn (PatientPayer $r) => [
-            'id' => $r->id, 'payer_type' => $r->payer_type, 'insurer_id' => $r->insurer_id, 'insurer_name' => $r->insurer_name, 'member_number' => $r->member_number,
+            'id' => $r->id, 'payer_type' => $r->payer_type, 'insurer_id' => $r->insurer_id, 'insurer_name' => $r->insurer_name, 'insurer_name_ar' => $r->insurer?->name_ar, 'member_number' => $r->member_number,
             'card_expiry' => $r->card_expiry?->toDateString(), 'starts_on' => $r->starts_on->toDateString(),
             'ends_on' => $r->ends_on?->toDateString(), 'note' => $r->note, 'by' => $r->changedBy?->name, 'current' => $r->ends_on === null,
         ])->values()->all();
@@ -448,7 +475,7 @@ class PatientController extends Controller
                 'payer_type' => $patient->payer_type, 'insurer_id' => $patient->insurer_id, 'insurer_name' => $patient->insurer_name, 'member_number' => $patient->member_number,
                 'card_expiry' => $patient->card_expiry?->toDateString(),
                 'emergency_contact' => $patient->emergency_contact, 'emergency_details' => $patient->emergency_details,
-                ...(Navigation::can($user, 'clinical') ? Arr::only($patient->getAttributes(), self::CLINICAL_FIELDS) : []),
+                ...(Navigation::can($user, 'clinical') ? $this->medical($patient) : []),
             ] : null,
             'can_clinical' => Navigation::can($user, 'clinical'),
             'insurance_on' => (bool) $user->company->hasFeature('insurance'),
@@ -475,19 +502,28 @@ class PatientController extends Controller
             'name_ar' => ['nullable', 'string', 'max:150', 'required_without:name'],
             'gender'  => ['required', Rule::in(['M', 'F'])],
             'date_of_birth' => ['nullable', 'date', new Day, 'before_or_equal:today'],
-            'phone'   => ['required', 'string', 'max:40'],
+            'phone'   => ['required', 'string', 'max:40', function (string $box, mixed $value, \Closure $fail) use ($patient) {
+                // an old number that was not changed never stops the rest of the file
+                if (is_string($value) && $value !== $patient?->phone && strlen(preg_replace('/\D+/', '', ImportValues::latin($value))) < 6) {
+                    $fail(__('ui.pt_phone_digits'));
+                }
+            }],
             'email'   => ['nullable', 'email', 'max:255'],
             'national_id' => ['nullable', 'string', 'max:40'],
             'source'  => ['nullable', Rule::in(Patient::SOURCES)],
             'address' => ['nullable', 'string', 'max:255'],
 
-            'payer_type'    => ['nullable', Rule::in(Patient::PAYERS)],
-            'insurer_id'    => ['nullable', $this->insurerRule($user->company_id), Rule::requiredIf(fn () => ! $patient && $insurance && in_array($request->input('payer_type'), ['insurance', 'corporate'], true))],
-            'member_number' => ['nullable', 'string', 'max:60'],
-            'card_expiry'   => ['nullable', 'date', new Day],
+            // who pays is chosen when registering; later only "Change payer" changes it, so what an edit sends is not looked at
+            ...($patient ? [] : [
+                'payer_type'    => ['nullable', Rule::in(Patient::PAYERS)],
+                'insurer_id'    => [self::INSURED, 'nullable', 'integer', $this->insurerRule($user->company_id, $request->input('payer_type')), Rule::requiredIf(fn () => $insurance && in_array($request->input('payer_type'), ['insurance', 'corporate'], true))],
+                'member_number' => [self::INSURED, 'nullable', 'string', 'max:60'],
+                'card_expiry'   => [self::INSURED, 'nullable', 'date', new Day],
+            ]),
 
             'blood_group'        => ['nullable', Rule::in(Patient::BLOOD)],
             'allergies'          => ['nullable', 'string', 'max:2000'],
+            'no_known_allergies' => ['nullable', 'boolean'],
             'chronic_conditions' => ['nullable', 'string', 'max:2000'],
             'surgeries'          => ['nullable', 'string', 'max:2000'],
             'family_history'     => ['nullable', 'string', 'max:2000'],
@@ -513,6 +549,10 @@ class PatientController extends Controller
             }
         }
 
+        if (array_key_exists('no_known_allergies', $data)) {
+            $data['no_known_allergies'] = (bool) $data['no_known_allergies'] && ! filled($data['allergies'] ?? null);
+        }
+
         if (! $clinical) {
             $data = Arr::except($data, self::CLINICAL_FIELDS);
         }
@@ -525,11 +565,42 @@ class PatientController extends Controller
         return $data;
     }
 
+    /**
+     * Only the boxes changed on this form, and never over what somebody else wrote in the same box meanwhile: that is refused once and shown.
+     * Runs after the clinical boxes were taken out for people who may not see them, so no reason can tell them one.
+     *
+     * @throws ValidationException
+     */
+    private function changedHere(Patient $patient, array $data, array $was): array
+    {
+        $data  = array_intersect_key($data, $was + (array_key_exists('phone', $was) ? ['phone_normal' => null] : []));
+        $text  = fn (mixed $v) => $v instanceof \DateTimeInterface ? $v->format('Y-m-d') : (is_scalar($v) ? Str::trim((string) $v) : '');   // the form's text comes without invisible marks, the saved one may have them
+        $clash = [];
+
+        foreach (array_intersect(self::WRITTEN, array_keys($data)) as $box) {
+            $now = $text($patient->{$box});
+            if ($now !== $text($was[$box]) && $now !== $text($data[$box])) {
+                $clash[$box] = __('ui.pt_changed_meanwhile', ['now' => $now === '' ? '—' : $now]);
+            }
+        }
+
+        if ($clash) {
+            throw ValidationException::withMessages($clash + ['clash' => implode(',', array_keys($clash))]);
+        }
+
+        return $data;
+    }
+
+    private function medical(Patient $p): array
+    {
+        return ['no_known_allergies' => (bool) $p->no_known_allergies] + Arr::only($p->getAttributes(), self::CLINICAL_FIELDS);
+    }
+
     private function row(Patient $p): array
     {
         return [
             'id' => $p->id, 'code' => $p->code, 'name' => $p->name, 'name_ar' => $p->name_ar, 'gender' => $p->gender,
-            'age' => $p->age, 'phone' => $p->phone, 'payer_type' => $p->payer_type, 'insurer_name' => $p->insurer_name,
+            'age' => $p->age, 'age_in' => $p->ageIn(), 'phone' => $p->phone, 'payer_type' => $p->payer_type, 'insurer_name' => $p->insurer_name, 'insurer_name_ar' => $p->insurer?->name_ar,
             'visits' => (int) ($p->visits_count ?? 0), 'last_visit' => $p->last_visit ? substr((string) $p->last_visit, 0, 10) : null,
         ];
     }
@@ -544,6 +615,6 @@ class PatientController extends Controller
             'branch' => $p->branch ? ['name' => $p->branch->name, 'name_ar' => $p->branch->name_ar] : null,
         ];
 
-        return $clinical ? $base + Arr::only($p->getAttributes(), self::CLINICAL_FIELDS) : $base;
+        return $clinical ? $base + $this->medical($p) : $base;
     }
 }

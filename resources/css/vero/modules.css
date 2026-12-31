@@ -97,6 +97,7 @@
 /* 14 · appointments ---------------------------------------------------------- */
 .cal .cl.off{background:repeating-linear-gradient(135deg,transparent 0 8px,color-mix(in srgb,var(--mute) 9%,transparent) 8px 16px);cursor:default}
 .cal .cl.off:hover{background:repeating-linear-gradient(135deg,transparent 0 8px,color-mix(in srgb,var(--mute) 9%,transparent) 8px 16px)}
+.cal .gap{position:absolute;inset-inline:0;pointer-events:none;background:repeating-linear-gradient(135deg,transparent 0 8px,color-mix(in srgb,var(--mute) 9%,transparent) 8px 16px)}
 button.ap{display:block;width:calc(100% - 8px);text-align:start;font:inherit;font-size:12px;border-top:0;border-inline-end:0;border-bottom:0;color:var(--ink)}
 button.ap:focus-visible{outline:2px solid var(--focus);outline-offset:1px;z-index:4}
 .datenav{display:flex;align-items:center;gap:6px}.datenav .inp{width:auto;min-width:150px}

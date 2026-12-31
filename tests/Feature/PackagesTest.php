@@ -814,4 +814,23 @@ class PackagesTest extends TestCase
             $this->assertSame(0, DB::table($table)->where('company_id', $this->company->id)->count(), $table);
         }
     }
+
+    public function test_the_note_of_a_package_for_sale_is_kept_and_shown(): void
+    {
+        $this->signIn(UserRole::Owner);
+        $this->post_('/package-templates', ['name' => 'Peel', 'service_id' => $this->laser->id, 'sessions' => 4, 'price' => 900, 'notes' => 'Winter only'])->assertSessionHasNoErrors();
+
+        $this->get('/packages?tab=catalog')->assertInertia(fn (Assert $p) => $p->where('templates', fn ($t) => collect($t)->firstWhere('name', 'Peel')['notes'] === 'Winter only'));
+    }
+
+    public function test_a_package_is_found_by_the_phone_of_the_patient(): void
+    {
+        $this->signIn(UserRole::Owner);
+        $this->sold($this->patient(['name' => 'Salma Adel', 'phone' => '0122 558 1001', 'phone_normal' => Patient::normalizePhone('0122 558 1001')]));
+        $this->sold($this->patient(['name' => 'Omar Nabil', 'phone' => '0100 777 8888', 'phone_normal' => Patient::normalizePhone('0100 777 8888')]));
+
+        foreach (['01225581001', '0122 558 1001', '٠١٢٢٥٥٨١٠٠١'] as $typed) {
+            $this->get('/packages?q='.urlencode($typed))->assertInertia(fn (Assert $p) => $p->has('packages.data', 1)->where('packages.data.0.patient.name', 'Salma Adel'));
+        }
+    }
 }

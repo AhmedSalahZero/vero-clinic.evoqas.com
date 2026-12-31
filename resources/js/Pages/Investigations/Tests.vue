@@ -16,9 +16,10 @@ const draft = reactive(Object.fromEntries(props.tests.map((s) => [s.id, s.fields
 
 const add = (id) => draft[id].push({ name: '', name_ar: '', unit: '', ref_low: '', ref_high: '' });
 const drop = (id, i) => draft[id].splice(i, 1);
+const blank = (f) => ['name', 'name_ar', 'unit', 'ref_low', 'ref_high'].every((k) => String(f[k] ?? '').trim() === '');
 const sent = ref(null);                                              // the test saved last: a refusal is about this one
-const save = (s) => { sent.value = s.id; router.put(`/lab/tests/${s.id}`, {
-    fields: draft[s.id].filter((f) => f.name.trim() !== '').map((f) => ({ name: f.name.trim(), name_ar: f.name_ar, unit: f.unit, ref_low: f.ref_low === '' ? null : Number(f.ref_low), ref_high: f.ref_high === '' ? null : Number(f.ref_high) })),
+const save = (s) => { sent.value = s.id; draft[s.id] = draft[s.id].filter((f) => !blank(f)); router.put(`/lab/tests/${s.id}`, {
+    fields: draft[s.id].map((f) => ({ name: f.name.trim(), name_ar: f.name_ar, unit: f.unit, ref_low: f.ref_low === '' ? null : Number(f.ref_low), ref_high: f.ref_high === '' ? null : Number(f.ref_high) })),
 }, { preserveScroll: true }); };
 </script>
 

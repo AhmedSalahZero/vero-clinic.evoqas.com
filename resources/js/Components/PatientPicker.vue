@@ -11,19 +11,20 @@ const { t, pn } = useT();
 
 const q = ref('');
 const results = ref([]);
-const searching = ref(false);
+const none = ref(false);      // the search is over and nobody was found
 let timer; let seq = 0;
 
 const search = () => {
     clearTimeout(timer);
+    seq++;                     // an answer that is still on its way belongs to other words
+    none.value = false;
     if (q.value.trim().length < 2) { results.value = []; return; }
     timer = setTimeout(async () => {
         const my = ++seq;
-        searching.value = true;
-        try {
-            const { data } = await window.axios.get(props.searchUrl, { params: { q: q.value.trim() } });
-            if (my === seq) results.value = data.patients;
-        } finally { searching.value = false; }
+        const { data } = await window.axios.get(props.searchUrl, { params: { q: q.value.trim() } });
+        if (my !== seq) return;
+        results.value = data.patients ?? [];
+        none.value = !results.value.length;
     }, 250);
 };
 const choose = (p) => { emit('update:modelValue', p); q.value = ''; results.value = []; };
@@ -44,5 +45,6 @@ onBeforeUnmount(() => clearTimeout(timer));
             <li v-for="p in results" :key="p.id" role="option"><button type="button" @click="choose(p)">
                 <Person :name="pn(p)" :idx="p.id"><template #sub><span dir="ltr">{{ [p.code, p.phone].filter(Boolean).join(' · ') }}</span></template></Person></button></li>
         </ul>
+        <div v-else-if="none" class="hint" role="status" data-none>{{ t('pt_none_found') }}</div>
     </div>
 </template>

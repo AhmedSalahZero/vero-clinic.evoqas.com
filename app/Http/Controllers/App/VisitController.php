@@ -24,11 +24,13 @@ use App\Support\AllergyCheck;
 use App\Support\Branches;
 use App\Support\Navigation;
 use App\Support\OneAtATime;
+use App\Support\SharedList;
 use App\Support\Vitals;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -43,11 +45,17 @@ use Inertia\Response;
  *
  * Diagnoses and drugs are NOT pre-loaded: the organization's doctors write them, and what they wrote earlier
  * is offered as they type, so the list grows from real use.
+ *
+ * A nurse and a doctor may have the same visit open. Each save says what was changed on that screen (`touched` for the rows of a
+ * list, `was` for boxes: what the box held before), and only that is written. A page opened before this existed sends neither
+ * and replaces everything, as it always did.
  */
 class VisitController extends Controller
 {
     public const FOLLOW_UP = [7, 14, 30, 60, 90];
     public const SICK_LEAVE = [0, 1, 2, 3, 5, 7, 10, 14];
+
+    private const VITALS = ['bp_systolic', 'bp_diastolic', 'pulse', 'temperature', 'spo2', 'weight', 'height'];
 
     /** From a queue card: open (or start) the visit of that arrival. */
     public function open(QueueEntry $entry): RedirectResponse
@@ -106,9 +114,9 @@ class VisitController extends Controller
                     'specialty_ar' => $visit->doctor ? AppointmentBooking::profileFor($visit->doctor)->specialty_ar : null],
             ],
             'patient' => [
-                'id' => $patient->id, 'code' => $patient->code, 'name' => $patient->name, 'name_ar' => $patient->name_ar, 'gender' => $patient->gender, 'age' => $patient->age,
-                'allergies' => $patient->allergies, 'chronic_conditions' => $patient->chronic_conditions, 'blood_group' => $patient->blood_group,
-                'payer_type' => $patient->payer_type, 'insurer_name' => $patient->insurer_name,
+                'id' => $patient->id, 'code' => $patient->code, 'name' => $patient->name, 'name_ar' => $patient->name_ar, 'gender' => $patient->gender, 'age' => $patient->age, 'age_in' => $patient->ageIn(),
+                'allergies' => $patient->allergies, 'no_known_allergies' => (bool) $patient->no_known_allergies, 'chronic_conditions' => $patient->chronic_conditions, 'blood_group' => $patient->blood_group,
+                'payer_type' => $patient->payer_type, 'insurer_name' => $patient->insurer_name, 'insurer_name_ar' => $patient->insurer?->name_ar,
             ],
             'vitals' => $this->vitalsRow($visit->vitals, $patient),
             'diagnoses' => $visit->diagnoses->map(fn (VisitDiagnosis $d) => ['id' => $d->id, 'name' => $d->name, 'code' => $d->code])->values(),
@@ -142,9 +150,35 @@ class VisitController extends Controller
             'plan'            => ['nullable', 'string', 'max:5000'],
             'follow_up_days'  => ['nullable', 'integer', 'min:1', 'max:365'],
             'sick_leave_days' => ['nullable', 'integer', 'min:0', 'max:90'],
+            'was'             => ['nullable', 'array'],
+            'was.*'           => ['nullable', 'max:5000'],
         ]);
+        $was  = $request->has('was') ? (array) $request->input('was') : null;
+        $data = array_merge(collect($data)->except('was')->all(), ['sick_leave_days' => $data['sick_leave_days'] ?? 0]);
 
-        $visit->update(array_merge($data, ['sick_leave_days' => $data['sick_leave_days'] ?? 0]));
+        $theirs = OneAtATime::run($visit->company_id, function () use ($visit, $data, $was) {
+            $this->editable($visit->refresh());
+
+            if ($was !== null) {
+                $data = array_intersect_key($data, $was);
+                // the same text box written by two people: refused once, with what the other person wrote
+                $clash = array_filter(['chief_complaint', 'examination', 'plan'], fn ($box) => array_key_exists($box, $data)
+                    && ! in_array((string) $visit->{$box}, [(string) $data[$box], $this->text($was[$box])], true));
+                if ($clash) {
+                    return $visit->only($clash);
+                }
+            }
+
+            $visit->update($data);
+
+            return null;
+        });
+
+        if ($theirs) {
+            return response()->json([
+                'message' => __('ui.vs_wrote_meanwhile'), 'errors' => array_fill_keys(array_keys($theirs), [__('ui.vs_wrote_meanwhile')]), 'theirs' => $theirs,
+            ], 422);
+        }
 
         return response()->json(['saved_at' => now()->format('H:i')]);
     }
@@ -164,23 +198,37 @@ class VisitController extends Controller
             'height'       => ['nullable', 'integer', 'between:30,250'],
         ]);
 
-        $data = array_filter($data, fn ($v) => $v !== null && $v !== '');
+        $was = $request->has('was') ? (array) $request->input('was') : null;
 
-        if (! $data) {
-            throw ValidationException::withMessages(['bp_systolic' => __('ui.vs_vitals_empty')]);
-        }
-        if (isset($data['bp_systolic'], $data['bp_diastolic']) && $data['bp_diastolic'] >= $data['bp_systolic']) {
-            throw ValidationException::withMessages(['bp_diastolic' => __('ui.vs_bp_order')]);
-        }
-        if (isset($data['bp_systolic']) xor isset($data['bp_diastolic'])) {
-            throw ValidationException::withMessages(['bp_diastolic' => __('ui.vs_bp_both')]);
-        }
+        $data = OneAtATime::run($visit->company_id, function () use ($visit, $data, $was) {
+            $this->editable($visit->refresh());
 
-        VisitVital::query()->updateOrCreate(
-            ['visit_id' => $visit->id],
-            $data + ['company_id' => $visit->company_id, 'patient_id' => $visit->patient_id, 'taken_by' => auth()->id(), 'taken_at' => now()]
-                + array_fill_keys(['bp_systolic', 'bp_diastolic', 'pulse', 'temperature', 'spo2', 'weight', 'height'], null)
-        );
+            if ($was !== null) {
+                // the blood pressure is one measurement in two boxes
+                $here = array_unique([...array_keys($was), ...(array_intersect(['bp_systolic', 'bp_diastolic'], array_keys($was)) ? ['bp_systolic', 'bp_diastolic'] : [])]);
+                $data = array_replace($visit->vitals()->first()?->only(self::VITALS) ?? [], array_intersect_key($data, array_flip($here)));
+            }
+
+            $data = array_filter($data, fn ($v) => $v !== null && $v !== '');
+
+            if (! $data) {
+                throw ValidationException::withMessages(['bp_systolic' => __('ui.vs_vitals_empty')]);
+            }
+            if (isset($data['bp_systolic'], $data['bp_diastolic']) && $data['bp_diastolic'] >= $data['bp_systolic']) {
+                throw ValidationException::withMessages(['bp_diastolic' => __('ui.vs_bp_order')]);
+            }
+            if (isset($data['bp_systolic']) xor isset($data['bp_diastolic'])) {
+                throw ValidationException::withMessages(['bp_diastolic' => __('ui.vs_bp_both')]);
+            }
+
+            VisitVital::query()->updateOrCreate(
+                ['visit_id' => $visit->id],
+                $data + ['company_id' => $visit->company_id, 'patient_id' => $visit->patient_id, 'taken_by' => auth()->id(), 'taken_at' => now()]
+                    + array_fill_keys(self::VITALS, null)
+            );
+
+            return $data;
+        });
 
         Audit::record('visit.vitals', "Vitals recorded for {$visit->patient->code}", $visit, ['fields' => array_keys($data)]);
 
@@ -271,21 +319,35 @@ class VisitController extends Controller
             'items.*.dose'      => ['nullable', 'string', 'max:100'],
             'items.*.frequency' => ['nullable', 'string', 'max:100'],
             'items.*.duration'  => ['nullable', 'string', 'max:100'],
-        ]);
+            'touched'           => ['nullable', 'array', 'max:100'],
+            'touched.*'         => ['string', 'max:170'],
+        ], ['items.*.drug.required' => __('ui.vs_rx_name_missing')]);
 
-        OneAtATime::run($visit->company_id, function () use ($visit, $data) {
+        $items = OneAtATime::run($visit->company_id, function () use ($visit, $data) {
             $this->editable($visit->refresh());
+
+            $mine    = $this->byDrug($data['items']);
+            $now     = $this->byDrug($this->rxRows($visit->prescriptions()->get()));
+            $touched = isset($data['touched']) ? array_map(fn ($key) => preg_replace_callback('/^(.*)(#\d+)$/su', fn ($m) => Str::trim($m[1]).$m[2], $key) ?? $key, $data['touched']) : null;
+            // a changed row that is in neither list is a name this screen writes in another way: what it shows is kept, never dropped without a word
+            if ($touched !== null && array_diff($touched, array_keys($mine), array_keys($now))) {
+                $touched = [...$touched, ...array_keys(array_diff_key($mine, $now))];
+            }
+            $items = array_values(SharedList::merge($mine, $touched, $now));
+
             $visit->prescriptions()->delete();
 
-            foreach (array_values($data['items']) as $i => $row) {
+            foreach ($items as $i => $row) {
                 VisitPrescription::create([
                     'company_id' => $visit->company_id, 'visit_id' => $visit->id, 'drug' => trim($row['drug']),
                     'dose' => $row['dose'] ?? null, 'frequency' => $row['frequency'] ?? null, 'duration' => $row['duration'] ?? null, 'sort' => $i,
                 ]);
             }
+
+            return $this->rxRows($visit->prescriptions()->get());
         });
 
-        return response()->json(['alerts' => $this->alerts($visit->patient, array_column($data['items'], 'drug'))]);
+        return response()->json(['items' => $items, 'alerts' => $this->alerts($visit->patient, array_column($items, 'drug'))]);
     }
 
     /** The doctors' own list of drugs: what has been prescribed here before, most used first. */
@@ -324,8 +386,10 @@ class VisitController extends Controller
 
         $data = $request->validate([
             'items'              => ['present', 'array', 'max:60'],
-            'items.*.service_id' => ['required', Rule::exists('services', 'id')->where('company_id', $company->id)->where('is_active', true)],
+            'items.*.service_id' => ['required', 'integer', Rule::exists('services', 'id')->where('company_id', $company->id)],
             'items.*.quantity'   => ['required', 'integer', 'between:1,99'],
+            'touched'            => ['nullable', 'array', 'max:100'],
+            'touched.*'          => ['integer'],
         ]);
 
         OneAtATime::run($visit->company_id, function () use ($visit, $data) {
@@ -333,24 +397,39 @@ class VisitController extends Controller
 
             // A line that was already on the visit keeps the name and price it had; a new one takes today's.
             $kept = $visit->services()->get()->keyBy('service_id');
+            $rows = array_values($data['items']);
+            if (isset($data['touched'])) {
+                $merged = SharedList::merge(array_column($rows, 'quantity', 'service_id'), $data['touched'], $kept->map(fn ($l) => $l->quantity)->all());
+                $rows   = array_map(fn ($id, $quantity) => ['service_id' => $id, 'quantity' => $quantity], array_keys($merged), $merged);
+            }
+
+            $services = Service::query()->whereIn('id', array_column($rows, 'service_id'))->get()->keyBy('id');
+            // only what is new on the visit has to be in the price list today
+            foreach ($data['items'] as $i => $item) {
+                $service = $services->get($item['service_id']);
+                if ($service && ! $service->is_active && ! $kept->has($service->id)) {
+                    throw ValidationException::withMessages(["items.{$i}.service_id" => __('ui.vs_service_off', ['name' => app()->getLocale() === 'ar' ? ($service->name_ar ?: $service->name) : $service->name])]);
+                }
+            }
+
             $visit->services()->delete();
 
-            foreach (array_values($data['items']) as $i => $row) {
-                $service = Service::query()->findOrFail($row['service_id']);
-                $old     = $kept->get($service->id);
+            foreach ($rows as $i => $row) {
+                $service = $services->get($row['service_id']);
+                $old     = $kept->get($row['service_id']);
 
                 VisitService::create([
-                    'company_id' => $visit->company_id, 'visit_id' => $visit->id, 'service_id' => $service->id, 'visit_order_id' => $old?->visit_order_id,
+                    'company_id' => $visit->company_id, 'visit_id' => $visit->id, 'service_id' => $row['service_id'], 'visit_order_id' => $old?->visit_order_id,
                     'name' => $old?->name ?? $service->name, 'name_ar' => $old ? $old->name_ar : $service->name_ar,
                     'quantity' => (int) $row['quantity'], 'unit_price' => $old?->unit_price ?? $service->price, 'sort' => $i,
                 ]);
             }
 
             // a test the lab has already done is on the bill for good: a screen that was open before it was charged must not take it off
-            foreach ($kept->filter(fn ($l) => $l->visit_order_id && ! collect($data['items'])->contains('service_id', $l->service_id)) as $line) {
+            foreach ($kept->filter(fn ($l) => $l->visit_order_id && ! collect($rows)->contains('service_id', $l->service_id)) as $line) {
                 VisitService::create([
                     'company_id' => $visit->company_id, 'visit_id' => $visit->id, 'service_id' => $line->service_id, 'visit_order_id' => $line->visit_order_id,
-                    'name' => $line->name, 'name_ar' => $line->name_ar, 'quantity' => $line->quantity, 'unit_price' => $line->unit_price, 'sort' => count($data['items']) + $line->sort,
+                    'name' => $line->name, 'name_ar' => $line->name_ar, 'quantity' => $line->quantity, 'unit_price' => $line->unit_price, 'sort' => count($rows) + $line->sort,
                 ]);
             }
         });
@@ -366,11 +445,17 @@ class VisitController extends Controller
         $data = $request->validate([
             'service_ids'   => ['present', 'array', 'max:60'],
             'service_ids.*' => ['integer', Rule::exists('services', 'id')->where('company_id', $company->id)->whereIn('category', ['lab', 'rad'])],
+            'touched'       => ['nullable', 'array', 'max:100'],
+            'touched.*'     => ['integer'],
         ]);
 
         OneAtATime::run($visit->company_id, function () use ($visit, $data) {
             $this->editable($visit->refresh());
-            InvestigationService::syncOrders($visit, $data['service_ids'], auth()->user());
+            $ids = array_map(intval(...), $data['service_ids']);
+            if (isset($data['touched'])) {
+                $ids = array_values(SharedList::merge(array_combine($ids, $ids), $data['touched'], $visit->orders()->pluck('service_id', 'service_id')->all()));
+            }
+            InvestigationService::syncOrders($visit, $ids, auth()->user());
         });
 
         $visit->load('orders');
@@ -496,6 +581,27 @@ class VisitController extends Controller
                 'can_open' => $inv ? Navigation::allows($user, $o->kind === 'rad' ? 'radiology' : 'lab') : false,
             ];
         })->values()->all();
+    }
+
+    /** The rows of a prescription by drug: the name and which row of that name it is, because a taper has the same drug twice. The page makes the same names. */
+    private function byDrug(array $rows): array
+    {
+        $out  = [];
+        $seen = [];
+
+        foreach ($rows as $row) {
+            $name = Str::trim($row['drug']);
+            $n    = $seen[$name] = ($seen[$name] ?? 0) + 1;
+            $out["{$name}#{$n}"] = $row;
+        }
+
+        return $out;
+    }
+
+    /** What a box held, as the database would keep it. */
+    private function text(mixed $value): string
+    {
+        return is_scalar($value) ? (string) $value : '';
     }
 
     private function serviceRows($rows): array

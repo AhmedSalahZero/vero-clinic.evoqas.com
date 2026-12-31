@@ -8,7 +8,7 @@ use Illuminate\Support\Carbon;
  * What each day of a month is for one person — written once and checked against tests/Fixtures/attendance_cases.json. No database.
  *
  * Everyone is PRESENT on a working day unless marked absent. In this order, a day is:
- *   none     before the person joined or after he left
+ *   none     before the person joined, after he left, or while he was away before coming back
  *   off      a weekly day off or an official holiday
  *   leave    covered by approved leave
  *   future   a working day that has not come yet
@@ -19,7 +19,7 @@ use Illuminate\Support\Carbon;
 final class AttendanceMath
 {
     /**
-     * @param  array{join: string, end: ?string}  $employee
+     * @param  array{join: string, end: ?string, away?: array<int, array{from: string, to: string}>}  $employee
      * @param  array<int, int>  $weeklyOff
      * @param  array<int, string>  $holidays
      * @param  array<int, array{from: string, to: string}>  $leaves  approved leave only
@@ -41,11 +41,11 @@ final class AttendanceMath
             $date = $d->toDateString();
             $mark = $marks[$date] ?? null;
 
-            if ($d->lessThan($join) || ($end && $d->greaterThan($end))) {
+            if ($d->lessThan($join) || ($end && $d->greaterThan($end)) || self::within($date, $employee['away'] ?? [])) {
                 $status = 'none';
             } elseif (LeaveMath::isOff($date, $weeklyOff, $holidays)) {
                 $status = 'off';
-            } elseif (self::onLeave($date, $leaves)) {
+            } elseif (self::within($date, $leaves)) {
                 $status = 'leave';
             } elseif ($d->greaterThan($today)) {
                 $status = 'future';
@@ -67,10 +67,10 @@ final class AttendanceMath
         return ['days' => $days, 'totals' => $totals];
     }
 
-    private static function onLeave(string $date, array $leaves): bool
+    private static function within(string $date, array $periods): bool
     {
-        foreach ($leaves as $l) {
-            if ($date >= $l['from'] && $date <= $l['to']) {
+        foreach ($periods as $p) {
+            if ($date >= $p['from'] && $date <= $p['to']) {
                 return true;
             }
         }

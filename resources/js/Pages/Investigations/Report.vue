@@ -3,6 +3,7 @@ import { Head, Link } from '@inertiajs/vue3';
 import PageHeader from '@/Components/PageHeader.vue';
 import Icon from '@/Components/Icon.vue';
 import { useT } from '@/composables/useT';
+import { ageShort } from '@/lib/age';
 
 // The printed laboratory result or radiology report.
 const props = defineProps({ inv: Object, clinic: Object });
@@ -30,7 +31,7 @@ const print = () => window.print();
 
         <div class="small" style="margin-top:6px;display:flex;gap:30px;flex-wrap:wrap">
             <div>{{ t('lx_report_patient') }}<br><b>{{ pn(inv.patient) }}</b><br><span dir="ltr">{{ inv.patient.code }}</span></div>
-            <div v-if="inv.patient_full && inv.patient_full.age !== null">{{ t('lx_report_age') }}<br><b dir="ltr">{{ inv.patient_full.age }}</b></div>
+            <div v-if="inv.patient_full && inv.patient_full.age !== null">{{ t('lx_report_age') }}<br><b>{{ ageShort(t, inv.patient_full) }}</b></div>
             <div v-if="inv.ordered_by">{{ t('lx_report_ordered') }}<br><b>{{ inv.ordered_by }}</b></div>
             <div>{{ nm(inv) }}</div>
         </div>
@@ -56,6 +57,6 @@ const print = () => window.print();
 
         <div v-if="inv.comment" class="small" style="margin-top:18px;white-space:pre-wrap">{{ inv.comment }}</div>
         <div class="small" style="margin-top:26px">{{ t(isLab ? 'lx_report_by_lab' : 'lx_report_by_rad') }}: <b>{{ inv.released_by }}</b> · <span dir="ltr">{{ inv.released_at }}</span></div>
-        <div class="small" style="margin-top:10px;color:#52627C">{{ t('lx_report_footer') }}</div>
+        <div class="small" style="margin-top:10px;color:#52627C"><template v-if="isLab">{{ t('lx_report_flags') }} </template>{{ t('lx_report_footer') }}</div>
     </div>
 </template>

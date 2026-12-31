@@ -25,6 +25,11 @@ class TaxController extends Controller
         return in_array(auth()->user()->role, self::MANAGE, true);
     }
 
+    private function has(string $feature): bool
+    {
+        return auth()->user()->company->hasFeature($feature);
+    }
+
     /** A month somebody files or opens again: never a guess, or another month would be filed. */
     private const MONTH = ['required', 'string', 'regex:/^20\d{2}-(0[1-9]|1[0-2])$/'];
 
@@ -45,15 +50,16 @@ class TaxController extends Controller
         $u   = auth()->user();
         $id  = $u->company_id;
         [$y, $m] = $this->month($request);
-        $wht = $u->company->hasFeature('wht');
-        $tab = $request->query('tab') === 'wht' && $wht ? 'wht' : 'vat';
+        $wht = $this->has('wht');
+        $vat = $this->has('vat');
+        $tab = $wht && (! $vat || $request->query('tab') === 'wht') ? 'wht' : 'vat';
         $first = Carbon::create($y, $m, 1)->startOfDay();
 
         $payments = TaxPayment::query()->where('kind', $tab)->whereBetween('paid_on', [$first->toDateString(), $first->copy()->endOfMonth()->toDateString()])->orderByDesc('paid_on')->orderByDesc('id')->get()
             ->map(fn (TaxPayment $p) => ['id' => $p->id, 'number' => $p->number, 'date' => $p->paid_on->toDateString(), 'amount' => (float) $p->amount, 'paid_from' => $p->paid_from, 'reference' => $p->reference, 'status' => $p->status, 'void_reason' => $p->void_reason])->values();
 
         return Inertia::render('Tax/Index', [
-            'tab' => $tab, 'month' => $first->format('Y-m'), 'wht_on' => $wht, 'currency' => $u->company->currency, 'today' => today()->toDateString(),
+            'tab' => $tab, 'month' => $first->format('Y-m'), 'vat_on' => $vat, 'wht_on' => $wht, 'currency' => $u->company->currency, 'today' => today()->toDateString(),
             'vat' => $tab === 'vat' ? TaxService::vatMonth($id, $y, $m) : null,
             'wht' => $tab === 'wht' ? TaxService::withholding($id, $y, $m) : null,
             'filed' => TaxService::isFiled($id, $y, $m),
@@ -66,7 +72,7 @@ class TaxController extends Controller
 
     public function file(Request $request): RedirectResponse
     {
-        abort_unless($this->manage(), 403, __('errors.forbidden'));
+        abort_unless($this->manage() && $this->has('vat'), 403, __('errors.forbidden'));
         $request->validate(['month' => self::MONTH]);
         [$y, $m] = $this->month($request);
         TaxService::file(auth()->user(), $y, $m);
@@ -77,7 +83,7 @@ class TaxController extends Controller
 
     public function reopen(Request $request): RedirectResponse
     {
-        abort_unless(auth()->user()->role === 'owner', 403, __('errors.forbidden'));
+        abort_unless(auth()->user()->role === 'owner' && $this->has('vat'), 403, __('errors.forbidden'));
         $d = $request->validate(['month' => self::MONTH, 'reason' => ['required', 'string', 'min:3', 'max:255']]);
         [$y, $m] = $this->month($request);
         TaxService::reopen(auth()->user(), $y, $m);
@@ -96,7 +102,7 @@ class TaxController extends Controller
             'paid_on'   => ['required', ...FinancialRules::date()],
             'reference' => ['nullable', 'string', 'max:100'],
         ]);
-        abort_if($d['kind'] === 'wht' && ! auth()->user()->company->hasFeature('wht'), 403, __('errors.forbidden'));
+        abort_unless($this->has($d['kind']), 403, __('errors.forbidden'));
 
         $p = TaxService::pay(auth()->user(), $d['kind'], $d);
         Audit::record('tax.paid', "Paid {$p->amount} to the tax office ({$d['kind']}) {$p->number}", $p, ['amount' => (float) $p->amount, 'kind' => $d['kind']]);
@@ -116,6 +122,7 @@ class TaxController extends Controller
 
     public function excel(Request $request)
     {
+        abort_unless($this->has('vat'), 403, __('errors.forbidden'));
         $u = auth()->user();
         [$y, $m] = $this->month($request);
         $v = TaxService::vatMonth($u->company_id, $y, $m);

@@ -16,7 +16,6 @@ const resend = () => router.post('/verify-email/resend', { email: props.email ||
 <template>
     <Head :title="t('verify_email')" />
     <AuthShell>
-        <img class="logo" src="/images/logo.png" alt="Vero Clinic">
         <h1>{{ t('verify_email') }}</h1>
         <p class="sub">{{ t('verify_sub', { email: email || '' }) }}</p>
 

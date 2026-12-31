@@ -33,7 +33,7 @@ class BillController extends Controller
 
     private function supplierRow(Supplier $s, ?float $owed = null): array
     {
-        return ['id' => $s->id, 'name' => $s->name, 'name_ar' => $s->name_ar, 'phone' => $s->phone, 'owed' => $owed ?? $s->owed()];
+        return ['id' => $s->id, 'name' => $s->name, 'name_ar' => $s->name_ar, 'phone' => $s->phone, 'tax_number' => $s->tax_number, 'owed' => $owed ?? $s->owed()];
     }
 
     /** Every supplier we deal with, with what my branches owe him. */
@@ -71,12 +71,13 @@ class BillController extends Controller
 
                 return \App\Support\ListExport::send($request, 'suppliers', $t('px_suppliers'), [$t('px_col_supplier'), $t('px_s_phone'), $t('px_owed')], $rows, [], [30, 18, 16]);
             }
+            $of = Branches::column($ar, $t('fa_shared'));
             $rows = $bills->limit(\App\Support\ListExport::LIMIT)->get()->map(fn (SupplierBill $b) => [
                 $b->number, $b->bill_date->toDateString(), $b->due_date?->toDateString() ?? '', $ar && $b->supplier?->name_ar ? $b->supplier->name_ar : (string) $b->supplier?->name,
-                \App\Support\ListExport::n($b->payable), \App\Support\ListExport::n($b->paid_amount), \App\Support\ListExport::n($b->balance()), $t('px_st_'.$b->payStatus()),
+                \App\Support\ListExport::n($b->payable), \App\Support\ListExport::n($b->paid_amount), \App\Support\ListExport::n($b->balance()), $t('px_st_'.$b->payStatus()), ...$of($b->branch_id),
             ])->all();
 
-            return \App\Support\ListExport::send($request, 'bills', $t('px_bills_title'), [$t('px_col_bill'), $t('au_col_date'), $t('px_col_due'), $t('px_col_supplier'), $t('px_col_payable'), $t('px_col_paid'), $t('px_col_balance'), $t('px_col_status')], $rows, [], [20, 14, 14, 30, 14, 14, 14, 12]);
+            return \App\Support\ListExport::send($request, 'bills', $t('px_bills_title'), [$t('px_col_bill'), $t('au_col_date'), $t('px_col_due'), $t('px_col_supplier'), $t('px_col_payable'), $t('px_col_paid'), $t('px_col_balance'), $t('px_col_status'), ...($of(null) ? [$t('px_f_branch')] : [])], $rows, [], [20, 14, 14, 30, 14, 14, 14, 12, 18]);
         }
 
         $yesterday = today()->subDay()->toDateString();
@@ -100,21 +101,32 @@ class BillController extends Controller
         ]);
     }
 
-    public function storeSupplier(Request $request): RedirectResponse
+    private function supplierData(Request $request, ?Supplier $supplier = null): array
     {
-        $user = auth()->user();
-        $d = $request->validate([
-            'name'       => ['required', 'string', 'max:150', Rule::unique('suppliers', 'name')->where('company_id', $user->company_id)],
+        return $request->validate([
+            'name'       => ['required', 'string', 'max:150', Rule::unique('suppliers', 'name')->where('company_id', auth()->user()->company_id)->ignore($supplier?->id)],
             'name_ar'    => ['nullable', 'string', 'max:150'],
             'phone'      => ['nullable', 'string', 'max:40'],
             'tax_number' => ['nullable', 'string', 'max:40'],
         ]);
+    }
 
-        $supplier = Supplier::create($d + ['company_id' => $user->company_id]);
+    public function storeSupplier(Request $request): RedirectResponse
+    {
+        $supplier = Supplier::create($this->supplierData($request) + ['company_id' => auth()->user()->company_id]);
 
         Audit::record('supplier.created', "Added the supplier {$supplier->name}", $supplier, []);
 
         return back()->with('success', __('ui.px_supplier_saved'));
+    }
+
+    public function updateSupplier(Request $request, Supplier $supplier): RedirectResponse
+    {
+        $supplier->update($this->supplierData($request, $supplier));
+
+        Audit::record('supplier.updated', "Changed the supplier {$supplier->name}", $supplier, []);
+
+        return back()->with('success', __('ui.px_supplier_changed'));
     }
 
     public function supplier(Supplier $supplier): Response
@@ -145,6 +157,7 @@ class BillController extends Controller
             'categories' => ExpenseCategory::query()->where('is_active', true)->orderBy('id')->get(['id', 'name', 'name_ar']),
             'branch_list'   => Branches::choices(),
             'branch'     => PayablesService::branchFor($user),
+            'all_branches' => Branches::current() === 0 && Branches::choices()->count() > 1,
             'currency'   => $company->currency,
             'today'      => today()->toDateString(),
             'vat'        => ['on' => $company->hasFeature('vat'), 'rate' => (float) $company->setting('vat_rate')],
@@ -187,13 +200,16 @@ class BillController extends Controller
     public function show(SupplierBill $bill): Response
     {
         $user = auth()->user();
+        $branches = Branches::choices();
         $bill->load(['supplier:id,name,name_ar', 'lines.category:id,name,name_ar', 'payments']);
 
         return Inertia::render('Bills/Show', [
             'bill' => [
                 'id' => $bill->id, 'number' => $bill->number, 'ref' => $bill->supplier_ref, 'date' => $bill->bill_date->toDateString(), 'due' => $bill->due_date?->toDateString(), 'supplier' => $bill->supplier?->only(['id', 'name', 'name_ar']),
+                'shared' => $bill->branch_id === null && ! $bill->is_opening,
                 'net' => (float) $bill->net, 'vat_rate' => (float) $bill->vat_rate, 'vat' => (float) $bill->vat, 'wht_rate' => (float) $bill->wht_rate, 'wht' => (float) $bill->wht,
-                'payable' => (float) $bill->payable, 'paid' => (float) $bill->paid_amount, 'balance' => $bill->balance(), 'status' => $bill->payStatus(), 'notes' => $bill->notes,
+                'payable' => (float) $bill->payable, 'paid' => (float) $bill->paid_amount, 'balance' => $bill->balance(), 'status' => $bill->payStatus(),
+                'notes' => $bill->is_opening || $bill->fixed_asset_id ? null : $bill->notes,     // on those two the program wrote it
                 'cancel_reason' => $bill->cancel_reason, 'has_receipt' => $bill->receipt_path !== null, 'entry_id' => $bill->journal_entry_id,
                 'asset' => $bill->fixed_asset_id ? \App\Models\FixedAsset::query()->inMyBranch()->whereKey($bill->fixed_asset_id)->first(['id', 'code', 'name', 'name_ar']) : null,
                 'plan' => $bill->plan(),
@@ -210,6 +226,8 @@ class BillController extends Controller
                 'cash' => round(CashBalance::ledger($user->company_id, $bill->branch_id ?: PayablesService::branchFor($user), '1000'), 2),
                 'bank' => round(CashBalance::ledger($user->company_id, null, '1010'), 2),
             ],
+            'pay_branches' => $bill->branch_id === null && $branches->count() > 1     // no branch of its own: the cash of which one?
+                ? $branches->map(fn ($b) => $b->only(['id', 'name', 'name_ar']) + ['cash' => round(CashBalance::ledger($user->company_id, $b->id, '1000'), 2)])->values() : [],
             'can_pay'  => $this->mayPay(),
         ]);
     }
@@ -224,6 +242,7 @@ class BillController extends Controller
             'paid_from' => ['required', Rule::in(['cash', 'bank'])],
             'paid_on'   => ['required', ...FinancialRules::date()],
             'reference' => ['nullable', 'string', 'max:100'],
+            'branch_id' => ['nullable', 'integer', ...Branches::rule($user->company_id)],
         ]);
 
         $payment = PayablesService::payBill($bill, $user, $d);

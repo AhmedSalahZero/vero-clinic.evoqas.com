@@ -661,4 +661,100 @@ class ReportsTest extends TestCase
         $this->signIn(UserRole::Cashier);
         $this->get('/reports/revenue?export=xlsx')->assertForbidden();
     }
+
+    /** Dr. Layla belongs to the first branch and also treats in Heliopolis: 40% of 1,000 there is 400, 40% of 500 here is 200. */
+    public function test_the_commission_of_one_branch_is_what_its_invoices_gave(): void
+    {
+        $here  = Branch::query()->where('company_id', $this->company->id)->orderBy('id')->firstOrFail();
+        $helio = Branch::factory()->create(['company_id' => $this->company->id, 'name' => 'Heliopolis', 'code' => 'HEL']);
+        $layla = $this->doctor('Dr. Layla');
+        $layla->update(['branch_id' => $here->id]);
+        $this->terms($layla);
+        $this->ownerWithShift();
+        foreach ([[$here, 500], [$helio, 1000]] as [$branch, $price]) {
+            $invoice = $this->doctorsInvoice($layla, [[$this->service($price), 1]]);
+            $this->collect($invoice, $price);
+            $invoice->update(['branch_id' => $branch->id]);
+        }
+        $this->runCommissions()->assertSessionHasNoErrors();
+
+        foreach ([['all', 600], [$here->id, 200], [$helio->id, 400]] as [$branch, $expected]) {
+            $this->again();
+            $query = "from=2026-11-01&to=2026-11-30&branch={$branch}";
+            $this->assertEquals($expected, $this->kpi($this->report('people', $query), 'commissions')['value'], "people, {$branch}");
+            $row = collect($this->block($this->report('doctors', $query), 'doctor_table')['rows'])->firstWhere('name', 'Dr. Layla');
+            $this->assertEquals($expected, $row['commission'], "doctors, {$branch}");
+        }
+    }
+
+    /** An invoice of Heliopolis for Dr. Layla of the first branch, with a commission of 400. */
+    private function laylaInHeliopolis(string $invoiced): array
+    {
+        $here  = Branch::query()->where('company_id', $this->company->id)->orderBy('id')->firstOrFail();
+        $helio = Branch::factory()->create(['company_id' => $this->company->id, 'name' => 'Heliopolis', 'code' => 'HEL']);
+        $layla = $this->doctor('Dr. Layla');
+        $layla->update(['branch_id' => $here->id]);
+        $this->terms($layla);
+        $this->ownerWithShift();
+        $invoice = $this->doctorsInvoice($layla, [[$this->service(1000), 1]]);
+        $this->collect($invoice, 1000);
+        $invoice->update(['branch_id' => $helio->id, 'invoice_date' => $invoiced]);
+        $this->runCommissions()->assertSessionHasNoErrors();
+
+        return [$helio, $layla];
+    }
+
+    private function commissionIn(string $tab): float
+    {
+        $this->again();
+
+        return (float) $this->kpi($this->report($tab, 'from=2026-11-01&to=2026-11-30'), 'commissions')['value'];
+    }
+
+    public function test_a_doctor_reads_all_the_commission_he_earned_in_any_branch(): void
+    {
+        [, $layla] = $this->laylaInHeliopolis('2026-11-02');
+        $this->actingAs($layla->fresh());
+        $this->assertSame(400.0, $this->commissionIn('doctors'));
+    }
+
+    public function test_the_two_reports_agree_on_the_commission_of_a_branch(): void
+    {
+        [$helio, $layla] = $this->laylaInHeliopolis('2026-10-20');                                  // invoiced in October, added in November
+        $owner = auth()->user();
+        $this->actingAs($this->makeUser(UserRole::Accountant, $this->company, ['branch_id' => $helio->id]));
+        $this->assertSame([400.0, 400.0], [$this->commissionIn('people'), $this->commissionIn('doctors')]);
+
+        // he stops being a doctor: what he earned stays in both, and his name on the Doctors page
+        $layla->update(['role' => 'nurse']);
+        $this->actingAs($owner);
+        $this->again();
+        $this->post("/doctors/{$layla->id}/pay", ['amount' => 400, 'paid_from' => 'cash', 'paid_on' => '2026-11-02'])->assertSessionHasNoErrors();
+        $this->assertSame([400.0, 400.0], [$this->commissionIn('people'), $this->commissionIn('doctors')]);
+        $this->again();
+        $this->assertSame('Dr. Layla', $this->get('/doctors')->viewData('page')['props']['tiles']['top']['name']);
+    }
+
+    /** She works in both branches and belongs to none: 40% of 500 here is 200, 40% of 1,000 in Heliopolis is 400. */
+    public function test_a_doctor_without_a_branch_reads_the_branch_that_was_picked(): void
+    {
+        $here  = Branch::query()->where('company_id', $this->company->id)->orderBy('id')->firstOrFail();
+        $helio = Branch::factory()->create(['company_id' => $this->company->id, 'name' => 'Heliopolis', 'code' => 'HEL']);
+        $layla = $this->doctor('Dr. Layla');
+        $layla->update(['branch_id' => null]);
+        $this->terms($layla);
+        $this->ownerWithShift();
+        foreach ([[$here, 500], [$helio, 1000]] as [$branch, $price]) {
+            $invoice = $this->doctorsInvoice($layla, [[$this->service($price), 1]]);
+            $this->collect($invoice, $price);
+            $invoice->update(['branch_id' => $branch->id]);
+        }
+        $this->runCommissions()->assertSessionHasNoErrors();
+
+        $this->actingAs($layla->fresh());
+        foreach (['all' => 600, $here->id => 200, $helio->id => 400] as $branch => $expected) {
+            $this->again();
+            $this->assertEquals($expected, $this->kpi($this->report('doctors', "from=2026-11-01&to=2026-11-30&branch={$branch}"), 'commissions')['value'], (string) $branch);
+        }
+    }
 }

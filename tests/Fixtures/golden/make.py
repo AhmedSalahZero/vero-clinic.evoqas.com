@@ -477,12 +477,22 @@ def expense(at, who, key, category, account, amount, branch, paid_from, vat=Fals
     expenses[key] = {'entry': e, 'net': D(amount), 'vat': v, 'status': 'posted', 'date': today(), 'account': account, 'branch': branch}
 
 
+def shared_expense(at, who, key, category, account, amount, cash_of):
+    """EXP: a cost of the whole clinic belongs to no branch, and the cash still leaves one. What is between the two passes through 2000."""
+    ev(at, who, 'expense', key=key, category=category, net=amount, branch=None, cash_branch=cash_of, paid_from='cash', vat=False)
+    cost = post(today(), None, [(account, amount, 0), ('2000', 0, amount)])
+    paid = post(today(), cash_of, [('2000', amount, 0), ('1000', 0, amount)])
+    expenses[key] = {'entry': cost, 'paid': paid, 'net': D(amount), 'vat': Decimal(0), 'status': 'posted', 'date': today(), 'account': account, 'branch': None}
+
+
 def void_expense(at, who, key, returned=False):
     """returned: EXP "Corrections": the money of a closed drawer came back to the safe, so cash goes up and nothing is short any more."""
     ev(at, who, 'void_expense', key=key, **({'money': 'returned'} if returned else {}))
     x = expenses[key]
     x['status'] = 'voided'
     undo(x['entry'])
+    if 'paid' in x:
+        undo(x['paid'])
     if returned:
         post(today(), x['branch'], [('1000', x['net'] + x['vat'], 0), ('5910', 0, x['net'] + x['vat'])])
 
@@ -532,6 +542,23 @@ def void_tax(at, who, key):
     undo(p['entry'])
 
 
+MOVES = {     # EXP "Cash and bank": the account that goes up (or the debt that goes down), and the one the money leaves
+    'to_bank': lambda place: ('1010', '1000'), 'owner_out': lambda place: ('3200', place), 'insurance': lambda place: ('2210', place),
+}
+movements = OrderedDict()
+
+
+def movement(at, who, key, kind, amount, branch, place):
+    ev(at, who, 'move_money', key=key, kind=kind, amount=amount, branch=branch, place=place)
+    up, down = MOVES[kind]('1000' if place == 'cash' else '1010')
+    movements[key] = post(today(), branch, [(up, amount, 0), (down, 0, amount)])
+
+
+def void_movement(at, who, key):
+    ev(at, who, 'void_movement', key=key)
+    undo(movements[key])
+
+
 # ── equipment (FA) ───────────────────────────────────────────────────────
 
 COST = {'medical': '1300', 'furniture': '1310'}
@@ -548,14 +575,14 @@ def asset(at, who, key, branch, category, cost, years, source, salvage=0, accumu
     paid = D(cost) if funding == 'paid' else D(down)
     out = {'cash': '1000', 'bank': '1010', 'owner': '3100', None: '1010'}[paid_from]
     rest = D(cost) - paid
-    a['entry'] = post(today(), branch, [(COST[category], cost, 0), (out, 0, paid), ('2000' if funding == 'credit' else '2500', 0, rest)])
+    a['entry'] = post(today(), branch or A, [(COST[category], cost, 0), (out, 0, paid), ('2000' if funding == 'credit' else '2500', 0, rest)])
     if funding == 'credit':
         parts = [(d, r2(rest * D(v) / 100) if mode == 'percent' else D(v)) for mode, v, d in plan]
         assert sum(p[1] for p in parts) == rest
         bills[key] = {'supplier': supplier, 'owed': rest, 'paid': Decimal(0), 'plan': parts, 'status': 'posted', 'entry': None, 'vat': Decimal(0), 'wht': Decimal(0), 'date': today(), 'branch': branch, 'pays': {}}
     if funding == 'loan':
         assert sum(D(p) for _, p, _ in rows) == rest
-        loans[key] = {'lender': lender, 'rows': [{'due': d, 'principal': D(p), 'interest': D(i), 'paid': None} for d, p, i in rows], 'branch': branch, 'principal': rest}
+        loans[key] = {'lender': lender, 'rows': [{'due': d, 'principal': D(p), 'interest': D(i), 'paid': None} for d, p, i in rows], 'branch': branch or A, 'shared': branch is None, 'principal': rest}
 
 
 def remove_asset(at, who, key):
@@ -567,11 +594,15 @@ def remove_asset(at, who, key):
 def repay_loan(at, who, key, n, paid_from):
     ev(at, who, 'repay_loan', key=key, row=n, paid_from=paid_from)
     row = loans[key]['rows'][n]
-    row['paid'] = post(today(), loans[key]['branch'], [('2500', row['principal'], 0), ('5370', row['interest'], 0), ('1000' if paid_from == 'cash' else '1010', 0, row['principal'] + row['interest'])])
+    shared = loans[key]['shared']                                                          # FA: the interest of a shared asset is a cost of no branch, through 2000
+    row['cost'] = post(today(), None, [('5370', row['interest'], 0), ('2000', 0, row['interest'])]) if shared else None
+    row['paid'] = post(today(), loans[key]['branch'], [('2500', row['principal'], 0), ('2000' if shared else '5370', row['interest'], 0), ('1000' if paid_from == 'cash' else '1010', 0, row['principal'] + row['interest'])])
 
 
 def void_repayment(at, who, key, n):
     ev(at, who, 'void_repayment', key=key, row=n)
+    if loans[key]['rows'][n]['cost']:
+        undo(loans[key]['rows'][n]['cost'])
     undo(loans[key]['rows'][n]['paid'])
     loans[key]['rows'][n]['paid'] = None
 
@@ -584,7 +615,10 @@ def dispose(at, who, key, method, proceeds=0, to=None):
     result = D(proceeds) - (a['cost'] - worn)
     a['status'] = 'disposed'
     a['proceeds'], a['result'], a['sold_on'] = D(proceeds), result, today()
-    post(today(), a['branch'], [('1390', worn, 0), ('1000' if to == 'cash' else '1010', proceeds, 0), ('5940', max(-result, 0), 0), (COST[a['category']], 0, a['cost']), ('4110', 0, max(result, 0))])
+    apart = a['branch'] is None and to == 'cash'                                            # FA: a shared asset: the cash is of the branch that got it, the loss of none
+    if apart:
+        post(today(), A, [('1000', proceeds, 0), ('2000', 0, proceeds)])
+    post(today(), a['branch'], [('1390', worn, 0), ('2000' if apart else '1000' if to == 'cash' else '1010', proceeds, 0), ('5940', max(-result, 0), 0), (COST[a['category']], 0, a['cost']), ('4110', 0, max(result, 0))])
 
 
 depreciation = []
@@ -1094,6 +1128,7 @@ asset('2035-12-03 09:00', 'owner', 'laser_machine', A, 'medical', 60000, 5, 'pur
       rows=[('2035-12-20', 10000, 400), ('2036-01-20', 20000, 300), ('2036-02-20', 20000, 150.5)])
 asset('2035-12-03 09:10', 'accountant', 'chairs', B, 'furniture', 3600, 3, 'purchase', funding='credit', paid_from='cash', down=600, supplier='furnco', plan=[('percent', 40, '2035-12-20'), ('percent', 60, '2036-01-20')])
 asset('2035-12-03 09:20', 'accountant', 'tv', A, 'furniture', 900, 3, 'purchase', paid_from='owner')
+asset('2035-12-03 09:25', 'owner', 'server', None, 'furniture', 6000, 5, 'purchase', funding='loan', paid_from='bank', down=1000, lender='Delta Bank', rows=[('2035-12-20', 5000, 60)])
 asset('2035-12-03 09:30', 'accountant', 'mistake', A, 'furniture', 1000, 2, 'purchase', paid_from='cash')
 invoice('2035-12-03 10:00', 'cashier_a', 'I7', 'basma', A, [('laser', 1), ('consult', 1)], doctor='layla')
 collect('2035-12-03 10:05', 'cashier_a', 'R8', 'I7', 'cash', 318)
@@ -1157,6 +1192,9 @@ invoices['I12'] = work_out({**blank, 'patient_name': 'adam', 'branch': A, 'date'
 issue_it('2035-12-08 11:45', 'cashier_a', 'I12')
 collect('2035-12-08 11:50', 'cashier_a', 'R16', 'I12', 'cash', 530)
 expense('2035-12-09 10:00', 'accountant', 'E3', 'Marketing', '5320', 450.55, B, 'bank')
+shared_expense('2035-12-09 10:05', 'owner', 'E5', 'Marketing', '5320', 600, A)          # an ad for both branches, from the cash of maadi
+shared_expense('2035-12-09 10:06', 'owner', 'E6', 'Marketing', '5320', 75, B)           # typed by mistake
+void_expense('2035-12-09 10:07', 'owner', 'E6')
 
 attendance('2035-12-10 08:00', 'nora', '2035-12-09', absent=True)
 # the insurers
@@ -1187,6 +1225,9 @@ claim_pay('2035-12-20 09:00', 'accountant', 'CL2', 'G4', 1129, withheld=12)
 expire_package('2035-12-20 09:30', 'owner', 'P2')
 repay_loan('2035-12-20 10:00', 'accountant', 'laser_machine', 0, 'bank')
 void_repayment('2035-12-20 11:00', 'accountant', 'laser_machine', 0)
+repay_loan('2035-12-20 11:10', 'owner', 'server', 0, 'bank')                           # for both branches
+void_repayment('2035-12-20 11:20', 'owner', 'server', 0)
+repay_loan('2035-12-20 11:30', 'owner', 'server', 0, 'bank')
 pay_tax('2035-12-20 12:00', 'accountant', 'T1', 'vat', 100, 'bank')
 repay_loan('2035-12-21 10:00', 'accountant', 'laser_machine', 0, 'bank')
 void_tax('2035-12-21 12:00', 'accountant', 'T1')
@@ -1197,14 +1238,18 @@ pay_bill('2035-12-22 11:00', 'accountant', 'chairs', 'Y4', 1000, 'bank')
 give_back('2035-12-22 12:00', 'cashier_a', 'F2', 'farah', 'cash', 400)
 invoice('2035-12-23 10:00', 'cashier_a', 'I13', 'farah', A, [('consult', 1)])
 collect('2035-12-23 10:05', 'cashier_a', 'R17', 'I13', use_credit=500)
+movement('2035-12-23 11:00', 'manager', 'MV1', 'to_bank', 400, A, 'cash')
+void_movement('2035-12-24 09:00', 'manager', 'MV1')
 dispose('2035-12-24 10:00', 'accountant', 'desks', 'sold', 4800, 'cash')
 dispose('2035-12-24 11:00', 'accountant', 'printer', 'scrapped')
+dispose('2035-12-24 11:10', 'owner', 'server', 'sold', 5200, 'cash')                     # 6,000 in the books: a loss of 800 of no branch
 run_commissions('2035-12-28 10:00', 'accountant')
 cancel_commission('2035-12-28 11:00', 'accountant', 'layla')
 run_commissions('2035-12-29 10:00', 'accountant', 'layla')
 pay_doctor('2035-12-29 11:00', 'accountant', 'DP1', 'layla', 500, 'cash')
 void_doctor('2035-12-30 09:00', 'accountant', 'DP1')
 pay_doctor('2035-12-30 10:00', 'accountant', 'DP2', 'layla', 600, 'bank')
+movement('2035-12-30 10:30', 'accountant', 'MV2', 'owner_out', 750.25, A, 'bank')
 # an entry with no document: no screen makes one, so it is put in the books directly, then undone from the auditor's page
 ev('2035-12-30 11:00', 'owner', 'manual_entry', key='M1', lines=[['5900', 80, 0], ['2400', 0, 80]])
 e = post('2035-12-30', None, [('5900', 80, 0), ('2400', 0, 80)])
@@ -1224,6 +1269,7 @@ payroll_post('2035-12-31 19:20', {'nora': 500})
 payroll_pay('2035-12-31 19:30', 'W1', ['nora', 'tarek'], 'bank')
 payroll_void('2035-12-31 19:40', 'W1')
 payroll_pay('2035-12-31 19:50', 'W2', ['nora'], 'bank')
+movement('2035-12-31 19:55', 'accountant', 'MV3', 'insurance', 1000, A, 'cash')           # of the 2,380 held back for nora: 11% and 18.75% of 8,000
 depreciate('2035-12-31 20:00', 'accountant', '2035-12')
 cancel_depreciation('2035-12-31 20:10', 'accountant')
 depreciate('2035-12-31 20:20', 'accountant', '2035-12')

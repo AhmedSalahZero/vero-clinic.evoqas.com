@@ -25,6 +25,7 @@ use App\Models\Invoice;
 use App\Models\LeaveRequest;
 use App\Models\Loan;
 use App\Models\LoanInstallment;
+use App\Models\MoneyMovement;
 use App\Models\PackageSession;
 use App\Models\Patient;
 use App\Models\PatientPackage;
@@ -157,7 +158,7 @@ trait FillsBranches
             Invoice::class => $invoice,
             Payment::class => $this->row(Payment::class, $b + ['type' => 'payment', 'patient_id' => $patient->id, 'invoice_id' => $invoice->id, 'shift_id' => $shift->id, 'method' => 'cash', 'currency' => 'EGP', 'amount' => 100, 'cleared' => 100, 'paid_at' => now()]),
             CreditNote::class => $this->row(CreditNote::class, $b + ['invoice_id' => $invoice->id, 'patient_id' => $patient->id, 'credit_date' => '2026-11-02', 'total' => 50, 'patient_total' => 50, 'reason' => 'Test']),
-            Alert::class => $this->row(Alert::class, $b + ['kind' => 'cash_variance', 'severity' => 'danger', 'data' => ['shift' => $shift->number, 'cashier' => $cashier->name, 'variance' => -20]]),
+            Alert::class => $this->row(Alert::class, $b + ['kind' => 'cash_variance', 'severity' => 'danger', 'data' => ['number' => $shift->number, 'cashier' => $cashier->name, 'variance' => -20]]),
             Claim::class => $claim,
             ClaimPayment::class => $this->row(ClaimPayment::class, ['claim_id' => $claim->id, 'method' => 'transfer', 'received_on' => '2026-11-02', 'gross' => 100, 'net' => 100]),
             Appointment::class => Appointment::factory()->create(['company_id' => $this->company->id, 'patient_id' => $patient->id, 'doctor_id' => $doctor->id] + $b),
@@ -178,6 +179,7 @@ trait FillsBranches
             FixedAsset::class => $this->row(FixedAsset::class, $b + ['name' => "Device {$branch->name}", 'purchase_date' => '2026-10-01', 'cost' => 1200, 'life_months' => 12, 'start_month' => '2026-10']),
             LoanInstallment::class => $this->row(LoanInstallment::class, ['loan_id' => $loan->id, 'sequence' => 1, 'due_date' => '2026-11-01', 'principal' => 1000]),
             Expense::class => $this->row(Expense::class, $b + ['expense_date' => '2026-11-02', 'category_id' => $category->id, 'description' => "Rent {$branch->name}", 'net' => 200, 'total' => 200, 'paid_from' => 'cash', 'receipt_path' => self::FILE]),
+            MoneyMovement::class => $this->row(MoneyMovement::class, $b + ['kind' => 'to_bank', 'moved_on' => '2026-11-02', 'amount' => 100, 'place' => 'cash', 'status' => 'posted']),
             SupplierBill::class => $bill,
             SupplierPayment::class => $this->row(SupplierPayment::class, $b + ['supplier_bill_id' => $bill->id, 'paid_on' => '2026-11-02', 'amount' => 100, 'paid_from' => 'cash']),
             Supplier::class => $supplier,

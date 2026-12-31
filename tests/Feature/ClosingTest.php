@@ -456,4 +456,39 @@ class ClosingTest extends TestCase
         $this->actingAs($this->makeUser(UserRole::Accountant, $other));
         $this->get("/auditor/closing/adjustments/{$adj->id}")->assertNotFound();
     }
+
+    // ── which month the page opens on ───────────────────────────────────
+
+    private function opensOn(string $query = ''): array
+    {
+        $p = $this->get('/month-end'.$query)->assertOk()->viewData('page')['props'];
+
+        return [$p['year'], $p['selected']];
+    }
+
+    public function test_the_page_opens_on_the_first_open_month_the_organization_has_entries_in(): void
+    {
+        $this->signIn(UserRole::Owner);
+        $this->assertSame([2026, '2026-01'], $this->opensOn(), 'nothing recorded yet: the oldest open month, as before');
+
+        // Another organization that began in March does not count.
+        JournalEntry::withoutGlobalScopes()->create(['company_id' => $this->makeCompany()->id, 'date' => '2026-03-01', 'memo' => 'Theirs']);
+        $this->assertSame([2026, '2026-01'], $this->opensOn());
+
+        $this->post_('2026-09-05', [['1010', 5000, 0], ['3000', 0, 5000]]);
+        $this->assertSame([2026, '2026-09'], $this->opensOn());
+        $this->assertSame([2026, '2026-02'], $this->opensOn('?year=2026&month=2026-02'), 'the month asked for wins');
+    }
+
+    public function test_in_january_the_page_opens_on_the_year_that_still_has_to_be_closed(): void
+    {
+        $this->signIn(UserRole::Owner);
+        $this->post_('2026-10-05', [['1010', 5000, 0], ['3000', 0, 5000]]);
+        Carbon::setTestNow('2027-01-12 10:00:00');
+
+        $this->assertSame([2026, '2026-10'], $this->opensOn());
+        $this->assertSame([2025, '2025-12'], $this->opensOn('?month=2025-12'));
+        $this->assertSame([2027, '2027-01'], $this->opensOn('?year=2027'));
+        $this->assertSame([2026, '2026-10'], $this->opensOn('?year=abc'));
+    }
 }

@@ -1,3 +1,4 @@
+import './lib/cameBack';
 import '../css/app.css';
 
 // Fonts are bundled (no internet needed): IBM Plex Sans for English, IBM Plex Sans Arabic for Arabic.

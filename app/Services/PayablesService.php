@@ -17,6 +17,7 @@ use App\Support\NegativeGuard;
 use App\Support\Numbering;
 use App\Support\PayablesMath;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -26,6 +27,8 @@ use Illuminate\Validation\ValidationException;
  *    (dated the day of the correction, D-1) and keeps everything visible.
  *  · Cash and bank never go negative (D-7): a payment must fit in the balance of the account it is paid from ON ITS DATE and must not push
  *    any later day below zero. The drawer is that branch's cash; the bank is shared by the branches.
+ *  · A cost of the whole clinic has no branch, but cash always leaves a real one, and an entry has one branch. So such an expense paid in cash
+ *    posts two entries: the cost without a branch against suppliers (2000), and suppliers against the cash of the branch that paid.
  */
 class PayablesService
 {
@@ -55,6 +58,27 @@ class PayablesService
         $branch = $asked ?: (Branches::current() ?: ($by->branch_id ?: null));
 
         return $branch ?: (Branch::query()->orderBy('id')->value('id'));
+    }
+
+    /**
+     * Cash that pays for something of no branch, or comes in for it, is of a branch the person chooses: those to choose from, and the one that does it
+     * unless another is chosen (a branch that is switched off does not). None to choose from when there is one only.
+     *
+     * @return array{0: Collection<int, Branch>, 1: ?int}
+     */
+    public static function cashBranches(User $by, ?int $first = null): array
+    {
+        $open  = Branches::choices();
+        $payer = $first ?: self::branchFor($by);
+        $known = $open->contains('id', $payer);
+
+        return [$open->count() > 1 || ! $known ? $open : new Collection, $known ? $payer : $open->first()?->id];
+    }
+
+    /** Was the cost sent for the whole clinic, with no branch? Only with more than one branch, and not by a person tied to one. */
+    private static function forWholeClinic(User $by, array $d): bool
+    {
+        return array_key_exists('branch_id', $d) && empty($d['branch_id']) && ! $by->branch_id && Branch::withoutGlobalScopes()->where('company_id', $by->company_id)->count() > 1;
     }
 
     public static function vatRate(Company $company): float
@@ -117,7 +141,7 @@ class PayablesService
 
     // ── expenses ────────────────────────────────────────────────────────
 
-    /** @param array{expense_date: string, category_id: int, description: string, net: float, vat?: bool, paid_from: string, drawer?: ?string, branch_id?: ?int, receipt_path?: ?string, receipt_name?: ?string} $d the drawer: "safe" or the id of a shift */
+    /** @param array{expense_date: string, category_id: int, description: string, net: float, vat?: bool, paid_from: string, drawer?: ?string, branch_id?: ?int, cash_branch_id?: ?int, receipt_path?: ?string, receipt_name?: ?string} $d the drawer: "safe" or the id of a shift. A null branch_id: the whole clinic, and cash_branch_id is the branch whose cash paid */
     public static function recordExpense(User $by, array $d): Expense
     {
         $company = Company::query()->findOrFail($by->company_id);
@@ -132,7 +156,8 @@ class PayablesService
             Company::query()->whereKey($company->id)->lockForUpdate()->first();
 
             $category = self::category($company->id, (int) $d['category_id']);
-            $branch   = self::branchFor($by, $d['branch_id'] ?? null);
+            $shared   = self::forWholeClinic($by, $d);
+            $branch   = self::branchFor($by, $d[$shared ? 'cash_branch_id' : 'branch_id'] ?? null);     // the branch whose money pays
 
             AccountingPeriods::assertOpen($company->id, $date, 'expense_date');
             $shift = $from === 'cash' ? ExpenseDrawer::pick($by, $branch, $d['drawer'] ?? null, round($net + $vat, 2), $date) : null;
@@ -142,12 +167,25 @@ class PayablesService
             }
 
             $expense = Expense::withoutGlobalScopes()->create([
-                'company_id' => $company->id, 'branch_id' => $branch, 'expense_date' => $date->toDateString(), 'category_id' => $category->id, 'description' => $d['description'],
+                'company_id' => $company->id, 'branch_id' => $shared ? null : $branch, 'expense_date' => $date->toDateString(), 'category_id' => $category->id, 'description' => $d['description'],
                 'net' => $net, 'vat' => $vat, 'total' => round($net + $vat, 2), 'paid_from' => $from, 'shift_id' => $shift?->id, 'status' => 'posted', 'created_by' => $by->id,
                 'receipt_path' => $d['receipt_path'] ?? null, 'receipt_name' => $d['receipt_name'] ?? null,
             ] + self::nextNumber(Expense::class, 'EX', $company->id, $date));
 
-            $entry = JournalService::post($company->id, $date, "Expense {$expense->number} — {$category->name}: {$d['description']}", PayablesMath::expenseLines($category->account_code, $net, $vat, $gone ? 'shortage' : $from), $expense, $branch, $by->id, 'amount');
+            $memo = "Expense {$expense->number} — {$category->name}: {$d['description']}";
+            $total = round($net + $vat, 2);
+            $count = $gone ? ExpenseDrawer::countedApart($shift, $date) : null;         // another month than the count: the shortage is put right on that day, by an entry of its own
+            $place = $gone && ! $count ? 'shortage' : $from;
+            $post  = fn (Carbon $on, string $text, array $lines, ?int $where) => JournalService::post($company->id, $on, $text, $lines, $expense, $where, $by->id, 'amount');
+            if ($shared && $from === 'cash') {
+                $post($date, $memo, PayablesMath::billLines([$category->account_code => $net], $vat, 0, $total), null);
+                $entry = $post($date, "Payment of expense {$expense->number}", PayablesMath::paymentLines($total, $place), $branch);
+            } else {
+                $entry = $post($date, $memo, PayablesMath::expenseLines($category->account_code, $net, $vat, $place), $shared ? null : $branch);
+            }
+            if ($count) {
+                $entry = $post($count, "Cash over/short — shift {$shift->number}, explained by {$expense->number}", [['account' => '1000', 'debit' => $total, 'credit' => 0], ['account' => '5910', 'debit' => 0, 'credit' => $total]], $branch);
+            }
             $expense->update(['journal_entry_id' => $entry->id]);
 
             return $expense->refresh();
@@ -173,9 +211,15 @@ class PayablesService
                 throw ValidationException::withMessages(['money' => __('ui.px_void_money_needed')]);
             }
 
-            JournalService::reverse(JournalEntry::withoutGlobalScopes()->findOrFail($expense->journal_entry_id), "Expense {$expense->number} voided: {$reason}", $by->id, null, 'reason');
+            // the cost of the whole clinic and the shortage of a drawer may each be an entry of its own; the last one is the entry that moved the money
+            $entries = JournalEntry::withoutGlobalScopes()->where('company_id', $expense->company_id)->where('source_type', Expense::class)->where('source_id', $expense->id)
+                ->whereNull('reverses_id')->with('lines.account:id,code')->orderBy('id')->get();
+            [$back, $count] = ExpenseDrawer::takeBack($entries, $shift, $expense->journal_entry_id, $money);
+            foreach ($back as [$entry, $day]) {
+                JournalService::reverse($entry, "Expense {$expense->number} voided: {$reason}", $by->id, $day, 'reason');
+            }
             if ($shift && ! $shift->isOpen()) {
-                ExpenseDrawer::settleVoid($expense, $shift, $by, $money);
+                ExpenseDrawer::settleVoid($shift, $expense->journal_entry_id, (float) $expense->total, "expense {$expense->number}", $entries->firstWhere('id', $expense->journal_entry_id)->branch_id, $by, $money, $count);
             }
             $expense->update(['status' => 'voided', 'voided_at' => now(), 'voided_by' => $by->id, 'void_reason' => mb_substr($reason, 0, 255)]);
 
@@ -186,13 +230,14 @@ class PayablesService
     // ── supplier bills ──────────────────────────────────────────────────
 
     /**
-     * @param array{supplier_id: int, supplier_ref?: ?string, bill_date: string, due_date?: ?string, lines: array<int, array{category_id: int, description: string, amount: float}>, vat?: bool, wht?: bool, wht_rate?: ?float, notes?: ?string, branch_id?: ?int, receipt_path?: ?string, receipt_name?: ?string} $d
+     * @param array{supplier_id: int, supplier_ref?: ?string, bill_date: string, due_date?: ?string, lines: array<int, array{category_id: int, description: string, amount: float}>, vat?: bool, wht?: bool, wht_rate?: ?float, notes?: ?string, branch_id?: ?int, receipt_path?: ?string, receipt_name?: ?string} $d a null branch_id: the whole clinic
      */
     public static function recordBill(User $by, array $d): SupplierBill
     {
         $company = Company::query()->findOrFail($by->company_id);
         $date    = Carbon::parse($d['bill_date'])->startOfDay();
         self::assertNotFuture($date, 'bill_date');
+        OpeningBalanceService::assertNotBefore($company->id, $date, 'bill_date');
 
         return DB::transaction(function () use ($by, $d, $company, $date) {
             Company::query()->whereKey($company->id)->lockForUpdate()->first();
@@ -223,7 +268,7 @@ class PayablesService
             }
 
             AccountingPeriods::assertOpen($company->id, $date, 'bill_date');
-            $branch = self::branchFor($by, $d['branch_id'] ?? null);
+            $branch = self::forWholeClinic($by, $d) ? null : self::branchFor($by, $d['branch_id'] ?? null);
 
             $bill = SupplierBill::withoutGlobalScopes()->create([
                 'company_id' => $company->id, 'branch_id' => $branch, 'supplier_id' => $supplier->id, 'supplier_ref' => $d['supplier_ref'] ?? null, 'bill_date' => $date->toDateString(),
@@ -249,12 +294,12 @@ class PayablesService
      *
      * @param  array<int, array{due_date: string, amount: float}>  $plan
      */
-    public static function recordAssetBill(User $by, \App\Models\FixedAsset $asset, int $supplierId, float $amount, array $plan, int $entryId): SupplierBill
+    public static function recordAssetBill(User $by, \App\Models\FixedAsset $asset, int $supplierId, float $amount, array $plan, int $entryId, ?int $branchId = null): SupplierBill
     {
         $date = Carbon::parse($asset->purchase_date)->startOfDay();
 
         $bill = SupplierBill::withoutGlobalScopes()->create([
-            'company_id' => $asset->company_id, 'branch_id' => $asset->branch_id, 'supplier_id' => $supplierId, 'bill_date' => $date->toDateString(), 'due_date' => $plan[0]['due_date'] ?? null,
+            'company_id' => $asset->company_id, 'branch_id' => $asset->branch_id ?: ($branchId ?? self::branchFor($by)), 'supplier_id' => $supplierId, 'bill_date' => $date->toDateString(), 'due_date' => $plan[0]['due_date'] ?? null,
             'net' => round($amount, 2), 'vat_rate' => 0, 'vat' => 0, 'wht_rate' => 0, 'wht' => 0, 'payable' => round($amount, 2), 'paid_amount' => 0, 'status' => 'posted',
             'fixed_asset_id' => $asset->id, 'notes' => "{$asset->code} {$asset->name}", 'journal_entry_id' => $entryId, 'created_by' => $by->id,
         ] + self::nextNumber(SupplierBill::class, 'BL', $asset->company_id, $date));
@@ -322,7 +367,7 @@ class PayablesService
             }
 
             AccountingPeriods::assertOpen($bill->company_id, $date, 'paid_on');
-            $branch = $bill->branch_id ?: self::branchFor($by, $d['branch_id'] ?? null);   // a bill is paid by the branch it belongs to
+            $branch = $bill->branch_id ?: self::branchFor($by, $d['branch_id'] ?? null);   // a bill is paid by the branch it belongs to, one of the whole clinic by the branch that is chosen
             self::assertCanPay($bill->company_id, $d['paid_from'], $branch, $amount, $date, 'amount');
 
             $payment = SupplierPayment::withoutGlobalScopes()->create([

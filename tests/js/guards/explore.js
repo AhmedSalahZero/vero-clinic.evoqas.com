@@ -22,8 +22,8 @@ const formOf = (r) => {
 };
 
 const buttons = () => [...document.querySelectorAll('button, [role=button], a[href="#"]')].filter((b) => !b.disabled && !b.closest('.sidebar, .topbar, aside, header.top'));
-/** The same button in every row counts once: its data-test says what it is, or else its words without numbers. */
-const nameOf = (b) => `${b.className}|${(b.getAttribute('data-test') || `${b.getAttribute('title') ?? ''}|${b.textContent.trim()}`).replace(/[0-9A-Z]+-\d+|\d+/g, '#')}`.slice(0, 120);
+/** The same button in every row counts once: its data-test or data-act says what it is, or else its words without numbers. */
+const nameOf = (b) => `${b.className}|${(b.getAttribute('data-test') || b.getAttribute('data-act') || `${b.getAttribute('title') ?? ''}|${b.textContent.trim()}`).replace(/[0-9A-Z]+-\d+|\d+/g, '#')}`.slice(0, 120);
 
 /** The words written in a box => how many letters the box lets a person write. */
 const limits = new Map();
@@ -55,7 +55,8 @@ async function fill() {
 /** What the page did: writes its results into `found`: { form: the refused boxes whose message nobody can see }. */
 async function look(name, found) {
     await settle();
-    const sent = requests.find((r) => r.method !== 'GET' && formOf(r));
+    const forms = requests.filter((r) => r.method !== 'GET' && formOf(r));
+    const sent = forms.find((r) => r.inertia) ?? forms[0];                                        // a page that saves by itself also sends what was left on the way out
     if (!sent) return requests.some((r) => r.method !== 'GET');
     await settle();
     const text = textsOnScreen().join('\n');

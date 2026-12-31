@@ -96,6 +96,30 @@ class NavigationAndRolesTest extends TestCase
         }
     }
 
+    public function test_the_tax_screen_stays_while_vat_or_withholding_is_on(): void
+    {
+        $all = array_fill_keys(array_keys(config('clinic.features')), true);
+
+        foreach ([[true, true, true], [true, false, true], [false, true, true], [false, false, false]] as [$vat, $wht, $shown]) {
+            $company = $this->makeCompany(['features' => array_merge($all, ['vat' => $vat, 'wht' => $wht])]);
+            $owner   = $this->makeUser(UserRole::Owner, $company);
+            $case    = 'VAT '.($vat ? 'on' : 'off').', withholding '.($wht ? 'on' : 'off');
+
+            $this->assertSame($shown, Navigation::allows($owner, 'tax'), $case);
+            $this->assertSame($shown, in_array('tax', Navigation::assignableIds($company), true), $case);
+            $this->actingAs($owner)->get('/roles')->assertInertia(fn (Assert $p) => $p->where('groups',
+                fn ($groups) => collect($groups)->flatMap(fn ($g) => $g['items'])->firstWhere('id', 'tax')['off'] === ! $shown));
+        }
+    }
+
+    public function test_the_cash_and_bank_screen_is_for_the_owner_the_accountant_and_the_branch_manager(): void
+    {
+        foreach (UserRole::clinicRoles() as $role) {
+            $this->assertSame(in_array($role, ['owner', 'accountant', 'branch_manager'], true), in_array('money', $this->ids(UserRole::from($role)), true), $role);
+        }
+        $this->assertSame('/money', Navigation::href('money'));
+    }
+
     public function test_module_url_is_blocked_when_role_may_not_open_it(): void
     {
         $receptionist = $this->makeUser(UserRole::Receptionist);

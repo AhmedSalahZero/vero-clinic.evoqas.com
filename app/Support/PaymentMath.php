@@ -10,18 +10,30 @@ namespace App\Support;
  *            currency, it settles the amount at the INVOICE's rate and the difference is a realised exchange difference
  *  fx        received − cleared: positive is a gain, negative a loss
  *
+ * What is still due in another currency is rounded to its cents, so an amount equal to that settles exactly what is due, and
+ * the few piasters of rounding are exchange difference too (1,000 at 48.5 is USD 20.62, which is 1,000.07).
+ *
  * Example (agreed): invoiced USD 100 at 50 = 5,000; paid USD 100 at 52 = 5,200 → cleared 5,000, gain 200.
  */
 final class PaymentMath
 {
-    /** @return array{received: float, cleared: float, fx: float} */
-    public static function settle(float $amount, string $payCurrency, float $payRate, string $mainCurrency, string $invoiceCurrency, float $invoiceRate): array
+    /**
+     * @param ?float $due what is still due of the invoice, in the main currency
+     *
+     * @return array{received: float, cleared: float, fx: float}
+     */
+    public static function settle(float $amount, string $payCurrency, float $payRate, string $mainCurrency, string $invoiceCurrency, float $invoiceRate, ?float $due = null): array
     {
         $foreignPayment = $payCurrency !== $mainCurrency;
         $received       = $foreignPayment ? round($amount * $payRate, 2) : round($amount, 2);
 
         $sameForeign = $foreignPayment && $payCurrency === $invoiceCurrency;
-        $cleared     = $sameForeign ? round($amount * $invoiceRate, 2) : $received;
+        $rate        = $sameForeign ? $invoiceRate : $payRate;
+        $cleared     = $sameForeign ? round($amount * $rate, 2) : $received;
+
+        if ($foreignPayment && $due !== null && $rate > 0 && abs($amount - round($due / $rate, 2)) < 0.005) {
+            $cleared = round($due, 2);
+        }
 
         return ['received' => $received, 'cleared' => $cleared, 'fx' => round($received - $cleared, 2)];
     }

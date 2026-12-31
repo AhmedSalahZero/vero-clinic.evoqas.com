@@ -68,6 +68,10 @@ final class StatementExport
         }
         $pl[] = $total($t('st_net_profit'), $i['net_profit'], $ip['net_profit'] ?? 0, $cmp);
 
+        if ($d['branch']) {
+            array_push($pl, [], [$t('st_no_branch_note')]);
+        }
+
         // What we own and owe
         $b  = $d['balance']['current'];
         $bp = $d['balance']['prior'];

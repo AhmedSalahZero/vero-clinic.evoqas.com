@@ -23,7 +23,7 @@ class Navigation
                 if (! self::itemAllowed($item, $user)) {
                     continue;
                 }
-                if (isset($item['feature']) && empty($features[$item['feature']])) {
+                if (self::isOff($item, $features)) {
                     continue;
                 }
                 // "Branches" off means a single-branch clinic: nothing to switch.
@@ -50,6 +50,12 @@ class Navigation
         }
 
         return $groups;
+    }
+
+    /** Is this item hidden by the module switches? An item with several modules needs one of them on. */
+    public static function isOff(array $item, array $features): bool
+    {
+        return isset($item['feature']) && array_filter(array_intersect_key($features, array_flip((array) $item['feature']))) === [];
     }
 
     /** What the side menu shows: the same, without the screens that live inside another entry (the auditor's tabs). */
@@ -150,7 +156,7 @@ class Navigation
                     'icon' => $item['icon'],
                     'en'   => $item['en'],
                     'ar'   => $item['ar'],
-                    'off'  => isset($item['feature']) && empty($features[$item['feature']]),
+                    'off'  => self::isOff($item, $features),
                 ];
             }
 
@@ -242,6 +248,7 @@ class Navigation
         'bs'       => '/statements?tab=bs',
         'cf'       => '/statements?tab=cf',
         'expenses' => '/expenses',
+        'money'    => '/money',
         'payables' => '/bills',
         'orgs'     => '/platform/organizations',
         'subs'     => '/platform/subscriptions',

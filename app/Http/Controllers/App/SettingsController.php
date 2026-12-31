@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Branch;
 use App\Models\Company;
 use App\Models\JournalEntry;
+use App\Services\AppointmentBooking;
 use App\Services\Audit;
 use App\Support\SettingsRules;
 use Illuminate\Http\RedirectResponse;
@@ -69,8 +70,8 @@ class SettingsController extends Controller
         $company = auth()->user()->company;
 
         $data = $request->validate(SettingsRules::accounting() + [
-            'currency' => ['nullable', 'string', 'max:8'],
-        ]);
+            'currency' => SettingsRules::currency($this->hasPostings($company)),
+        ], SettingsRules::currencyMessages());
 
         $changes = [];
         $new = array_intersect_key($data, array_flip(SettingsRules::accountingKeys()));
@@ -140,7 +141,11 @@ class SettingsController extends Controller
             $branch->update(['is_active' => false]);
             Audit::record('branch.deactivated', "Deactivated branch {$branch->name}", $branch);
 
-            return back()->with('success', __('ui.branch_deactivated'));
+            $booked = AppointmentBooking::stillBookedIn($branch->id);
+
+            return $booked
+                ? back()->with('warning', __('ui.branch_deactivated').' '.__('ui.branch_still_booked', ['n' => $booked]))
+                : back()->with('success', __('ui.branch_deactivated'));
         }
 
         $branch->update(['is_active' => true]);

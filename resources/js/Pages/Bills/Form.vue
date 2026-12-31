@@ -9,12 +9,12 @@ import { useT } from '@/composables/useT';
 import { money } from '@/lib/format';
 import { billPayload, billTotals } from '@/lib/payables';
 
-const props = defineProps({ suppliers: Array, categories: Array, branch_list: Array, branch: Number, currency: String, today: String, vat: Object, wht: Object });
+const props = defineProps({ suppliers: Array, categories: Array, branch_list: Array, branch: Number, all_branches: Boolean, currency: String, today: String, vat: Object, wht: Object });
 const { t, nm } = useT();
 
 const blank = () => ({ category_id: '', description: '', amount: '' });
 const form = useForm({
-    supplier_id: '', supplier_ref: '', bill_date: props.today, due_date: '', lines: [blank()], vat: false, wht: false, wht_rate: props.wht.rate, notes: '', branch_id: props.branch, receipt: null,
+    supplier_id: '', supplier_ref: '', bill_date: props.today, due_date: '', lines: [blank()], vat: false, wht: false, wht_rate: props.wht.rate, notes: '', branch_id: props.all_branches ? '' : props.branch, receipt: null,
 });
 const totals = computed(() => billTotals(form.lines, { vatOn: form.vat, vatRate: props.vat.rate, whtOn: form.wht, whtRate: form.wht_rate }));
 const ready = computed(() => form.supplier_id && totals.value.net > 0 && form.lines.every((l) => Number(l.amount) <= 0 || (String(l.description).trim() !== '' && l.category_id)));
@@ -44,6 +44,7 @@ const err = (k) => form.errors[k];
                         <div v-if="adding" class="row" style="gap:8px;margin-top:8px"><input v-model="newName" class="inp" :placeholder="t('px_s_name')" :aria-label="t('px_s_name')" data-test="px-new-supplier-name"><button type="button" class="btn sm" data-test="px-new-supplier-save" @click="addSupplier">{{ t('save') }}</button></div><FieldError of="name" />
                         <div v-if="err('supplier_id')" class="err">{{ err('supplier_id') }}</div></div>
                     <div class="fld"><label>{{ t('px_bf_ref') }}</label><input v-model="form.supplier_ref" class="inp" dir="ltr"><FieldError of="supplier_ref" /></div>
+                    <div v-if="branch_list.length > 1" class="fld"><label>{{ t('px_f_branch') }}</label><select v-model="form.branch_id" class="inp" data-test="px-branch"><option value="">{{ t('fa_shared') }}</option><option v-for="b in branch_list" :key="b.id" :value="b.id">{{ nm(b) }}</option></select><FieldError of="branch_id" /></div>
                     <div class="fld"><label>{{ t('px_bf_date') }}</label><input v-model="form.bill_date" class="inp" type="date" dir="ltr" :max="today" data-test="px-bill-date"><div v-if="err('bill_date')" class="err">{{ err('bill_date') }}</div></div>
                     <div class="fld"><label>{{ t('px_bf_due') }}</label><input v-model="form.due_date" class="inp" type="date" dir="ltr" data-test="px-due"><div v-if="err('due_date')" class="err">{{ err('due_date') }}</div></div>
                 </div>

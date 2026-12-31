@@ -212,3 +212,13 @@ describe('an analysis report', () => {
         expect(spy).toHaveBeenCalled();
     });
 });
+
+describe('the staff report of one branch', () => {
+    it.each(['en', 'ar'])('says that costs without a branch are left out (%s)', async (lang) => {
+        const page = (one) => ({ report: { tab: 'people', from: '2026-11-01', to: '2026-11-02', prev: { from: '2026-10-30', to: '2026-10-31' }, blocks: [], ...one }, tabs: ['people'], filters: { from: '2026-11-01', to: '2026-11-02', branch: 1 }, branch_list: [], today: '2026-11-02', currency: 'EGP' });
+        ctx.locale = lang;
+        expect((await mount(Analysis, page({ one_branch: true }))).querySelector('[data-no-branch-note]').textContent).toBe(ui[lang].an_people_note);
+        reset();
+        expect((await mount(Analysis, page({}))).querySelector('[data-no-branch-note]')).toBeNull();
+    });
+});

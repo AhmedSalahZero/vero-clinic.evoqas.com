@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\DoctorLeave;
 use App\Models\User;
 use App\Rules\Day;
+use App\Services\AppointmentBooking;
 use App\Services\Audit;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -27,7 +28,9 @@ class DoctorLeaveController extends Controller
 
         Audit::record('doctor.leave_added', "Leave for {$user->name}: {$data['starts_on']} → {$data['ends_on']}", $user, $data);
 
-        return back()->with('success', __('ui.ds_leave_added'));
+        $booked = AppointmentBooking::stillBooked($user->id, $data['starts_on'], $data['ends_on']);
+
+        return $booked ? back()->with('warning', __('ui.ds_leave_booked', ['n' => $booked])) : back()->with('success', __('ui.ds_leave_added'));
     }
 
     public function destroy(User $user, DoctorLeave $leave): RedirectResponse

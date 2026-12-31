@@ -30,7 +30,8 @@ use Illuminate\Validation\ValidationException;
  *  · A lab request keeps a COPY of the test's values with their units and normal ranges, so changing the test list later
  *    never alters an old result. Each typed value gets its mark (low / high / normal) from ResultFlags.
  *  · Finishing a request that was done at an outside lab records what they charge as a supplier bill (category
- *    "Outsourced lab & imaging") — the books are updated by the existing bill service, nothing new is posted here.
+ *    "Outsourced lab & imaging") — the books are updated by the existing bill service, nothing new is posted here. A bill that the accountant
+ *    cancelled does not count: the next release makes a new one, after its cost is typed again.
  */
 class InvestigationService
 {
@@ -147,7 +148,7 @@ class InvestigationService
                 $service = Service::query()->findOrFail($serviceId);
                 $order   = VisitOrder::create([
                     'company_id' => $visit->company_id, 'visit_id' => $visit->id, 'service_id' => $service->id,
-                    'kind' => $service->category, 'name' => $service->name, 'name_ar' => $service->name_ar,
+                    'kind' => $service->category, 'name' => $service->name, 'name_ar' => $service->name_ar, 'price' => $service->price,
                 ]);
 
                 self::createForOrder($visit, $order, $service, $by);
@@ -189,13 +190,24 @@ class InvestigationService
      * Save what was typed. $values: result id => value. Lab: marks are worked out here, never trusted from the screen.
      * Radiology: findings and impression. Works on an unfinished request only.
      *
+     * $was: what each box changed on that screen held before (values by result id, comment, findings, impression). Only these are written, and one that
+     * somebody else changed meanwhile is refused once. Null: a page opened before this existed, everything is written.
+     *
      * @param  array<int|string, ?string>  $values
+     *
+     * @throws ValidationException
      */
-    public static function saveWork(Investigation $inv, array $values, ?string $comment, ?string $findings = null, ?string $impression = null): Investigation
+    public static function saveWork(Investigation $inv, array $values, ?string $comment, ?string $findings = null, ?string $impression = null, ?array $was = null): Investigation
     {
         self::assertOpen($inv);
 
-        return DB::transaction(function () use ($inv, $values, $comment, $findings, $impression) {
+        return DB::transaction(function () use ($inv, $values, $comment, $findings, $impression, $was) {
+            if ($was !== null) {
+                $values = array_intersect_key($values, (array) ($was['values'] ?? []));
+                self::assertNotChanged($inv, $values, ['comment' => $comment, 'findings' => $findings, 'impression' => $impression], $was);
+            }
+            $here = fn (string $box) => $was === null || array_key_exists($box, $was);
+
             if ($inv->kind === 'lab') {
                 self::ensureResults($inv);
 
@@ -214,15 +226,39 @@ class InvestigationService
                 $abnormal = InvestigationResult::withoutGlobalScopes()->where('investigation_id', $inv->id)->whereIn('flag', [ResultFlags::LOW, ResultFlags::HIGH])->exists();
                 $inv->has_abnormal = $abnormal;
             } else {
-                $inv->findings   = $findings === null ? null : trim($findings);
-                $inv->impression = $impression === null ? null : trim($impression);
+                $inv->findings   = $here('findings') ? ($findings === null ? null : trim($findings)) : $inv->findings;
+                $inv->impression = $here('impression') ? ($impression === null ? null : trim($impression)) : $inv->impression;
             }
 
-            $inv->comment = $comment === null || trim($comment) === '' ? null : trim($comment);
+            if ($here('comment')) {
+                $inv->comment = $comment === null || trim($comment) === '' ? null : trim($comment);
+            }
             $inv->save();
 
             return $inv;
         });
+    }
+
+    /** Two people typed in the same box: the second is told what it holds now, and saves again after looking. */
+    private static function assertNotChanged(Investigation $inv, array $values, array $texts, array $was): void
+    {
+        $moved = fn (mixed $now, mixed $mine, mixed $before) => ! in_array(trim((string) $now), [trim((string) $mine), is_scalar($before) ? trim((string) $before) : ''], true);
+        $clash = [];
+
+        foreach (InvestigationResult::withoutGlobalScopes()->where('investigation_id', $inv->id)->whereIn('id', array_keys($values))->pluck('value', 'id') as $id => $now) {
+            if ($moved($now, $values[$id], $was['values'][$id])) {
+                $clash["values.{$id}"] = __('ui.pt_changed_meanwhile', ['now' => $now ?? '—']);
+            }
+        }
+        foreach (array_intersect_key($texts, $was) as $box => $mine) {
+            if ($moved($inv->{$box}, $mine, $was[$box])) {
+                $clash[$box] = __('ui.lx_wrote_meanwhile');
+            }
+        }
+
+        if ($clash) {
+            throw ValidationException::withMessages($clash + ['clash' => implode(',', array_keys($clash))]);
+        }
     }
 
     /**
@@ -281,7 +317,7 @@ class InvestigationService
             $inv = Investigation::withoutGlobalScopes()->whereKey($inv->id)->lockForUpdate()->firstOrFail();
             self::assertOpen($inv);
 
-            if ($inv->external && ! $inv->supplier_bill_id) {
+            if ($inv->external && ! $inv->liveBill()) {
                 $bill = PayablesService::recordBill($by, [
                     'supplier_id' => $inv->supplier_id, 'supplier_ref' => $inv->external_ref, 'bill_date' => today()->toDateString(), 'branch_id' => $inv->branch_id,
                     'lines' => [['category_id' => self::outsideCategory($inv->company_id)->id, 'description' => $inv->name.' · '.$inv->number, 'amount' => (float) $inv->external_cost]],

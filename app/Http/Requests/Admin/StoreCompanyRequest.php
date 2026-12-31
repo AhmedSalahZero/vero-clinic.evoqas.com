@@ -5,6 +5,7 @@ namespace App\Http\Requests\Admin;
 use App\Rules\Day;
 use App\Services\UserInvitations;
 use App\Support\PasswordRules;
+use App\Support\SettingsRules;
 use Illuminate\Foundation\Http\FormRequest;
 
 class StoreCompanyRequest extends FormRequest
@@ -14,12 +15,17 @@ class StoreCompanyRequest extends FormRequest
         return (bool) $this->user()?->isSuperAdmin();
     }
 
+    public function messages(): array
+    {
+        return SettingsRules::currencyMessages();
+    }
+
     public function rules(): array
     {
         return [
             'name'           => ['required', 'string', 'max:150'],
             'name_ar'        => ['nullable', 'string', 'max:150'],
-            'currency'       => ['nullable', 'string', 'max:8'],
+            'currency'       => SettingsRules::currency(),
             'clinic_type'    => ['nullable', 'string', 'in:general,dental,pediatrics,dermatology,physio,other'],
             'branch_name'    => ['nullable', 'string', 'max:150'],
             'branch_name_ar' => ['nullable', 'string', 'max:150'],

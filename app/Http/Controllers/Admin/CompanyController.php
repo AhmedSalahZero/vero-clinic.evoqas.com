@@ -42,7 +42,7 @@ class CompanyController extends Controller
                 'branches',
             ])
             ->orderByDesc('id')
-            ->paginate(30)
+            ->paginate(30)->withQueryString()
             ->through(fn (Company $c) => [
                 'id'             => $c->id,
                 'name'           => $c->name,
@@ -205,6 +205,7 @@ class CompanyController extends Controller
                     'name' => $data['owner_name'], 'email' => $data['owner_email'],
                     'password' => $typesPassword ? $data['owner_password'] : Str::random(40),
                     'role' => UserRole::Owner->value, 'company_id' => $company->id, 'created_by' => auth()->id(),
+                    'language' => $company->setting('default_language'),
                     'invited_at' => $typesPassword ? null : now(),
                 ]);
                 $new->forceFill(['email_verified_at' => now()])->save();
@@ -255,7 +256,7 @@ class CompanyController extends Controller
             $company = Company::create([
                 'name'                 => $data['name'],
                 'name_ar'              => $data['name_ar'] ?? null,
-                'currency'             => $data['currency'] ?? 'EGP',
+                'currency'             => strtoupper(trim($data['currency'] ?? '')) ?: 'EGP',
                 'clinic_type'          => $data['clinic_type'] ?? 'general',
                 'features'             => $features,
                 'max_users'            => (int) $data['max_users'],
@@ -378,8 +379,9 @@ class CompanyController extends Controller
             return redirect()->route('platform.organizations.index')->with('success', __('ui.org_deleted'));
         }
 
-        // Uploaded files (patient documents …) live on disk, outside the database: remove them too.
+        // Uploaded files (patient documents, import files …) live on disk, outside the database: remove them too.
         Storage::disk('local')->deleteDirectory("companies/{$company->id}");
+        Storage::disk('local')->deleteDirectory("imports/{$company->id}");
 
         Audit::record('org.deleted', "Deleted organization {$facts['name']}", null, $facts, null);
 

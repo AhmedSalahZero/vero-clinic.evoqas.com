@@ -5,7 +5,8 @@
 // tests use), the worklist, one request (lab and radiology), the printed report and the clinic's test list — in both languages.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { button, click, ctx, lastCall, mount, pick, reset, type, ui } from './helpers.js';
+import { reactive } from 'vue';
+import { button, click, ctx, lastCall, mount, pick, reset, tick, type, ui } from './helpers.js';
 import { rangeText, resultFlag, resultNumber } from '@/lib/resultFlags';
 
 vi.mock('@inertiajs/vue3', async () => (await import('./helpers.js')).inertiaMock());
@@ -272,5 +273,130 @@ describe('the clinic\'s own list of tests', () => {
     it('with no lab tests it points to Services & prices', async () => {
         const el = await mount(Tests, { tests: [] });
         expect(el.textContent).toContain(ui.en.lx_tests_none);
+    });
+});
+
+describe('two people on one request', () => {
+    const value = (el, id) => el.querySelector(`[name="value-${id}"]`);
+    const act = (el, name) => click(el.querySelector(`[data-act="${name}"]`));
+    const settle = async () => { await tick(); await tick(); await tick(); };
+
+    it('sends what the changed boxes held before, for Save and for Release', async () => {
+        const el = await mount(Show, showProps());
+        await type(value(el, 11), '13');
+        await act(el, 'save');
+        expect(lastCall('/investigations/1').data.was).toEqual({ values: { 11: '' } });
+        await type(el.querySelector('[name="comment"]'), 'Repeat');
+        await act(el, 'release');
+        expect(lastCall('/investigations/1/release').data.was).toEqual({ values: { 11: '' }, comment: '' });
+    });
+
+    it('the outside lab goes as one group', async () => {
+        const el = await mount(Show, showProps());
+        await act(el, 'toggle-outside'); await type(el.querySelector('[name="external_cost"]'), '90');
+        await act(el, 'save');
+        expect(lastCall('/investigations/1').data.was).toEqual({ values: {}, outside: true });
+    });
+
+    it('after my save the values of the other person are in the boxes I did not touch', async () => {
+        const live = reactive(showProps());
+        const el = await mount(Show, live);
+        await type(value(el, 11), '13'); await act(el, 'save');
+        await type(value(el, 11), '13.5');                                       // typed while the first was on its way
+        live.inv = inv({ results: [{ ...results[0], value: '13' }, { ...results[1], value: '9' }] });
+        lastCall('/investigations/1').options.onSuccess(); await settle();
+        expect([value(el, 11).value, value(el, 12).value]).toEqual(['13.5', '9']);
+        await act(el, 'save');
+        expect(lastCall('/investigations/1').data.was).toEqual({ values: { 11: '13' } });
+    });
+
+    it('the same box changed by two: the other text is shown and the next save knows it', async () => {
+        const rad = (over) => inv({ kind: 'rad', results: [], ...over });
+        const live = reactive(showProps({ inv: rad(), steps: ['requested', 'scanned', 'reported'], base: '/radiology' }));
+        const el = await mount(Show, live);
+        await type(el.querySelector('[name="findings"]'), 'Clear'); await act(el, 'release');
+        live.inv = rad({ findings: 'Small nodule', impression: 'Follow up' });
+        lastCall('/investigations/1/release').options.onError({ findings: ui.en.lx_wrote_meanwhile, clash: 'findings' }); await settle();
+        expect(el.querySelector('[data-theirs="findings"]').textContent).toContain('Small nodule');
+        expect([el.querySelector('[name="findings"]').value, el.querySelector('[name="impression"]').value]).toEqual(['Clear', 'Follow up']);
+        await act(el, 'release');
+        expect(lastCall('/investigations/1/release').data.was).toEqual({ values: {}, findings: 'Small nodule' });
+        await click(el.querySelector('[data-theirs] button'));
+        expect(el.querySelector('[data-theirs]')).toBeNull();
+    });
+
+    it('a result refused says why under its box', async () => {
+        ctx.errors = { 'values.11': 'Somebody else changed this' };
+        const el = await mount(Show, showProps());
+        expect(value(el, 11).closest('td').textContent).toContain('Somebody else changed this');
+    });
+});
+
+describe('small things of the lab', () => {
+    it('a request whose bill was cancelled asks for the cost again, one with a standing bill does not', async () => {
+        const out = { external: true, supplier: { id: 3, name: 'Alpha Lab' } };
+        const el = await mount(Show, showProps({ inv: inv({ ...out, external_cost: null, bill: { id: 9, number: 'BILL-9', cancelled: true } }) }));
+        expect(el.querySelector('[data-bill-cancelled]').textContent).toContain('BILL-9');
+        expect(el.querySelector('[name="external_cost"]').value).toBe('');
+        const live = await mount(Show, showProps({ inv: inv({ ...out, external_cost: 190, bill: { id: 9, number: 'BILL-9', cancelled: false } }) }));
+        expect(live.querySelector('[name="external_cost"]')).toBeNull();
+        expect(live.querySelector('[data-bill-cancelled]')).toBeNull();
+    });
+
+    it.each([['12'], ['12 ']])('a value the server kept with a refused release is mine when I change it again (typed "%s")', async (typed) => {
+        const live = reactive(showProps());
+        const el = await mount(Show, live);
+        await type(el.querySelector('[name="value-11"]'), typed);
+        await click(el.querySelector('[data-act="release"]'));
+        live.inv = { ...live.inv, results: live.inv.results.map((r) => (r.id === 11 ? { ...r, value: '12' } : r)) };
+        lastCall('/investigations/1/release').options.onError({ external_cost: ui.en.lx_need_outside }); await tick(); await tick(); await tick();
+        await type(el.querySelector('[name="value-11"]'), '13');
+        await click(el.querySelector('[data-act="release"]'));
+        expect(lastCall('/investigations/1/release').data.was.values).toEqual({ 11: '12' });
+    });
+
+    it('a comment that ended with an empty line, kept with a refused release, is mine too', async () => {
+        const live = reactive(showProps());
+        const el = await mount(Show, live);
+        const box = () => [...el.querySelectorAll('textarea')][0];
+        await type(box(), 'Repeat in a week\n');
+        await click(el.querySelector('[data-act="release"]'));
+        live.inv = { ...live.inv, comment: 'Repeat in a week' };
+        lastCall('/investigations/1/release').options.onError({ external_cost: ui.en.lx_need_outside }); await tick(); await tick(); await tick();
+        await type(box(), 'Repeat in a month');
+        await click(el.querySelector('[data-act="release"]'));
+        expect(lastCall('/investigations/1/release').data.was.comment).toBe('Repeat in a week');
+    });
+
+    it('a file is removed only after a yes', async () => {
+        window.confirm = () => false;
+        const el = await mount(Show, showProps({ inv: inv({ files: [{ id: 5, name: 'scan.pdf' }] }) }));
+        await click(el.querySelector('[data-act="drop-file"]'));
+        expect(lastCall('/investigations/1/files/5')).toBeUndefined();
+    });
+
+    it('the button for a new request is only for who may add one', async () => {
+        expect((await mount(Index, listProps('lab', { can_start: false }))).querySelector('[data-act="new-request"]')).toBeNull();
+        expect((await mount(Index, listProps('lab', { can_start: true }))).querySelector('[data-act="new-request"]')).not.toBeNull();
+    });
+
+    it('a value with a range and no name is sent, so the reason comes back on its own row', async () => {
+        const el = await mount(Tests, { tests: [{ id: 18, code: 'S18', name: 'CBC', is_active: true, fields: [{ name: 'Hemoglobin', name_ar: null, unit: 'g/dL', ref_low: 12, ref_high: 16 }] }] });
+        await click(el.querySelector('[data-act="toggle"]'));
+        await click(el.querySelector('[data-act="add"]')); await click(el.querySelector('[data-act="add"]'));
+        await type([...el.querySelectorAll('[name="unit"]')].at(-1), 'mg');
+        await click(el.querySelector('[data-act="save"]'));
+        expect(lastCall('/lab/tests/18').data.fields.map((f) => [f.name, f.unit])).toEqual([['Hemoglobin', 'g/dL'], ['', 'mg']]);
+        expect(el.querySelectorAll('[data-field-row]').length).toBe(2);         // the row left empty is gone from the screen too
+    });
+
+    it('the paper explains H and L for the lab only, and says the age of a baby', async () => {
+        const paper = (kind) => mount(Report, { inv: inv({ kind, status: 'released', patient_full: { age: 0, age_in: { n: 3, unit: 'month' } } }), clinic: { name: 'Vero' } });
+        const lab = (await paper('lab')).textContent;
+        expect(lab).toContain(ui.en.lx_report_flags);
+        expect(lab).toContain('3 months');
+        const rad = (await paper('rad')).textContent;
+        expect(rad).not.toContain(ui.en.lx_report_flags);
+        expect(rad).toContain(ui.en.lx_report_footer);
     });
 });

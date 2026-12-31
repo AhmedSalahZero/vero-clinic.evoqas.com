@@ -43,4 +43,14 @@ class AllergyCheckTest extends TestCase
         $this->assertNotSame([], AllergyCheck::clashes('Sulfa', 'Bactrim DS', $mine));
         $this->assertSame([], AllergyCheck::clashes('Sulfa', 'Bactrim DS', []), 'with no families only the same word counts');
     }
+
+    /** The alert names the family in the language of the page, so a family added to the settings needs its two words. */
+    public function test_every_family_has_its_name_in_both_languages(): void
+    {
+        foreach (array_keys(config('allergy.families')) as $family) {
+            foreach (['en', 'ar'] as $lang) {
+                $this->assertTrue(\Illuminate\Support\Facades\Lang::hasForLocale("ui.vs_family_{$family}", $lang), "vs_family_{$family} in {$lang}");
+            }
+        }
+    }
 }

@@ -254,3 +254,35 @@ describe('Arabic', () => {
         expect(el.textContent).toContain(ui.ar.ds_week_total.replace(':n', '144'));
     });
 });
+
+describe('leave, language and branch', () => {
+    const language = (el) => [...el.querySelectorAll('select')].find((s) => [...s.options].some((o) => o.value === 'ar')).value;
+
+    it('an owner or a manager who sees patients gets the leave fields once saved; a new person does not', async () => {
+        for (const role of ['owner', 'branch_manager', 'doctor']) {
+            const el = await mount(Form, props({ user: person({ role, sees_patients: role !== 'doctor' }) }));
+            expect(el.textContent, role).toContain(ui.en.ds_leave_add);
+            reset();
+        }
+        const el = await mount(Form, props({ user: person({ role: 'owner', sees_patients: false }) }));
+        expect(el.textContent).not.toContain(ui.en.ds_leave_add);
+    });
+
+    it('a leave says how many patients are still booked in it', async () => {
+        const leave = (id, booked) => ({ id, starts_on: '2026-11-17', ends_on: '2026-11-19', reason: null, booked });
+        const el = await mount(Form, props({ user: person(), leaves: [leave(1, 2), leave(2, 0)] }));
+        expect([...el.querySelectorAll('[data-booked]')].map((b) => b.textContent)).toEqual([ui.en.ds_leave_booked_row.replace(':n', '2')]);
+    });
+
+    it('a new person starts in the language of the clinic, a saved one keeps his own', async () => {
+        expect(language(await mount(Form, props({ default_language: 'ar' })))).toBe('ar');
+        reset();
+        expect(language(await mount(Form, props({ user: person(), default_language: 'ar' })))).toBe('en');
+    });
+
+    it('the branch that was switched off is marked', async () => {
+        const el = await mount(Form, props({ user: person({ branch_id: 2 }), branch_list: [{ id: 1, name: 'Main', is_active: true }, { id: 2, name: 'Old', is_active: false }] }));
+        expect(el.textContent).toContain(`Old · ${ui.en.inactive}`);
+        expect(el.textContent).not.toContain(`Main · ${ui.en.inactive}`);
+    });
+});

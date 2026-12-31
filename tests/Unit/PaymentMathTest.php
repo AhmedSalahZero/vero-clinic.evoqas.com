@@ -51,4 +51,19 @@ class PaymentMathTest extends TestCase
             $this->assertNull(JournalMath::problem(PaymentMath::lines('cash', $r['received'], $r['cleared'], $r['fx'])), "{$amount} at {$payRate} vs {$invoiceRate}");
         }
     }
+
+    public function test_an_amount_equal_to_what_is_due_in_that_currency_settles_exactly_what_is_due(): void
+    {
+        // [amount, day rate, invoice currency, invoice rate, due] => [received, cleared, exchange difference]
+        foreach ([
+            'the printed amount'          => [[20.62, 48.5, 'USD', 48.5, 1000.0], [1000.07, 1000.0, 0.07]],
+            'on a day with another rate'  => [[20.62, 50.0, 'USD', 48.5, 1000.0], [1031.0, 1000.0, 31.0]],
+            'rounded down'                => [[20.83, 48.0, 'EGP', 1.0, 1000.0], [999.84, 1000.0, -0.16]],
+            'a round amount'              => [[20.0, 48.5, 'USD', 48.5, 970.0], [970.0, 970.0, 0.0]],
+            'a part'                      => [[20.0, 48.5, 'USD', 48.5, 1000.0], [970.0, 970.0, 0.0]],
+            'a cent more is not the same' => [[20.63, 48.5, 'USD', 48.5, 1000.0], [1000.56, 1000.56, 0.0]],
+        ] as $case => [[$amount, $rate, $currency, $invoiceRate, $due], $expected]) {
+            $this->assertEquals($expected, array_values(PaymentMath::settle($amount, 'USD', $rate, 'EGP', $currency, $invoiceRate, $due)), $case);
+        }
+    }
 }

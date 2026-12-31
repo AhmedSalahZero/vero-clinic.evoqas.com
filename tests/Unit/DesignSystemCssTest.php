@@ -97,4 +97,10 @@ class DesignSystemCssTest extends TestCase
         // Logical properties (inset-inline, margin-inline, padding-inline) keep Arabic correct automatically.
         $this->assertGreaterThan(5, preg_match_all('/(inline-start|inline-end|margin-inline|padding-inline|inset-inline)/', $all));
     }
+
+    public function test_left_to_right_values_stand_on_the_same_edge_as_the_rest_in_arabic(): void
+    {
+        $this->assertStringContainsString(':root[dir="rtl"] .kv dd[dir="ltr"]{text-align:start}', $this->css('cards'));
+        $this->assertStringContainsString(':root[dir="rtl"] .cover dd[dir="ltr"]{text-align:end}', $this->css('cards'));
+    }
 }

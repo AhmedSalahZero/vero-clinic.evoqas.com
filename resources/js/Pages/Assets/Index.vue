@@ -28,6 +28,7 @@ const run = () => router.post('/assets/depreciation', { month: month.value }, { 
 
 const cancelling = ref(false);
 const reason = ref('');
+const askCancel = () => { cancelling.value = !cancelling.value; reason.value = ''; };
 const cancelRun = (r) => router.post(`/assets/depreciation/${r.id}/cancel`, { reason: reason.value }, { preserveScroll: true, onSuccess: () => { cancelling.value = false; reason.value = ''; } });
 
 const agrees = () => Object.values(props.agreement).every((r) => Math.abs(r.difference) < 0.005);
@@ -141,7 +142,7 @@ const years = (a) => t('fa_years', { n: a.life_years });
                         <td><b dir="ltr">{{ r.month }}</b><div class="xs mute" dir="ltr">{{ r.number }}</div></td>
                         <td class="num" dir="ltr">{{ money(r.total) }}</td>
                         <td><span class="bd nodot" :class="r.status === 'posted' ? 'ok' : 'mute'">{{ t('fa_run_status_' + r.status) }}</span></td>
-                        <td class="num"><button v-if="r.id === latest_run" type="button" class="btn ghost xs" data-act="ask-cancel" @click="cancelling = !cancelling">{{ t('fa_run_cancel') }}</button></td>
+                        <td class="num"><button v-if="r.id === latest_run" type="button" class="btn ghost xs" data-act="ask-cancel" @click="askCancel">{{ t('fa_run_cancel') }}</button></td>
                     </tr>
                     <tr v-if="cancelling && r.id === latest_run" data-cancel-form><td colspan="4"><div class="row" style="gap:8px"><input v-model="reason" class="inp" name="reason" :placeholder="t('fa_run_cancel_reason')" :aria-label="t('fa_run_cancel_reason')">
                         <button type="button" class="btn sm" data-act="cancel-run" :disabled="!reason.trim()" @click="cancelRun(r)">{{ t('fa_run_cancel_confirm') }}</button></div><FieldError of="reason" /></td></tr>

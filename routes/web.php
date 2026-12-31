@@ -26,6 +26,7 @@ use App\Http\Controllers\App\ModuleController;
 use App\Http\Controllers\App\BillingPatientController;
 use App\Http\Controllers\App\AuditorController;
 use App\Http\Controllers\App\ClosingEntriesController;
+use App\Http\Controllers\App\MoneyController;
 use App\Http\Controllers\App\MonthEndController;
 use App\Http\Controllers\App\BillController;
 use App\Http\Controllers\App\ExpenseController;
@@ -130,7 +131,7 @@ Route::middleware(['auth', 'auth.session', 'verified', 'member'])->group(functio
     });
 
     // ── The visit: vitals, notes, diagnosis, prescription (the "Clinical record" permission is checked inside) ──
-    Route::post('/queue/{entry}/visit', [VisitController::class, 'open'])->middleware('no-duplicate')->name('visits.open');
+    Route::post('/queue/{entry}/visit', [VisitController::class, 'open'])->name('visits.open');
     Route::get('/visits/{visit}', [VisitController::class, 'show'])->name('visits.show');
     Route::patch('/visits/{visit}', [VisitController::class, 'update'])->name('visits.update');
     Route::post('/visits/{visit}/vitals', [VisitController::class, 'vitals'])->middleware('no-duplicate')->name('visits.vitals');
@@ -354,6 +355,11 @@ Route::middleware(['auth', 'auth.session', 'verified', 'member'])->group(functio
         Route::post('/expenses/{expense}/void', [ExpenseController::class, 'void'])->name('expenses.void');
         Route::post('/expense-categories', [ExpenseController::class, 'storeCategory'])->name('expenses.categories.store');
     });
+    Route::middleware(['module:money', 'no-duplicate'])->group(function () {
+        Route::get('/money', [MoneyController::class, 'index'])->name('money.index');
+        Route::post('/money', [MoneyController::class, 'store'])->name('money.store');
+        Route::post('/money/{movement}/void', [MoneyController::class, 'void'])->name('money.void');
+    });
     Route::middleware(['module:payables', 'no-duplicate'])->group(function () {
         Route::get('/bills', [BillController::class, 'index'])->name('bills.index');
         Route::get('/bills/new', [BillController::class, 'create'])->name('bills.create');
@@ -365,6 +371,7 @@ Route::middleware(['auth', 'auth.session', 'verified', 'member'])->group(functio
         Route::post('/bill-payments/{payment}/void', [BillController::class, 'voidPayment'])->name('bills.payments.void');
         Route::post('/suppliers', [BillController::class, 'storeSupplier'])->name('suppliers.store');
         Route::get('/suppliers/{supplier}', [BillController::class, 'supplier'])->name('suppliers.show');
+        Route::patch('/suppliers/{supplier}', [BillController::class, 'updateSupplier'])->name('suppliers.update');
     });
 
     // ── Who owes us / who we owe; VAT and withholding ──

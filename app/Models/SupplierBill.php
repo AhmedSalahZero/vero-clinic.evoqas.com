@@ -83,7 +83,7 @@ class SupplierBill extends Model
         return $this->status === 'cancelled' ? 'cancelled' : \App\Support\PayablesMath::status((float) $this->payable, (float) $this->paid_amount);
     }
 
-    /** An opening bill has no branch and is a debt of the whole group: a pinned person would pay it from their own till. */
+    /** An opening bill, or a cost of the whole clinic, has no branch and is a debt of the whole group: a pinned person would pay it from their own till. */
     protected function branchRule(Builder $query, int $branch): void
     {
         $query->where($this->qualifyColumn('branch_id'), $branch);

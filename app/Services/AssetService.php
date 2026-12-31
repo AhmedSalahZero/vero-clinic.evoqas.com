@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Branch;
 use App\Models\Company;
 use App\Models\DepreciationLine;
 use App\Models\DepreciationRun;
@@ -16,6 +17,7 @@ use App\Models\User;
 use App\Support\DepreciationMath;
 use App\Support\FundingMath;
 use App\Support\Numbering;
+use App\Support\PayablesMath;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -29,6 +31,8 @@ use Illuminate\Validation\ValidationException;
  *    against the wear (accumulated depreciation). Only the latest run can be cancelled.
  *  · SELLING or SCRAPPING first charges depreciation up to the month before, then removes the cost and the wear and records the gain or loss.
  *  · Depreciation is in FULL months: it starts the month AFTER the purchase (unless another month is chosen) and stops the month before a sale.
+ *  · With more than one branch an asset may belong to none: the branches share it. Its depreciation then has no branch, but the money that buys it,
+ *    and the money it is sold for, always moves in a real branch.
  *  · A purchase is paid NOW, ON CREDIT from a supplier (a supplier bill with a payment plan) or through a BANK LOAN (a repayment schedule).
  */
 class AssetService
@@ -56,10 +60,13 @@ class AssetService
         $plan    = [];
         $loanRows = [];
 
+        if ($date->greaterThan(today())) {
+            throw ValidationException::withMessages(['purchase_date' => __('ui.px_future_date')]);
+        }
+        self::assertStart($d['start_month'], $date);
+
         if ($source === 'purchase') {
-            if ($date->greaterThan(today())) {
-                throw ValidationException::withMessages(['purchase_date' => __('ui.px_future_date')]);
-            }
+            OpeningBalanceService::assertNotBefore($by->company_id, $date, 'purchase_date', 'ui.fa_before_start');
             if ($down > 0 && empty($d['paid_from'])) {
                 throw ValidationException::withMessages(['paid_from' => __('ui.fa_paid_from_needed')]);
             }
@@ -93,10 +100,11 @@ class AssetService
 
         return DB::transaction(function () use ($by, $d, $date, $source, $funding, $cost, $down, $owed, $plan, $loanRows) {
             [$seq, $code] = FixedAsset::nextNumber($by->company_id);
-            $branch = ! empty($d['branch_id']) ? (int) $d['branch_id'] : PayablesService::branchFor($by);
+            $branch = ! empty($d['branch_id']) ? (int) $d['branch_id'] : PayablesService::branchFor($by, ($d['paid_from'] ?? null) === 'cash' ? ($d['cash_branch_id'] ?? null) : null);     // the branch whose money pays for it
+            $shared = empty($d['branch_id']) && self::canBeShared($by->company_id);
 
             $asset = FixedAsset::withoutGlobalScopes()->create([
-                'company_id' => $by->company_id, 'branch_id' => $branch, 'seq' => $seq, 'code' => $code, 'name' => trim($d['name']), 'name_ar' => $d['name_ar'] ?? null, 'category' => $d['category'],
+                'company_id' => $by->company_id, 'branch_id' => $shared ? null : $branch, 'seq' => $seq, 'code' => $code, 'name' => trim($d['name']), 'name_ar' => $d['name_ar'] ?? null, 'category' => $d['category'],
                 'serial_no' => $d['serial_no'] ?? null, 'notes' => $d['notes'] ?? null, 'purchase_date' => $date->toDateString(), 'cost' => $cost,
                 'salvage_value' => round((float) ($d['salvage_value'] ?? 0), 2), 'opening_accumulated' => $source === 'opening' ? round((float) ($d['opening_accumulated'] ?? 0), 2) : 0,
                 'life_months' => (int) $d['life_months'], 'start_month' => $d['start_month'], 'source' => $source, 'paid_from' => $source === 'purchase' && $down > 0 ? $d['paid_from'] : null,
@@ -114,10 +122,10 @@ class AssetService
 
                 $links = ['purchase_entry_id' => $entry->id];
                 if ($funding === 'credit') {
-                    $links['supplier_bill_id'] = PayablesService::recordAssetBill($by, $asset, (int) $d['supplier_id'], $owed, $plan, $entry->id)->id;
+                    $links['supplier_bill_id'] = PayablesService::recordAssetBill($by, $asset, (int) $d['supplier_id'], $owed, $plan, $entry->id, $branch)->id;
                 }
                 if ($funding === 'loan') {
-                    $links['loan_id'] = LoanService::open($by, $asset, (string) $d['lender'], $owed, $loanRows)->id;
+                    $links['loan_id'] = LoanService::open($by, $asset, (string) $d['lender'], $owed, $loanRows, $branch)->id;
                 }
                 $asset->update($links);
             }
@@ -139,6 +147,8 @@ class AssetService
         $changes = ['name' => trim($d['name']), 'name_ar' => $d['name_ar'] ?? null, 'serial_no' => $d['serial_no'] ?? null, 'notes' => $d['notes'] ?? null];
         if (! empty($d['branch_id'])) {
             $changes['branch_id'] = (int) $d['branch_id'];
+        } elseif (array_key_exists('branch_id', $d) && self::canBeShared($asset->company_id)) {
+            $changes['branch_id'] = null;
         }
 
         $money = ['salvage_value' => round((float) ($d['salvage_value'] ?? $asset->salvage_value), 2), 'life_months' => (int) ($d['life_months'] ?? $asset->life_months), 'start_month' => $d['start_month'] ?? $asset->start_month];
@@ -156,6 +166,15 @@ class AssetService
 
         if ($moneyChanged && ($asset->accumulated > 0 || $asset->last_month !== null)) {
             throw ValidationException::withMessages(['life_months' => __('ui.fa_terms_locked')]);
+        }
+
+        $bought = Carbon::parse($money['purchase_date'] ?? $asset->purchase_date)->startOfDay();
+        $moved  = ! $bought->isSameDay($asset->purchase_date);
+        if ($moved && $bought->greaterThan(today())) {
+            throw ValidationException::withMessages(['purchase_date' => __('ui.px_future_date')]);
+        }
+        if ($moved || $money['start_month'] !== $asset->start_month) {
+            self::assertStart($money['start_month'], $bought);
         }
 
         self::assertTerms($money + ['cost' => $asset->cost, 'opening_accumulated' => $asset->opening_accumulated] + ['source' => $asset->source]);
@@ -241,7 +260,7 @@ class AssetService
             }
 
             $date    = $first->copy()->endOfMonth()->startOfDay()->min(today());
-            $default = PayablesService::branchFor($by);
+            $default = self::canBeShared($by->company_id) ? null : PayablesService::branchFor($by);
             $run     = DepreciationRun::withoutGlobalScopes()->create([
                 'company_id' => $by->company_id, 'month' => $month, 'status' => 'posted', 'posted_by' => $by->id,
             ] + self::nextNumber(DepreciationRun::class, 'DR', $by->company_id, $first));
@@ -263,7 +282,7 @@ class AssetService
                 }
 
                 $sum = round($sum, 2);
-                $entries[] = JournalService::post($by->company_id, $date, "Depreciation {$run->number} — {$month}", DepreciationMath::runLines($sum), $run, (int) $branchId, $by->id, 'month')->id;
+                $entries[] = JournalService::post($by->company_id, $date, "Depreciation {$run->number} — {$month}", DepreciationMath::runLines($sum), $run, (int) $branchId ?: null, $by->id, 'month')->id;
                 $total += $sum;
             }
 
@@ -273,7 +292,7 @@ class AssetService
         });
     }
 
-    /** Take back the latest run (and only while none of its assets has been sold or scrapped since). */
+    /** Take back the latest run, on the days it was dated, so that its month is right when it is run again (and only while none of its assets has been sold or scrapped since). */
     public static function cancelRun(DepreciationRun $run, User $by, string $reason): DepreciationRun
     {
         return DB::transaction(function () use ($run, $by, $reason) {
@@ -295,7 +314,8 @@ class AssetService
             }
 
             foreach ((array) $run->entry_ids as $id) {
-                JournalService::reverse(JournalEntry::withoutGlobalScopes()->findOrFail($id), "Depreciation {$run->number} cancelled: {$reason}", $by->id, null, 'reason');
+                $entry = JournalEntry::withoutGlobalScopes()->findOrFail($id);
+                JournalService::reverse($entry, "Depreciation {$run->number} cancelled: {$reason}", $by->id, $entry->date, 'reason');
             }
 
             foreach ($lines as $l) {
@@ -314,7 +334,7 @@ class AssetService
     // ── selling and scrapping ───────────────────────────────────────────
 
     /**
-     * @param  array{method: string, date: string, proceeds?: float, proceeds_to?: ?string, note?: ?string}  $d
+     * @param  array{method: string, date: string, proceeds?: float, proceeds_to?: ?string, note?: ?string, cash_branch_id?: ?int}  $d  cash_branch_id: of a shared asset, whose cash takes the money
      */
     public static function dispose(FixedAsset $asset, User $by, array $d): FixedAsset
     {
@@ -349,7 +369,19 @@ class AssetService
             $before  = round($asset->opening_accumulated + $asset->accumulated, 2);
             $lines   = DepreciationMath::disposalLines($asset->category, $asset->cost, $before, $catchUp, $proceeds, $d['proceeds_to'] ?? null);
 
-            $entry = JournalService::post($asset->company_id, $date, ucfirst($d['method'] === 'sold' ? 'Sold' : 'Scrapped')." {$asset->code} {$asset->name}", $lines, $asset, $asset->branch_id, $by->id, 'date');
+            $shared  = ! $asset->branch_id && self::canBeShared($asset->company_id);
+            $branch  = $asset->branch_id ?: ($shared ? null : PayablesService::branchFor($by));
+            $memo    = ($d['method'] === 'sold' ? 'Sold' : 'Scrapped')." {$asset->code} {$asset->name}";
+
+            // the gain or loss of a shared asset is of no branch, but cash is always in the drawer of one: it comes in by an entry of its own, through 2000 as a shared expense does
+            if ($shared && $proceeds > 0 && $d['proceeds_to'] === 'cash') {
+                $lines = array_map(fn (array $l) => $l['account'] === '1000' ? ['account' => PayablesMath::SUPPLIERS] + $l : $l, $lines);
+                JournalService::post($asset->company_id, $date, "Cash of: {$memo}", [
+                    ['account' => '1000', 'debit' => $proceeds, 'credit' => 0], ['account' => PayablesMath::SUPPLIERS, 'debit' => 0, 'credit' => $proceeds],
+                ], $asset, PayablesService::branchFor($by, $d['cash_branch_id'] ?? null), $by->id, 'date');
+            }
+
+            $entry = JournalService::post($asset->company_id, $date, $memo, $lines, $asset, $branch, $by->id, 'date');
 
             if ($catchUp > 0.004) {
                 DepreciationLine::withoutGlobalScopes()->create([
@@ -419,6 +451,19 @@ class AssetService
             if (Carbon::parse($r['due_date'])->lessThan($date)) {
                 throw ValidationException::withMessages([$field => __('ui.fa_plan_before_purchase')]);
             }
+        }
+    }
+
+    /** An asset that belongs to no branch makes sense only when there is more than one. */
+    public static function canBeShared(int $companyId): bool
+    {
+        return Branch::withoutGlobalScopes()->where('company_id', $companyId)->count() > 1;
+    }
+
+    private static function assertStart(string $month, Carbon $bought): void
+    {
+        if ($month < $bought->format('Y-m')) {
+            throw ValidationException::withMessages(['start_month' => __('ui.fa_start_before')]);
         }
     }
 

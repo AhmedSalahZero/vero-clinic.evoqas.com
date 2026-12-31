@@ -653,4 +653,260 @@ class AssetsTest extends TestCase
         $this->assertEqualsWithDelta(3000 - 1000, $this->ledger('5400') + $this->ledger('4110'), 0.001, 'depreciation 3,000 less the gain 1,000 = a net cost of 2,000');
         $this->assertEqualsWithDelta(0, $this->ledger('1390'), 0.001);
     }
+
+    // ── a run is taken back in its own month ────────────────────────────
+
+    /** Depreciation, by month, on the lines of the books. */
+    private function charged(string $month, ?int $branch = null): float
+    {
+        return round((float) DB::table('journal_lines as l')->join('journal_entries as e', 'e.id', '=', 'l.journal_entry_id')->join('accounts as a', 'a.id', '=', 'l.account_id')
+            ->where('e.company_id', $this->company->id)->where('a.code', '5400')->where('e.date', 'like', "{$month}-%")->when($branch, fn ($q) => $q->where('e.branch_id', $branch))->sum(DB::raw('l.debit - l.credit')), 2);
+    }
+
+    private function cancelRun(DepreciationRun $run)
+    {
+        $this->again();
+
+        return $this->post("/assets/depreciation/{$run->id}/cancel", ['reason' => 'Wrong life']);
+    }
+
+    public function test_a_run_cancelled_in_the_next_month_and_run_again_charges_its_own_month_once(): void
+    {
+        $this->signIn(UserRole::Owner);
+        $this->fund('cash', 50000);
+        $this->buy(['purchase_date' => '2026-10-01', 'start_month' => '2026-10']);                    // 12,000 over 24 months: 500 a month
+        $this->runTo('2026-10')->assertSessionHasNoErrors();                                          // on 2 November, dated 31 October
+        $run = DepreciationRun::query()->firstOrFail();
+
+        $this->cancelRun($run)->assertSessionHasNoErrors();
+        $this->assertSame([0.0, 0.0], [$this->charged('2026-10'), $this->charged('2026-11')]);
+        $back = \App\Models\JournalEntry::query()->where('reverses_id', $run->entry_ids[0])->firstOrFail();
+        $this->assertSame('2026-10-31', $back->date->toDateString());
+        $this->assertSame([['1390', 500.0, 0.0], ['5400', 0.0, 500.0]], $this->linesOf($back->id));
+
+        $this->runTo('2026-10')->assertSessionHasNoErrors();
+        $this->assertSame([500.0, 0.0], [$this->charged('2026-10'), $this->charged('2026-11')]);
+        $this->cancelRun($run)->assertSessionHasErrors('reason');                                     // the first one is taken back already
+        $this->assertSame(500.0, $this->charged('2026-10'));
+    }
+
+    public function test_a_run_of_a_closed_month_cannot_be_cancelled(): void
+    {
+        $this->signIn(UserRole::Owner);
+        $this->fund('cash', 50000);
+        $a = $this->buy(['purchase_date' => '2026-10-01', 'start_month' => '2026-10']);
+        $this->runTo('2026-10');
+        AccountingPeriod::create(['company_id' => $this->company->id, 'year' => 2026, 'month' => 10, 'status' => 'closed']);
+
+        $this->cancelRun(DepreciationRun::query()->firstOrFail())->assertSessionHasErrors('reason');
+        $this->assertSame('posted', DepreciationRun::query()->value('status'));
+        $this->assertEquals(500, $a->refresh()->accumulated);
+        $this->assertSame(500.0, $this->charged('2026-10'));
+    }
+
+    public function test_a_run_can_be_cancelled_after_the_vat_of_its_month_was_filed(): void
+    {
+        $this->company->update(['features' => array_merge($this->company->features ?? [], ['vat' => true])]);
+        $this->signIn(UserRole::Owner);
+        $this->fund('cash', 50000);
+        $this->buy(['purchase_date' => '2026-10-01', 'start_month' => '2026-10']);
+        $this->runTo('2026-10');
+        $this->again();
+        $this->post('/tax/file', ['month' => '2026-10'])->assertSessionHasNoErrors();
+        $this->assertSame(1, \App\Models\TaxFiling::query()->count());
+        $before = \App\Services\TaxService::vatMonth($this->company->id, 2026, 10);
+
+        $this->cancelRun(DepreciationRun::query()->firstOrFail())->assertSessionHasNoErrors();
+        $this->assertSame(0.0, $this->charged('2026-10'));
+        $this->assertEquals($before, \App\Services\TaxService::vatMonth($this->company->id, 2026, 10));
+    }
+
+    public function test_cancelling_a_run_of_two_branches_gives_each_branch_its_own_back(): void
+    {
+        $dokki = $this->dokki();
+        $this->signIn(UserRole::Owner);
+        $this->fund('cash', 50000);
+        $this->fund('cash', 50000, $dokki->id);
+        $this->buy(['branch_id' => $this->branchId(), 'purchase_date' => '2026-10-01', 'start_month' => '2026-10']);
+        $this->buy(['branch_id' => $dokki->id, 'cost' => 6000, 'purchase_date' => '2026-10-01', 'start_month' => '2026-10']);
+        $this->runTo('2026-10');
+        $this->assertSame([500.0, 250.0], [$this->charged('2026-10', $this->branchId()), $this->charged('2026-10', $dokki->id)]);
+
+        $this->cancelRun(DepreciationRun::query()->firstOrFail())->assertSessionHasNoErrors();
+        foreach ([$this->branchId(), $dokki->id] as $branch) {
+            $this->assertSame([0.0, 0.0], [$this->charged('2026-10', $branch), $this->charged('2026-11', $branch)]);
+        }
+    }
+
+    // ── an asset every branch uses ──────────────────────────────────────
+
+    private function dokki(): Branch
+    {
+        return Branch::factory()->create(['company_id' => $this->company->id, 'name' => 'Dokki', 'code' => 'DOK']);
+    }
+
+    private function branchOfEntry(int $id): ?int
+    {
+        return DB::table('journal_entries')->where('id', $id)->value('branch_id');
+    }
+
+    public function test_an_asset_with_no_branch_stays_shared_and_its_depreciation_shows_only_under_all_branches(): void
+    {
+        $dokki = $this->dokki();
+        $this->signIn(UserRole::Owner);
+        $this->fund('cash', 50000);
+        $this->fund('cash', 50000, $dokki->id);
+        $shared = $this->buy(['name' => 'Server', 'branch_id' => null, 'purchase_date' => '2026-10-01', 'start_month' => '2026-10']);
+        $own    = $this->buy(['name' => 'Chair', 'branch_id' => $dokki->id, 'cost' => 6000, 'purchase_date' => '2026-10-01', 'start_month' => '2026-10']);
+        $this->assertSame([null, $dokki->id], [$shared->branch_id, $own->branch_id]);
+        $this->assertSame($this->branchId(), $this->branchOfEntry($shared->purchase_entry_id), 'the money left a real branch');
+        $this->assertEqualsWithDelta(88000 - 6000, $this->ledger('1000'), 0.001);
+
+        $this->runTo('2026-10')->assertSessionHasNoErrors();
+        $run = DepreciationRun::query()->firstOrFail();
+        $by  = collect($run->entry_ids)->mapWithKeys(fn ($id) => [$this->branchOfEntry($id) ?? 0 => $this->linesOf($id)])->all();
+        $this->assertEquals([0 => [['1390', 0.0, 500.0], ['5400', 500.0, 0.0]], $dokki->id => [['1390', 0.0, 250.0], ['5400', 250.0, 0.0]]], $by);
+
+        $this->assertSame([750.0, 0.0, 250.0], [$this->charged('2026-10'), $this->charged('2026-10', $this->branchId()), $this->charged('2026-10', $dokki->id)]);
+    }
+
+    public function test_a_shared_asset_on_credit_or_by_a_loan_is_owed_by_a_real_branch(): void
+    {
+        $this->dokki();
+        $this->signIn(UserRole::Owner);
+        $this->fund('bank', 50000);
+        $supplier = \App\Models\Supplier::create(['company_id' => $this->company->id, 'name' => 'MedSupply']);
+
+        $credit = $this->buy(['branch_id' => null, 'paid_from' => 'bank', 'funding' => 'credit', 'down_payment' => 2000, 'supplier_id' => $supplier->id, 'plan' => [['mode' => 'amount', 'value' => 10000, 'due_date' => '2026-12-01']]]);
+        $loan   = $this->buy(['branch_id' => null, 'paid_from' => 'bank', 'funding' => 'loan', 'down_payment' => 2000, 'lender' => 'Bank', 'loan_rows' => [['due_date' => '2026-12-01', 'principal' => 10000, 'interest' => 100]]]);
+
+        $this->assertSame([null, null], [$credit->branch_id, $loan->branch_id]);
+        $this->assertSame($this->branchId(), \App\Models\SupplierBill::query()->findOrFail($credit->supplier_bill_id)->branch_id);
+        $this->assertSame($this->branchId(), \App\Models\Loan::query()->findOrFail($loan->loan_id)->branch_id);
+        $this->assertSame([['1010', 0.0, 2000.0], ['1300', 12000.0, 0.0], ['2000', 0.0, 10000.0]], $this->linesOf($credit->purchase_entry_id));
+
+        $this->again();
+        $row = \App\Models\LoanInstallment::query()->firstOrFail();
+        $this->post("/loan-installments/{$row->id}/pay", ['paid_from' => 'bank', 'paid_on' => '2026-11-02'])->assertSessionHasNoErrors();
+        $this->assertSame($this->branchId(), $this->branchOfEntry($row->refresh()->payment_entry_id));
+    }
+
+    public function test_the_loss_of_a_shared_asset_is_of_no_branch_and_its_cash_is_of_the_branch_that_got_it(): void
+    {
+        $this->dokki();
+        $this->signIn(UserRole::Owner);
+        $this->fund('cash', 50000);
+        $sold  = $this->buy(['branch_id' => null, 'purchase_date' => '2026-10-01', 'start_month' => '2026-10']);
+        $thrown = $this->buy(['branch_id' => null, 'cost' => 6000, 'purchase_date' => '2026-10-01', 'start_month' => '2026-10']);
+
+        $this->again();
+        $this->post("/assets/{$sold->id}/dispose", ['method' => 'sold', 'date' => '2026-11-02', 'proceeds' => 9000, 'proceeds_to' => 'cash'])->assertSessionHasNoErrors();
+        $this->again();
+        $this->post("/assets/{$thrown->id}/dispose", ['method' => 'scrapped', 'date' => '2026-11-02'])->assertSessionHasNoErrors();
+
+        // sold: 12,000 less the 500 of October = 11,500 in the books, 9,000 in hand, a loss of 2,500
+        $this->assertNull($this->branchOfEntry($sold->refresh()->disposal_entry_id));
+        $this->assertEqualsWithDelta(50000 - 12000 - 6000 + 9000, \App\Services\CashBalance::ledger($this->company->id, $this->branchId()), 0.001);
+        $this->assertEqualsWithDelta(50000 - 12000 - 6000 + 9000, $this->ledger('1000'), 0.001);
+        $this->assertNull($this->branchOfEntry($thrown->refresh()->disposal_entry_id));
+        $this->assertEqualsWithDelta(2500 + 5750, $this->ledger('5940'), 0.001);
+        $this->assertEqualsWithDelta(0, $this->ledger('1300'), 0.001);
+    }
+
+    public function test_an_asset_can_be_set_to_shared_later_but_not_by_somebody_of_one_branch(): void
+    {
+        $dokki = $this->dokki();
+        $this->signIn(UserRole::Owner);
+        $this->fund('cash', 50000, $dokki->id);
+        $a = $this->buy(['branch_id' => $dokki->id]);
+
+        $this->actingAs($this->makeUser(UserRole::Accountant, $this->company, ['branch_id' => $dokki->id]));
+        $this->again();
+        $this->patch("/assets/{$a->id}", $this->body(['branch_id' => null]))->assertSessionHasErrors('branch_id');
+        $this->again();
+        $this->post('/assets', $this->body(['branch_id' => null]))->assertSessionHasErrors('branch_id');
+        $this->assertSame($dokki->id, $a->refresh()->branch_id);
+
+        $this->signIn(UserRole::Owner);
+        $this->again();
+        $this->patch("/assets/{$a->id}", $this->body(['branch_id' => null]))->assertSessionHasNoErrors();
+        $this->assertNull($a->refresh()->branch_id);
+    }
+
+    public function test_with_one_branch_an_asset_always_belongs_to_it(): void
+    {
+        $this->signIn(UserRole::Owner);
+        $this->fund('cash', 50000);
+        $a = $this->buy(['branch_id' => null]);
+        $this->assertSame($this->branchId(), $a->branch_id);
+
+        $this->again();
+        $this->patch("/assets/{$a->id}", $this->body(['branch_id' => null, 'name' => 'Renamed']))->assertSessionHasNoErrors();
+        $this->assertSame([$this->branchId(), 'Renamed'], [$a->refresh()->branch_id, $a->name]);
+    }
+
+    // ── dates that make no sense ────────────────────────────────────────
+
+    public function test_an_asset_already_owned_cannot_have_been_bought_tomorrow(): void
+    {
+        $this->signIn(UserRole::Owner);
+        $owned = ['source' => 'opening', 'opening_accumulated' => 0, 'start_month' => '2026-11'];
+
+        $this->post('/assets', $this->body($owned + ['purchase_date' => '2026-11-03']))->assertSessionHasErrors(['purchase_date' => __('ui.px_future_date')]);
+        $this->assertSame(0, FixedAsset::query()->count());
+        $a = $this->buy($owned + ['purchase_date' => '2026-11-02']);
+
+        $this->again();
+        $this->patch("/assets/{$a->id}", $this->body($owned + ['purchase_date' => '2026-11-03', 'start_month' => '2026-12']))->assertSessionHasErrors('purchase_date');
+        $this->assertSame('2026-11-02', $a->refresh()->purchase_date->toDateString());
+    }
+
+    public function test_depreciation_cannot_start_before_the_month_of_purchase(): void
+    {
+        $this->signIn(UserRole::Owner);
+        $this->fund('cash', 50000);
+        $why = ['start_month' => __('ui.fa_start_before')];
+
+        $this->post('/assets', $this->body(['purchase_date' => '2026-10-10', 'start_month' => '2026-09']))->assertSessionHasErrors($why);
+        $this->assertSame(0, FixedAsset::query()->count());
+
+        $a = $this->buy(['purchase_date' => '2026-10-10', 'start_month' => '2026-10']);                          // the month itself is allowed
+        $this->again();
+        $this->patch("/assets/{$a->id}", $this->body(['purchase_date' => '2026-10-10', 'start_month' => '2026-09']))->assertSessionHasErrors($why);
+        $this->assertSame('2026-10', $a->refresh()->start_month);
+
+        // one saved like this before can still get another name
+        $a->update(['start_month' => '2026-01']);
+        $this->again();
+        $this->patch("/assets/{$a->id}", $this->body(['purchase_date' => '2026-10-10', 'start_month' => '2026-01', 'name' => 'Renamed']))->assertSessionHasNoErrors();
+        $this->assertSame('Renamed', $a->refresh()->name);
+    }
+
+    public function test_an_asset_bought_before_the_opening_day_is_refused_and_one_of_that_day_is_accepted(): void
+    {
+        $this->signIn(UserRole::Owner);
+        $this->post('/opening-balances', ['as_of' => '2026-10-01', 'cash' => [['branch_id' => $this->branchId(), 'amount' => 30000]]])->assertSessionHasNoErrors();
+        $this->again();
+        $this->post('/assets', $this->body(['paid_from' => 'owner', 'purchase_date' => '2026-09-30', 'start_month' => '2026-10']))->assertSessionHasErrors(['purchase_date' => __('ui.fa_before_start', ['date' => '2026-10-01'])]);
+        $this->assertSame(0, FixedAsset::query()->count());
+
+        $this->buy(['purchase_date' => '2026-10-01', 'start_month' => '2026-10']);
+        $this->buy(['source' => 'opening', 'purchase_date' => '2024-01-01', 'start_month' => '2026-10']);        // owned already: any day before
+        $this->assertSame(2, FixedAsset::query()->count());
+    }
+
+    public function test_selling_needs_a_price_and_scrapping_does_not(): void
+    {
+        $this->signIn(UserRole::Owner);
+        $this->fund('cash', 50000);
+        [$a, $b] = [$this->buy(), $this->buy()];
+        $sell = fn (FixedAsset $asset, array $d) => tap($this, fn () => $this->again())->post("/assets/{$asset->id}/dispose", $d + ['date' => '2026-11-02']);
+
+        $sell($a, ['method' => 'sold', 'proceeds' => null, 'proceeds_to' => 'cash'])->assertSessionHasErrors('proceeds');
+        $this->assertSame('active', $a->refresh()->status);
+        $sell($a, ['method' => 'sold', 'proceeds' => 0, 'proceeds_to' => 'cash'])->assertSessionHasNoErrors();
+        $this->assertSame('disposed', $a->refresh()->status);
+        $sell($b, ['method' => 'scrapped', 'proceeds' => null])->assertSessionHasNoErrors();
+        $this->assertSame('disposed', $b->refresh()->status);
+    }
 }

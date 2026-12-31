@@ -9,6 +9,7 @@ use App\Models\Patient;
 use App\Models\PatientPayer;
 use App\Models\Service;
 use App\Models\Supplier;
+use App\Support\ImportValues;
 use App\Support\SpreadsheetReader;
 use App\Support\XlsxWriter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -440,5 +441,73 @@ class ImportsTest extends TestCase
 
         $this->assertSame([['e' => 'ambiguous', 'col' => 'name']], $p['rows'][0]['errors']);
         $this->assertSame([['e' => 'not_found', 'col' => 'name']], $p['rows'][1]['errors']);
+    }
+
+    public function test_every_word_the_screens_show_is_understood(): void
+    {
+        foreach (['en', 'ar'] as $l) {
+            foreach (Service::CATEGORIES as $c) {
+                foreach (['sv_cat_', 'im_cat_'] as $k) {
+                    $this->assertSame($c, ImportValues::category(__('ui.'.$k.$c, [], $l)), __('ui.'.$k.$c, [], $l));
+                }
+            }
+            foreach (Patient::SOURCES as $s) {
+                foreach (['pt_src_', 'an_i_src_'] as $k) {
+                    $this->assertSame($s, ImportValues::source(__('ui.'.$k.$s, [], $l)), __('ui.'.$k.$s, [], $l));
+                }
+            }
+        }
+    }
+
+    public function test_the_payer_follows_the_kind_of_the_insurer_and_a_switched_off_one_is_refused(): void
+    {
+        $this->company->update(['features' => array_merge($this->company->features ?? [], ['insurance' => true])]);
+        Insurer::factory()->create(['company_id' => $this->company->id, 'name' => 'Nile Eng', 'type' => 'corporate']);
+        Insurer::factory()->create(['company_id' => $this->company->id, 'name' => 'Sinai', 'is_active' => false]);
+        Insurer::factory()->create(['company_id' => $this->company->id, 'name' => 'MedNet']);
+        $this->signIn(UserRole::Receptionist);
+
+        $token = $this->token($this->upload('patients', ['Name', 'Gender', 'Phone', 'Insurer', 'Member number'], [['A', 'F', '01001234567', 'Nile Eng', 'E-1'], ['B', 'F', '01001234568', 'Sinai', ''], ['C', 'F', '01001234569', 'MedNet', 'M-1']]));
+        $rows  = $this->preview('patients', $token)['rows'];
+        $this->assertSame(['corporate', 'E-1'], [$rows[0]['data']['payer_type'], $rows[0]['data']['member_number']]);
+        $this->assertSame([['e' => 'switched_off', 'col' => 'insurer']], $rows[1]['errors']);
+        $this->assertSame('insurance', $rows[2]['data']['payer_type']);
+
+        $this->post('/imports/patients/commit', ['token' => $token]);
+        $this->assertSame([['corporate', 'E-1'], ['insurance', 'M-1']], PatientPayer::query()->orderBy('id')->get()->map(fn ($p) => [$p->payer_type, $p->member_number])->all());
+    }
+
+    public function test_an_opening_balance_finds_the_patient_by_phone(): void
+    {
+        $with = fn (string $name, string $phone) => $this->patient(['name' => $name, 'phone' => $phone, 'phone_normal' => Patient::normalizePhone($phone)]);
+        [$a, $b] = [$with('Mona Said', '01001234567'), $with('Mona Said', '01112345678')];
+        $with('Twin 1', '01223334444');
+        $with('Twin 2', '01223334444');
+        $this->signIn(UserRole::Owner);
+
+        $rows = $this->preview('opening', $this->token($this->upload('opening', ['Kind', 'Name', 'Patient number', 'Phone', 'Amount'], [
+            ['Owing', 'Mona Said', '', '01112345678', 450],
+            ['Owing', 'Mona Said', '', '+20 100 123 4567', 300],
+            ['Owing', '', '', '٠١١١٢٣٤٥٦٧٨', 20],
+            ['Owing', 'Mona Said', '', 1112345678, 20],
+            ['Owing', '', $a->code, '01112345678', 5],                 // the number of the patient wins
+            ['Owing', 'Mona Said', '', '01999999999', 5],
+            ['Owing', 'X', '', '01223334444', 5],
+            ['Owing', 'Mona Said', '', 'ask her', 5],
+            ['Owing', 'Mona Said', '', '', 5],
+        ])))['rows'];
+
+        $this->assertSame([$b->id, $a->id, $b->id, $b->id, $a->id], array_map(fn ($r) => $r['data']['patient']['id'] ?? null, array_slice($rows, 0, 5)));
+        $this->assertSame([[['e' => 'not_found', 'col' => 'phone']], [['e' => 'ambiguous', 'col' => 'phone']], [['e' => 'invalid', 'col' => 'phone']], [['e' => 'ambiguous', 'col' => 'name']]], array_column(array_slice($rows, 5), 'errors'));
+    }
+
+    public function test_a_column_of_allergies_is_named_as_ignored_and_saves_nothing(): void
+    {
+        $this->signIn(UserRole::Receptionist);
+        $token = $this->token($this->upload('patients', ['Name', 'Gender', 'Phone', 'Allergies'], [['A', 'F', '01001234567', ''], ['B', 'F', '01001234568', 'None'], ['C', 'F', '01001234569', 'Penicillin']]));
+
+        $this->assertStringContainsString('Allergies', json_encode(\Illuminate\Support\Arr::except($this->preview('patients', $token), ['rows'])));
+        $this->post('/imports/patients/commit', ['token' => $token]);
+        $this->assertSame([null, null, null], Patient::query()->orderBy('id')->pluck('allergies')->all());
     }
 }

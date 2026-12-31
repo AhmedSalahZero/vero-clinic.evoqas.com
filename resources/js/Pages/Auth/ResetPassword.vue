@@ -14,7 +14,6 @@ const submit = () => form.post('/reset-password', { onFinish: () => form.reset('
 <template>
     <Head :title="t('reset_password')" />
     <AuthShell>
-        <img class="logo" src="/images/logo.png" alt="Vero Clinic">
         <h1>{{ t('reset_password') }}</h1>
         <p class="sub">{{ t('reset_sub') }}</p>
 

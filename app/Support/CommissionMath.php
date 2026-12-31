@@ -40,7 +40,7 @@ final class CommissionMath
     /**
      * @param  array<int, array{service_id: ?int, category: string, amount: float, discount: float, quantity: int, credit_amount?: float, credit_discount?: float, credit_quantity?: int}>  $lines
      * @param  array{percent: ?float, categories: array<int, string>, fees: array<int|string, float>}  $terms
-     * @return array{ratio: float, base: float, percent_part: float, fee_part: float, commission: float}
+     * @return array{ratio: float, base: float, counted: float, percent_part: float, fee_part: float, commission: float}
      */
     public static function invoice(array $lines, array $terms, float $collected, float $effectiveTotal): array
     {
@@ -49,6 +49,7 @@ final class CommissionMath
         $cats  = $terms['categories'] ?? [];
         $base  = 0.0;
         $fee   = 0.0;
+        $feeNet = 0.0;
 
         foreach ($lines as $l) {
             $net  = max(0.0, ((float) $l['amount'] - (float) $l['discount']) - ((float) ($l['credit_amount'] ?? 0) - (float) ($l['credit_discount'] ?? 0)));
@@ -56,15 +57,17 @@ final class CommissionMath
 
             if ($l['service_id'] !== null && array_key_exists($l['service_id'], $fees)) {
                 $fee += (float) $fees[$l['service_id']] * $left;
+                $feeNet += $net;
             } elseif (in_array($l['category'], $cats, true)) {
                 $base += $net;
             }
         }
 
+        $counted     = round(($base + $feeNet) * $ratio, 2);      // what was collected for everything he earns on, to show next to what he earned
         $base        = round($base * $ratio, 2);
         $percentPart = isset($terms['percent']) && $terms['percent'] !== null ? round($base * (float) $terms['percent'] / 100, 2) : 0.0;
         $feePart     = round($fee * $ratio, 2);
 
-        return ['ratio' => round($ratio, 6), 'base' => $base, 'percent_part' => $percentPart, 'fee_part' => $feePart, 'commission' => round($percentPart + $feePart, 2)];
+        return ['ratio' => round($ratio, 6), 'base' => $base, 'counted' => $counted, 'percent_part' => $percentPart, 'fee_part' => $feePart, 'commission' => round($percentPart + $feePart, 2)];
     }
 }

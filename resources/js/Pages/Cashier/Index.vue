@@ -15,7 +15,7 @@ const { t, nm, pn } = useT();
 
 // ── open a shift ──
 const open = useForm({ opening_float: '' });
-const openShift = () => open.post('/cashier/shifts', { preserveScroll: true });
+const openShift = () => open.post('/cashier/shifts', { preserveScroll: true, onSuccess: () => (open.opening_float = '') });
 
 // ── close a shift: count the drawer ──
 const closing = ref(null);                      // the shift being closed (with its totals)
@@ -100,6 +100,7 @@ const badge = (m) => ({ cash: 'ok', card: 'info', wallet: 'teal', transfer: 'vio
                     <dt>{{ t('cs_opened') }}</dt><dd dir="ltr">{{ shift.opened_at }}</dd>
                     <dt>{{ t('cs_float') }}</dt><dd dir="ltr">{{ money(shift.opening_float) }} {{ currency }}</dd>
                     <template v-if="shift.totals.expenses"><dt>{{ t('cs_expenses') }}</dt><dd dir="ltr">{{ money(shift.totals.expenses) }} {{ currency }}</dd></template>
+                    <template v-if="shift.totals.moved"><dt>{{ t('cs_moved') }}</dt><dd dir="ltr">{{ money(shift.totals.moved) }} {{ currency }}</dd></template>
                     <template v-if="shift.branch"><dt>{{ t('cs_branch') }}</dt><dd>{{ nm(shift.branch) }}</dd></template>
                     <dt>{{ t('cs_status') }}</dt><dd><span class="bd ok">{{ t('cs_status_open') }}</span></dd>
                 </dl>
@@ -136,6 +137,7 @@ const badge = (m) => ({ cash: 'ok', card: 'info', wallet: 'teal', transfer: 'vio
                     <div>
                         <dl class="kv">
                             <template v-if="closing.totals.expenses"><dt>{{ t('cs_expenses') }}</dt><dd dir="ltr">{{ money(closing.totals.expenses) }} {{ currency }}</dd></template>
+                            <template v-if="closing.totals.moved"><dt>{{ t('cs_moved') }}</dt><dd dir="ltr">{{ money(closing.totals.moved) }} {{ currency }}</dd></template>
                             <dt>{{ t('cs_expected') }}</dt><dd dir="ltr">{{ money(expected) }} {{ currency }}</dd>
                             <dt>{{ t('cs_counted') }}</dt><dd dir="ltr">{{ money(counted) }} {{ currency }}</dd>
                             <dt>{{ t('cs_variance') }}</dt><dd dir="ltr"><b :class="variance < 0 ? 'neg' : variance > 0 ? 'pos' : ''">{{ variance > 0 ? '+' : '' }}{{ money(variance) }}</b></dd>

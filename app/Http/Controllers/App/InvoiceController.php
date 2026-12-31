@@ -4,10 +4,13 @@ namespace App\Http\Controllers\App;
 
 use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
+use App\Models\CommissionLine;
+use App\Models\CommissionStatement;
 use App\Models\Company;
 use App\Models\CreditNote;
 use App\Models\CreditNoteLine;
 use App\Models\Package;
+use App\Models\Patient;
 use App\Models\Payment;
 use App\Models\Invoice;
 use App\Models\InvoiceLine;
@@ -27,10 +30,13 @@ use App\Support\OneAtATime;
 use App\Support\RefundLimits;
 use App\Support\DiscountLimits;
 use App\Support\InvoiceMath;
+use App\Support\SharedList;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -49,6 +55,7 @@ class InvoiceController extends Controller
     {
         $q      = trim((string) $request->query('q', ''));
         $status = (string) $request->query('status', '');
+        $digits = Patient::phoneInSearch($q);
 
         $due = '(invoices.patient_share - invoices.paid_amount - invoices.credited_amount)';
         // what the patient still owes, worked out in the database so the list can be filtered by it
@@ -61,7 +68,8 @@ class InvoiceController extends Controller
         $invoices = Invoice::query()->inMyBranch()->with(['patient:id,code,name,name_ar', 'doctor:id,name', 'insurer:id,name,name_ar'])
             ->when(in_array($status, Invoice::STATUSES, true), fn ($b) => $b->where('status', $status))
             ->when(isset($payFilter[$status]), fn ($b) => $payFilter[$status]($b))
-            ->when($q !== '', fn ($b) => $b->where(fn ($w) => $w->where('number', 'like', "%{$q}%")->orWhereHas('patient', fn ($p) => $p->where('name', 'like', "%{$q}%")->orWhere('name_ar', 'like', "%{$q}%")->orWhere('code', 'like', "%{$q}%"))))
+            ->when($q !== '', fn ($b) => $b->where(fn ($w) => $w->where('number', 'like', "%{$q}%")->orWhereHas('patient', fn ($p) => $p->where('name', 'like', "%{$q}%")->orWhere('name_ar', 'like', "%{$q}%")->orWhere('code', 'like', "%{$q}%")->orWhere('phone', 'like', "%{$q}%")
+                ->when($digits, fn ($x) => $x->orWhere('phone_normal', 'like', "%{$digits}%")))))
             ->orderByDesc('invoice_date')->orderByDesc('id')->paginate(25)->withQueryString()
             ->through(fn (Invoice $i) => $this->row($i));
 
@@ -95,8 +103,8 @@ class InvoiceController extends Controller
         $company = auth()->user()->company;
 
         $data = $request->validate([
-            'patient_id'   => ['required', Rule::exists('patients', 'id')->where('company_id', $company->id)],
-            'doctor_id'    => ['nullable', Rule::exists('users', 'id')->where(fn ($q) => $q->where('company_id', $company->id)->where(fn ($w) => $w->where('role', UserRole::Doctor->value)->orWhere('sees_patients', true))->where(fn ($w) => Branches::limitPeople($w)))],
+            'patient_id'   => ['required', 'integer', Rule::exists('patients', 'id')->where('company_id', $company->id)],
+            'doctor_id'    => $this->doctorRule(),
             'invoice_date' => ['nullable', 'date', new Day(Day::MONEY), 'before_or_equal:today'],
         ]);
 
@@ -116,6 +124,7 @@ class InvoiceController extends Controller
         return Inertia::render('Invoices/Show', $this->payload($invoice) + [
             'catalog'    => Service::query()->where('is_active', true)->orderBy('seq')->get(['id', 'code', 'name', 'name_ar', 'category', 'price', 'taxable'])
                 ->map(fn ($s) => ['id' => $s->id, 'code' => $s->code, 'name' => $s->name, 'name_ar' => $s->name_ar, 'category' => $s->category, 'price' => (float) $s->price, 'taxable' => (bool) $s->taxable])->values(),
+            'doctors'    => $invoice->isDraft() ? $this->doctors($invoice) : [],
             'packages'   => $company->hasFeature('packages')
                 ? Package::query()->with('service:id,taxable')->where('is_active', true)->orderBy('name')->get()->map(fn (Package $k) => [
                     'id' => $k->id, 'name' => $k->name, 'name_ar' => $k->name_ar, 'sessions' => $k->sessions, 'price' => (float) $k->price, 'taxable' => (bool) $k->service?->taxable,
@@ -132,7 +141,12 @@ class InvoiceController extends Controller
         ]);
     }
 
-    /** Autosave of a draft: lines, discount, notes, currency, withholding rate. Answers with the recalculated invoice. */
+    /**
+     * Autosave of a draft: lines, discount, notes, currency, withholding rate, doctor. Answers with the recalculated invoice.
+     *
+     * `touched` names the boxes changed on this page ("s5.quantity", "p3.quantity", "doctor"): the lab or another person may have changed
+     * the bill meanwhile, and what was not touched here stays as it is now. A page opened before this existed does not send it, and its list replaces.
+     */
     public function update(Request $request, Invoice $invoice): JsonResponse
     {
         abort_unless($invoice->isDraft(), 422, __('ui.bl_not_draft'));
@@ -141,8 +155,8 @@ class InvoiceController extends Controller
 
         $data = $request->validate([
             'lines'                    => ['present', 'array', 'max:60'],
-            'lines.*.service_id'       => ['nullable', Rule::exists('services', 'id')->where('company_id', $company->id)->where('is_active', true)],
-            'lines.*.package_id'       => ['nullable', Rule::exists('packages', 'id')->where('company_id', $company->id)->where('is_active', true)],
+            'lines.*.service_id'       => ['nullable', 'integer', Rule::exists('services', 'id')->where('company_id', $company->id)],
+            'lines.*.package_id'       => ['nullable', 'integer', Rule::exists('packages', 'id')->where('company_id', $company->id)],
             'lines.*.quantity'         => ['required', 'integer', 'between:1,99'],
             'lines.*.covered'          => ['nullable', 'boolean'],
             'lines.*.approval_number'  => ['nullable', 'string', 'max:60'],
@@ -154,7 +168,10 @@ class InvoiceController extends Controller
             'currency'                 => ['nullable', 'string', 'size:3'],
             'exchange_rate'            => ['nullable', 'numeric', 'gt:0', 'max:999999'],
             'invoice_date'             => ['nullable', 'date', new Day(Day::MONEY), 'before_or_equal:today'],
+            'touched'                  => ['nullable', 'array', 'max:400'],
+            'touched.*'                => ['string', 'max:60'],
         ]);
+        $touched = $data['touched'] ?? null;
 
         // each line is a service or a package, never both and never neither
         foreach ($data['lines'] as $i => $l) {
@@ -166,25 +183,31 @@ class InvoiceController extends Controller
             }
         }
 
+        // what was not changed on this page stays as somebody else may have left it; a page opened before the update names nothing and writes everything
+        $here = fn (string $box) => $touched === null || in_array($box, $touched, true);
+
         // the currency: the organization's own, or one it has switched on, with a rate for it
         $currency = strtoupper($data['currency'] ?? $company->currency);
         $rate     = 1.0;
-        if ($currency !== $company->currency) {
+        if ($here('currency') && $currency !== $company->currency) {
             if (! in_array($currency, (array) $company->setting('extra_currencies'), true)) {
                 throw ValidationException::withMessages(['currency' => __('ui.bl_currency_not_allowed', ['code' => $currency])]);
             }
-            $rate = (float) ($data['exchange_rate'] ?? ((array) $company->setting('currency_rates'))[$currency] ?? 0);
+            // a rate the person emptied is not filled in for him
+            $emptied = $touched !== null && $request->exists('exchange_rate') && ! isset($data['exchange_rate']);
+            $rate    = $emptied ? 0.0 : (float) ($data['exchange_rate'] ?? ((array) $company->setting('currency_rates'))[$currency] ?? 0);
             if ($rate <= 0) {
                 throw ValidationException::withMessages(['exchange_rate' => __('ui.bl_rate_needed', ['code' => $currency])]);
             }
         }
 
-        $invoice = OneAtATime::run($company->id, function () use ($invoice, $data, $company, $currency, $rate) {
+        $invoice = OneAtATime::run($company->id, function () use ($request, $invoice, $data, $touched, $here, $company, $currency, $rate) {
             $invoice = $this->draft($invoice);
+            $lines   = $this->linesToSave($invoice, $data['lines'], $touched);
 
             // a number, once given, stays in its month
             $date = $invoice->invoice_date;
-            if (! empty($data['invoice_date'])) {
+            if ($here('invoice_date') && ! empty($data['invoice_date'])) {
                 $new = Carbon::parse($data['invoice_date'])->startOfDay();
                 if ($invoice->number !== null && ($new->year !== $date->year || $new->month !== $date->month)) {
                     throw ValidationException::withMessages(['invoice_date' => __('ui.bl_date_same_month')]);
@@ -193,26 +216,32 @@ class InvoiceController extends Controller
             }
 
             $oldDate = $invoice->invoice_date->toDateString();
+            if (! $here('discount')) {
+                $data = ['discount_type' => $invoice->discount_type, 'discount_value' => $invoice->discount_value, 'discount_reason' => $invoice->discount_reason] + $data;
+            }
             $value = (float) ($data['discount_value'] ?? 0);
             $discountChanged = $data['discount_type'] !== $invoice->discount_type || abs($value - (float) $invoice->discount_value) > 0.004;
 
             $invoice->update([
                 'discount_type' => $data['discount_type'], 'discount_value' => $value, 'discount_reason' => $data['discount_reason'] ?? null,
                 'discount_approved_by' => $discountChanged ? null : $invoice->discount_approved_by,   // a changed discount needs approving again
-                'notes' => $data['notes'] ?? null, 'currency' => $currency, 'exchange_rate' => $rate, 'invoice_date' => $date->toDateString(),
+                'notes' => $here('notes') ? ($data['notes'] ?? null) : $invoice->notes, 'currency' => $here('currency') ? $currency : $invoice->currency,
+                'exchange_rate' => $here('currency') ? $rate : $invoice->exchange_rate, 'invoice_date' => $date->toDateString(),
                 'vat_rate' => $company->hasFeature('vat') ? (float) $company->setting('vat_rate') : 0,
-                'wht_rate' => $invoice->insurer_id ? (float) ($data['wht_rate'] ?? $company->setting('wht_sales')) : 0,
+                'wht_rate' => $invoice->insurer_id ? (float) (($here('wht_rate') ? $data['wht_rate'] ?? null : $invoice->wht_rate) ?? $company->setting('wht_sales')) : 0,
+                'doctor_id' => $this->doctorToSave($request, $invoice, $touched),
             ]);
 
+            $contract = $invoice->contract_id;
             if ($date->toDateString() !== $oldDate) {
                 InvoiceBuilder::applyPayer($invoice->refresh());   // another day: perhaps another payer period or contract
             }
 
-            $services = Service::query()->whereIn('id', collect($data['lines'])->pluck('service_id')->filter())->get()->keyBy('id');
-            $packages = Package::query()->with('service')->whereIn('id', collect($data['lines'])->pluck('package_id')->filter())->get()->keyBy('id');
-            InvoiceBuilder::replaceLines($invoice->refresh(), collect($data['lines'])->map(fn ($l) => ! empty($l['package_id'])
+            $services = Service::query()->whereIn('id', $lines->pluck('service_id')->filter())->get()->keyBy('id');
+            $packages = Package::query()->with('service')->whereIn('id', $lines->pluck('package_id')->filter())->get()->keyBy('id');
+            InvoiceBuilder::replaceLines($invoice->refresh(), $lines->map(fn ($l) => ! empty($l['package_id'])
                 ? ['package' => $packages[$l['package_id']], 'quantity' => $l['quantity']]
-                : ['service' => $services[$l['service_id']], 'quantity' => $l['quantity'], 'covered' => $l['covered'] ?? true, 'approval_number' => $l['approval_number'] ?? null])->all());
+                : ['service' => $services[$l['service_id']], 'quantity' => $l['quantity'], 'covered' => $l['covered'] ?? true] + (array_key_exists('approval_number', $l) ? ['approval_number' => $l['approval_number']] : []))->all(), $invoice->contract_id !== $contract);
 
             return InvoiceService::recalculate($invoice);
         });
@@ -326,6 +355,85 @@ class InvoiceController extends Controller
         return $invoice;
     }
 
+    /** The lines of the draft after this save: the boxes touched on this page as it sent them, everything else as it is now. */
+    private function linesToSave(Invoice $invoice, array $sent, ?array $touched): Collection
+    {
+        // a service may be on the bill twice: the second one is s5#2
+        $keyed = function (iterable $rows): array {
+            $out = $times = [];
+            foreach ($rows as $i => $row) {
+                $key       = empty($row['package_id']) ? 's'.$row['service_id'] : 'p'.$row['package_id'];
+                $n         = $times[$key] = ($times[$key] ?? 0) + 1;
+                $out[$n > 1 ? "{$key}#{$n}" : $key] = $row + ['at' => $i];
+            }
+
+            return $out;
+        };
+        $now  = $keyed($invoice->lines()->orderBy('sort')->get()->map(fn (InvoiceLine $l) => [
+            'service_id' => $l->package_id ? null : $l->service_id, 'package_id' => $l->package_id, 'quantity' => $l->quantity, 'covered' => (bool) $l->covered, 'approval_number' => $l->approval_number,
+        ])->all());
+        $mine = $keyed($sent);
+
+        if ($touched !== null) {
+            foreach (array_intersect_key($mine, $now) as $key => $row) {
+                foreach (['quantity', 'covered', 'approval_number'] as $box) {
+                    if (! in_array("{$key}.{$box}", $touched, true)) {
+                        $mine[$key][$box] = $now[$key][$box];
+                    }
+                }
+            }
+        }
+        $lines = SharedList::merge($mine, $touched === null ? null : array_values(array_unique(array_map(fn (string $t) => Str::before($t, '.'), $touched))), $now);
+
+        // what is switched off is not put on a bill any more, and what the draft had before that stays
+        foreach (['service_id' => Service::class, 'package_id' => Package::class] as $field => $model) {
+            $added = array_filter(array_diff_key($lines, $now), fn (array $l) => ! empty($l[$field]));
+            $off   = $added ? $model::query()->whereIn('id', array_column($added, $field))->where('is_active', false)->pluck('id')->all() : [];
+            foreach ($added as $line) {
+                if (in_array((int) $line[$field], $off, true)) {
+                    throw ValidationException::withMessages(["lines.{$line['at']}.{$field}" => __('validation.exists', ['attribute' => __("validation.attributes.{$field}")])]);
+                }
+            }
+        }
+
+        return collect(array_values($lines));
+    }
+
+    /** A doctor of the organization the person may choose. */
+    private function doctorRule(): array
+    {
+        return ['nullable', 'integer', Rule::exists('users', 'id')->where(fn ($q) => $q->where('company_id', auth()->user()->company_id)->where(fn ($w) => $w->where('role', UserRole::Doctor->value)->orWhere('sees_patients', true))->where(fn ($w) => Branches::limitPeople($w)))];
+    }
+
+    /** The doctors the draft offers, with the one it has now. */
+    private function doctors(Invoice $invoice): array
+    {
+        return User::query()->where('company_id', $invoice->company_id)->where(fn ($q) => $q->whereKey($invoice->doctor_id)
+            ->orWhere(fn ($w) => $w->practicing()->where('is_active', true)->where(fn ($p) => Branches::limitPeople($p))))->orderBy('name')->get(['id', 'name'])
+            ->map(fn (User $d) => ['id' => $d->id, 'name' => $d->name])->values()->all();
+    }
+
+    /** The doctor of a visit's bill is the visit's, and one who was already given commission on the bill keeps it: a new one would be paid on top. */
+    private function doctorFixed(Invoice $invoice): bool
+    {
+        return $invoice->visit_id || $invoice->later_visit_id || CommissionLine::query()->where('invoice_id', $invoice->id)
+            ->whereIn('statement_id', CommissionStatement::query()->where('status', 'accrued')->select('id'))->exists();
+    }
+
+    private function doctorToSave(Request $request, Invoice $invoice, ?array $touched): ?int
+    {
+        $sent = $request->input('doctor_id');
+        if (! $request->exists('doctor_id') || ($touched !== null && ! in_array('doctor', $touched, true)) || (int) $sent === (int) $invoice->doctor_id) {
+            return $invoice->doctor_id;
+        }
+        if ($this->doctorFixed($invoice)) {
+            throw ValidationException::withMessages(['doctor_id' => __('ui.inv_doctor_fixed')]);
+        }
+        $request->validate(['doctor_id' => $this->doctorRule()]);
+
+        return $sent === null ? null : (int) $sent;
+    }
+
     /** What was paid and credited on an invoice, the receipts, the credit notes, and what the person looking may do about it. */
     private function billing(Invoice $invoice): array
     {
@@ -337,8 +445,7 @@ class InvoiceController extends Controller
             'id' => $p->id, 'number' => $p->number, 'type' => $p->type, 'method' => $p->method, 'status' => $p->status, 'currency' => $p->currency, 'exchange_rate' => (float) $p->exchange_rate,
             'amount_foreign' => $p->amount_foreign === null ? null : (float) $p->amount_foreign, 'amount' => (float) $p->amount, 'cleared' => (float) $p->cleared, 'fx' => (float) $p->fx_difference,
             'paid_at' => $p->paid_at->format('Y-m-d H:i'), 'by' => $p->receivedBy?->name, 'void_reason' => $p->void_reason,
-            'can_void' => $p->status === 'posted' && in_array($p->type, ['payment', 'advance'], true) && $p->shift?->isOpen()
-                && ($p->shift->cashier_id === $user->id || in_array($user->role, ['owner', 'branch_manager', 'accountant'], true)) && $p->voidableByBranch(),
+            'can_void' => $p->canBeVoidedBy($user),
         ])->values();
 
         $credited = CreditNoteLine::query()->whereIn('invoice_line_id', $invoice->lines->pluck('id'))->selectRaw('invoice_line_id, sum(quantity) q')->groupBy('invoice_line_id')->pluck('q', 'invoice_line_id');
@@ -414,6 +521,7 @@ class InvoiceController extends Controller
                 'id' => $invoice->id, 'number' => $invoice->number, 'status' => $invoice->status, 'invoice_date' => $invoice->invoice_date->toDateString(), 'visit_id' => $invoice->visit_id,
                 'patient' => $p ? ['id' => $p->id, 'code' => $p->code, 'name' => $p->name, 'name_ar' => $p->name_ar, 'phone' => $p->phone] : null,   // the opening balance of an insurer has no patient
                 'doctor' => $invoice->doctor ? ['id' => $invoice->doctor->id, 'name' => $invoice->doctor->name] : null,
+                'doctor_fixed' => $invoice->isDraft() && $this->doctorFixed($invoice),
                 'insurer' => $invoice->insurer ? ['id' => $invoice->insurer->id, 'name' => $invoice->insurer->name, 'name_ar' => $invoice->insurer->name_ar, 'type' => $invoice->insurer->type] : null,
                 'contract' => $invoice->contract ? ['id' => $invoice->contract->id, 'name' => $invoice->contract->name] : null,
                 'currency' => $invoice->currency, 'exchange_rate' => (float) $invoice->exchange_rate, 'total_foreign' => $invoice->total_foreign === null ? null : (float) $invoice->total_foreign,

@@ -7,10 +7,10 @@ import AuditorTabs from '@/Components/AuditorTabs.vue';
 import { useT } from '@/composables/useT';
 import { money } from '@/lib/format';
 
-const props = defineProps({ account: Object, filters: Object, opening: Number, rows: Array, closing: Number, truncated: Boolean, limit: Number, tabs: Array, currency: String });
+const props = defineProps({ account: Object, filters: Object, branch: { type: Object, default: null }, opening: Number, rows: Array, closing: Number, truncated: Boolean, limit: Number, tabs: Array, currency: String });
 const { t, nm } = useT();
 const f = reactive({ ...props.filters });
-const apply = () => router.get(`/auditor/ledger/${props.account.code}`, { from: f.from || undefined, to: f.to || undefined }, { preserveScroll: true, preserveState: true, replace: true });
+const apply = () => router.get(`/auditor/ledger/${props.account.code}`, { from: f.from || undefined, to: f.to || undefined, branch: props.filters.branch || undefined }, { preserveScroll: true, preserveState: true, replace: true });
 const party = (r) => (r.source?.party ? nm(r.source.party) : '');
 </script>
 
@@ -28,6 +28,7 @@ const party = (r) => (r.source?.party ? nm(r.source.party) : '');
         <button class="btn" type="submit">{{ t('au_apply') }}</button>
     </form>
 
+    <p v-if="branch" class="note" data-test="au-branch">{{ t('st_branch') }}: {{ nm(branch) }}</p>
     <div class="tw"><table class="tbl dense">
         <thead><tr><th>{{ t('au_col_date') }}</th><th>{{ t('au_col_no') }}</th><th>{{ t('au_col_note') }}</th><th>{{ t('au_col_source') }}</th><th class="num">{{ t('au_col_debit') }}</th><th class="num">{{ t('au_col_credit') }}</th><th class="num">{{ t('au_col_balance') }}</th></tr></thead>
         <tbody>

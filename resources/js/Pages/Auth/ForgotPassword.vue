@@ -14,7 +14,6 @@ const submit = () => form.post('/forgot-password');
 <template>
     <Head :title="t('forgot_password')" />
     <AuthShell>
-        <img class="logo" src="/images/logo.png" alt="Vero Clinic">
         <h1>{{ t('forgot_password') }}</h1>
         <p class="sub">{{ t('forgot_sub') }}</p>
 

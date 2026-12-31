@@ -9,6 +9,7 @@ use App\Models\Company;
 use App\Models\DoctorLeave;
 use App\Models\DoctorProfile;
 use App\Models\Patient;
+use App\Models\QueueEntry;
 use App\Models\Service;
 use App\Models\User;
 use App\Models\WaitingEntry;
@@ -615,5 +616,116 @@ class AppointmentsTest extends TestCase
         foreach (['appointments', 'waiting_entries'] as $table) {
             $this->assertSame(0, DB::table($table)->where('company_id', $this->company->id)->count(), $table);
         }
+    }
+
+    // ── what the desk is told ───────────────────────────────────────────
+
+    public function test_the_calendar_says_who_pays_for_each_patient(): void
+    {
+        $doctor = $this->doctor();
+        $p = $this->patient(['payer_type' => 'cash']);
+        $this->appointment($doctor, $p, '2026-11-02 10:00');
+        $this->appointment($doctor, $p, '2026-11-02 12:00', 20, 'noshow');
+        WaitingEntry::create(['company_id' => $this->company->id, 'patient_id' => $p->id, 'status' => 'open']);
+
+        $this->actingAs($this->frontDesk())->get('/appointments?date=2026-11-02')->assertInertia(fn (Assert $page) => $page
+            ->where('appointments.0.patient.payer_type', 'cash')->where('noshows.0.patient.payer_type', 'cash')->where('waiting.0.patient.payer_type', 'cash'));
+    }
+
+    public function test_an_arrived_patient_leaves_the_queue_before_the_appointment_is_cancelled(): void
+    {
+        $a = $this->appointment($this->doctor(), $this->patient(), '2026-11-01 10:00');
+        $this->actingAs($this->frontDesk())->post('/queue/checkin', ['appointment_id' => $a->id])->assertSessionHasNoErrors();
+
+        $this->post("/appointments/{$a->id}/cancel")->assertStatus(422);
+        $this->assertSame('arrived', $a->fresh()->status);
+
+        $this->post('/queue/'.QueueEntry::query()->value('id').'/leave');
+        $this->post("/appointments/{$a->id}/cancel", ['reason' => 'Went home'])->assertSessionHasNoErrors();
+        $this->assertSame('cancelled', $a->fresh()->status);
+    }
+
+    public function test_a_patient_waits_once_for_the_same_doctor(): void
+    {
+        [$d, $e, $p] = [$this->doctor(), $this->doctor(), $this->patient()];
+        $this->actingAs($this->frontDesk());
+        $wait = fn (array $o) => $this->post('/appointments/waiting', ['patient_id' => $p->id] + $o);
+
+        $wait(['doctor_id' => $d->id])->assertSessionHasNoErrors();
+        $wait(['doctor_id' => $d->id, 'note' => 'again'])->assertSessionHasErrors(['patient_id' => __('ui.ap_waiting_already')]);
+        $wait(['doctor_id' => $e->id])->assertSessionHasNoErrors();
+        $wait(['doctor_id' => ''])->assertSessionHasNoErrors();
+        $wait(['doctor_id' => '', 'note' => 'again'])->assertSessionHasErrors('patient_id');
+
+        WaitingEntry::query()->where('doctor_id', $d->id)->update(['status' => 'booked']);
+        $wait(['doctor_id' => $d->id, 'note' => 'later'])->assertSessionHasNoErrors();
+    }
+
+    public function test_nobody_waits_for_a_doctor_who_was_switched_off(): void
+    {
+        $doctor = $this->doctor([], ['is_active' => false]);
+        $p = $this->patient();
+        WaitingEntry::create(['company_id' => $this->company->id, 'patient_id' => $p->id, 'doctor_id' => $doctor->id, 'status' => 'open']);
+
+        $this->actingAs($this->frontDesk())->post('/appointments/waiting', ['patient_id' => $this->patient()->id, 'doctor_id' => $doctor->id])->assertSessionHasErrors('doctor_id');
+        $this->assertSame(1, WaitingEntry::count());
+        $this->get('/appointments')->assertInertia(fn (Assert $page) => $page->where('waiting.0.doctor.bookable', false));
+    }
+
+    public function test_a_booking_keeps_its_service_after_the_service_was_switched_off(): void
+    {
+        [$own, $other] = Service::factory()->count(2)->create(['company_id' => $this->company->id, 'is_active' => false])->all();
+        [$d, $p] = [$this->doctor(), $this->patient()];
+        $a = $this->appointment($d, $p, '2026-11-02 10:00');
+        $a->update(['service_id' => $own->id]);
+        $this->actingAs($this->frontDesk());
+
+        $this->patch("/appointments/{$a->id}", $this->payload($d, $p, ['time' => '14:00', 'service_id' => $other->id]))->assertSessionHasErrors('service_id');
+        $this->patch("/appointments/{$a->id}", $this->payload($d, $p, ['time' => '14:00', 'service_id' => $own->id]))->assertSessionHasNoErrors();
+        $this->assertSame('14:00', $a->fresh()->starts_at->format('H:i'));
+        $this->post('/appointments', $this->payload($d, $this->patient(), ['service_id' => $own->id]))->assertSessionHasErrors('service_id');
+    }
+
+    public function test_a_note_is_saved_after_the_hour_has_started(): void
+    {
+        [$d, $p] = [$this->doctor(), $this->patient()];
+        $a = $this->appointment($d, $p, '2026-11-01 07:40');
+        $this->actingAs($this->frontDesk());
+        $same = $this->payload($d, $p, ['date' => '2026-11-01', 'time' => '07:40', 'notes' => 'late']);
+
+        $this->patch("/appointments/{$a->id}", $same)->assertSessionHasNoErrors();
+        $this->assertSame('late', $a->fresh()->notes);
+        $this->patch("/appointments/{$a->id}", ['time' => '07:50'] + $same)->assertSessionHasErrors('time');
+
+        DoctorLeave::create(['company_id' => $this->company->id, 'user_id' => $d->id, 'starts_on' => '2026-11-01', 'ends_on' => '2026-11-01']);
+        $this->patch("/appointments/{$a->id}", ['notes' => 'called'] + $same)->assertSessionHasNoErrors();
+        $this->assertSame('called', $a->fresh()->notes);
+    }
+
+    public function test_a_branch_that_is_switched_off_takes_no_booking(): void
+    {
+        $on  = Branch::factory()->create(['company_id' => $this->company->id]);
+        $off = Branch::factory()->create(['company_id' => $this->company->id, 'is_active' => false]);
+        [$d, $p] = [$this->doctor(), $this->patient()];
+        $this->actingAs($this->makeUser(UserRole::Owner, $this->company));
+
+        $this->post('/appointments', $this->payload($d, $p, ['branch_id' => $off->id]))->assertSessionHasErrors(['branch_id' => __('ui.ap_branch_off')]);
+        $this->post('/appointments', $this->payload($d, $p, ['branch_id' => $on->id]))->assertSessionHasNoErrors();
+
+        // a booking that is already there can still be moved
+        $q = $this->patient();
+        $a = $this->appointment($d, $q, '2026-11-02 12:00');
+        $a->update(['branch_id' => $off->id]);
+        $this->patch("/appointments/{$a->id}", $this->payload($d, $q, ['time' => '13:00', 'branch_id' => $off->id]))->assertSessionHasNoErrors();
+        $this->get('/appointments?date=2026-11-02')->assertInertia(fn (Assert $page) => $page->where('appointments.0.branch', null)->has('appointments.1.branch.name'));
+    }
+
+    public function test_a_manager_who_stopped_seeing_patients_keeps_his_booked_cards_on_the_calendar(): void
+    {
+        $m = $this->makeUser(UserRole::BranchManager, $this->company, ['sees_patients' => false]);
+        $this->appointment($m, $this->patient(), '2026-11-02 11:00');
+
+        $this->actingAs($this->frontDesk())->get('/appointments?date=2026-11-02')->assertInertia(fn (Assert $page) => $page
+            ->has('appointments', 1)->has('doctors', 1)->where('doctors.0.id', $m->id)->where('doctors.0.bookable', false));
     }
 }

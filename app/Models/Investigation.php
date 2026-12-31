@@ -84,6 +84,12 @@ class Investigation extends Model
         return $this->belongsTo(SupplierBill::class, 'supplier_bill_id');
     }
 
+    /** The supplier bill that stands for this request. A cancelled one does not count. */
+    public function liveBill(): ?SupplierBill
+    {
+        return $this->supplier_bill_id ? SupplierBill::withoutGlobalScopes()->whereKey($this->supplier_bill_id)->where('status', '!=', 'cancelled')->first() : null;
+    }
+
     public function invoice(): BelongsTo
     {
         return $this->belongsTo(Invoice::class);

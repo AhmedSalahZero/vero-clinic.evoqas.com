@@ -23,9 +23,9 @@ const i = props.initial;
 const known = computed(() => (props.branchLocked || !i.doctor || props.doctors.some((d) => d.id === i.doctor.id) ? props.doctors : [...props.doctors, i.doctor]));
 // the doctors who may be booked here, and the one an appointment being moved already has
 const choices = computed(() => known.value.filter((d) => d.bookable !== false || (editing && d.id === i.doctor_id)));
-// Another doctor never takes the place of the one who was asked for: the field is empty, and somebody of one branch has to choose.
+// Another doctor never takes the place of the one who was asked for: the field is empty, and the person has to choose.
 const offered = choices.value.some((d) => d.id === i.doctor_id);
-const first = i.doctor_id ? (offered || !props.branchLocked ? i.doctor_id : null) : choices.value[0]?.id ?? null;
+const first = i.doctor_id ? (offered ? i.doctor_id : null) : choices.value[0]?.id ?? null;
 
 const patient = ref(i.patient ?? null);
 const form = useForm({
@@ -34,6 +34,11 @@ const form = useForm({
     notes: i.notes ?? '', reminder: i.reminder ?? true, waiting_id: i.waiting_id ?? null,
 });
 watch(patient, (p) => { form.patient_id = p?.id ?? null; });
+
+// What the appointment already has stays in the list, also after it was switched off.
+const keep = (list, id, own) => (editing && own && !list.some((x) => x.id === id) ? [...list, { id, ...own, off: true }] : list);
+const serviceList = computed(() => keep(props.services, i.service_id, i.service));
+const branchList = computed(() => keep(props.branch_list, i.branch_id, i.branch));
 
 const doctor = computed(() => known.value.find((d) => d.id === form.doctor_id));
 const durations = computed(() => [...new Set([10, 15, 20, 30, 45, 60, 90, 120, Number(form.duration_minutes)])].filter(Boolean).sort((a, b) => a - b));
@@ -68,6 +73,8 @@ watch(() => [form.doctor_id, form.date, form.time, form.duration_minutes, form.p
 onBeforeUnmount(() => clearTimeout(timer));
 
 const insuranceNote = computed(() => props.insuranceOn && patient.value && patient.value.payer_type !== 'cash');
+// The same doctor, day, hour and length: nothing to ask about, the person writes a note.
+const same = computed(() => editing && form.doctor_id === i.doctor_id && form.date === i.date && form.time === i.time && Number(form.duration_minutes) === Number(i.duration));
 const canSave = computed(() => !!form.patient_id && !!form.doctor_id && !!form.time && !form.processing);
 
 const submit = () => {
@@ -94,7 +101,7 @@ const title = computed(() => (editing ? t('ap_form_edit') : t('ap_form_title')))
                         <select v-model="form.doctor_id" class="inp"><option v-for="d in choices" :key="d.id" :value="d.id">{{ nm(d) }}<template v-if="d.specialty"> · {{ tt(d.specialty, d.specialty_ar) }}</template></option></select>
                         <div v-if="form.errors.doctor_id" class="err">{{ form.errors.doctor_id }}</div></div>
                     <div class="fld"><label>{{ t('ap_service') }}</label>
-                        <select v-model="form.service_id" class="inp"><option value="">{{ t('ap_service_none') }}</option><option v-for="s in services" :key="s.id" :value="s.id">{{ nm(s) }}</option></select></div>
+                        <select v-model="form.service_id" class="inp"><option value="">{{ t('ap_service_none') }}</option><option v-for="s in serviceList" :key="s.id" :value="s.id">{{ nm(s) }}<template v-if="s.off"> · {{ t('sv_inactive') }}</template></option></select><FieldError of="service_id" /></div>
 
                     <div class="fld"><label>{{ t('ap_date') }}</label><input v-model="form.date" class="inp" type="date" dir="ltr"><div v-if="form.errors.date" class="err">{{ form.errors.date }}</div></div>
                     <div class="fld"><label>{{ t('ap_time') }}</label><input v-model="form.time" class="inp" type="time" dir="ltr"><div v-if="form.errors.time" class="err">{{ form.errors.time }}</div></div>
@@ -102,7 +109,7 @@ const title = computed(() => (editing ? t('ap_form_edit') : t('ap_form_title')))
                     <div class="fld"><label>{{ t('ap_duration') }}</label>
                         <select v-model.number="form.duration_minutes" class="inp"><option v-for="m in durations" :key="m" :value="m">{{ m }}</option></select></div>
                     <div v-if="!branchLocked" class="fld"><label>{{ t('ap_branch') }}</label>
-                        <select v-model="form.branch_id" class="inp"><option v-for="b in branch_list" :key="b.id" :value="b.id">{{ nm(b) }}</option></select></div>
+                        <select v-model="form.branch_id" class="inp"><option v-for="b in branchList" :key="b.id" :value="b.id">{{ nm(b) }}<template v-if="b.off"> · {{ t('inactive') }}</template></option></select><FieldError of="branch_id" /></div>
 
                     <div class="fld full"><label>{{ t('ap_notes') }}</label><textarea v-model="form.notes" class="inp" :placeholder="t('ap_notes_ph')"></textarea><FieldError of="notes" /></div>
 
@@ -115,7 +122,7 @@ const title = computed(() => (editing ? t('ap_form_edit') : t('ap_form_title')))
 
                 <!-- the live answer -->
                 <div v-if="check.ok === true && form.time" class="note ok" role="status"><Icon name="check" size="sm" /><span>{{ t('ap_free') }}</span></div>
-                <div v-else-if="check.ok === false" class="note" role="alert"><Icon name="alert" size="sm" /><span><template v-for="(p, k) in check.problems" :key="p.code"><span v-if="k"> </span>{{ p.message }}</template></span></div>
+                <div v-else-if="check.ok === false && !same" class="note" role="alert"><Icon name="alert" size="sm" /><span><template v-for="(p, k) in check.problems" :key="p.code"><span v-if="k"> </span>{{ p.message }}</template></span></div>
                 <div v-else-if="checking" class="hint" style="margin-top:10px">{{ t('ap_checking') }}</div>
                 <div v-if="insuranceNote" class="note info" style="margin-top:8px"><Icon name="info" size="sm" /><span>{{ t('ap_insurance_note') }}</span></div>
 

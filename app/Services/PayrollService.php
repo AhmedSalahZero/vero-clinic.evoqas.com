@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Company;
+use App\Models\DoctorContract;
 use App\Models\Employee;
 use App\Models\JournalEntry;
 use App\Models\LeaveRequest;
@@ -25,6 +26,7 @@ use Illuminate\Validation\ValidationException;
  *
  *  · A posted run is never edited. A mistake is cancelled (the entries are reversed) as long as no salary has been paid, and prepared again.
  *  · The rates (insurance percentages, days in a month, overtime, late time) are the clinic's own and are kept on each run as they were.
+ *  · A person without a branch is a cost of the whole clinic, of no single branch.
  *  · Salaries are paid per branch, out of that branch's cash or the bank; never more than the person is owed, never more cash than there is.
  */
 class PayrollService
@@ -69,7 +71,8 @@ class PayrollService
         $last  = Carbon::parse($month.'-01')->endOfMonth()->toDateString();
 
         return Employee::query()->with('payItems')->whereDate('join_date', '<=', $last)
-            ->where(fn ($q) => $q->whereNull('end_date')->orWhereDate('end_date', '>=', $first))->orderBy('name')->get();
+            ->where(fn ($q) => $q->whereNull('end_date')->orWhereDate('end_date', '>=', $first))->orderBy('name')->get()
+            ->filter(fn (Employee $e) => $e->stretches($first, $last) !== [])->values();
     }
 
     public static function prepare(User $by, string $month): PayrollRun
@@ -83,8 +86,8 @@ class PayrollService
         return DB::transaction(function () use ($by, $month, $first) {
             $company = Company::query()->whereKey($by->company_id)->lockForUpdate()->firstOrFail();
 
-            if (PayrollRun::query()->where('month', $month)->where('status', '!=', 'cancelled')->exists()) {
-                throw ValidationException::withMessages(['month' => __('ui.pr_month_exists', ['month' => $month])]);
+            if ($made = PayrollRun::query()->where('month', $month)->where('status', '!=', 'cancelled')->first()) {
+                throw ValidationException::withMessages(['month' => __($made->isDraft() ? 'ui.pr_month_draft' : 'ui.pr_month_exists', ['month' => $month])]);
             }
 
             $people = self::candidates($month);
@@ -163,12 +166,12 @@ class PayrollService
     {
         $first = Carbon::parse($month.'-01')->startOfDay();
         $last  = $first->copy()->endOfMonth()->startOfDay();
-        $from  = $e->join_date->greaterThan($first) ? $e->join_date->copy() : $first->copy();
-        $to    = $e->end_date && $e->end_date->lessThan($last) ? $e->end_date->copy() : $last->copy();
+        $here  = $e->stretches($first->toDateString(), $last->toDateString());
 
-        $employed = $to->lessThan($from) ? 0 : (int) $from->diffInDays($to) + 1;
+        $employed = (int) collect($here)->sum(fn ($s) => Carbon::parse($s['from'])->diffInDays(Carbon::parse($s['to'])) + 1);
         $att      = AttendanceService::month($company, [$e], $month)[0]['totals'];
-        $unpaid   = self::unpaidLeaveDays($e, $first, $last, $company);
+        $unpaid   = (int) collect($here)->sum(fn ($s) => self::unpaidLeaveDays($e, Carbon::parse($s['from']), Carbon::parse($s['to']), $company));
+        $monthly  = self::monthlyAmount($e, $here, (int) $first->daysInMonth);
 
         $allow = $e->payItems->where('kind', 'allowance');
         $deduct = $e->payItems->where('kind', 'deduction');
@@ -176,7 +179,7 @@ class PayrollService
         $excluded = (bool) ($adj['excluded'] ?? false);
 
         $math = PayrollMath::line([
-            'basic' => (float) $e->basic_salary, 'allowances' => (float) $allow->sum('amount'), 'fixed_deductions' => (float) $deduct->sum('amount'),
+            'basic' => (float) $e->basic_salary, 'allowances' => (float) $allow->sum('amount'), 'monthly' => $monthly, 'fixed_deductions' => (float) $deduct->sum('amount'),
             'insured' => (bool) $e->insured, 'insurance_base' => $e->insurance_salary !== null ? (float) $e->insurance_salary : null,
             'employee_percent' => $rules['employee_percent'], 'employer_percent' => $rules['employer_percent'], 'income_tax' => $tax,
             'bonus' => (float) ($adj['bonus'] ?? 0), 'other_deduction' => (float) ($adj['other_deduction'] ?? 0),
@@ -193,13 +196,33 @@ class PayrollService
             'absent_days' => (float) $att['absent'], 'unpaid_days' => (float) $unpaid, 'late_minutes' => (int) $att['late_minutes'], 'overtime_hours' => (float) $att['overtime_hours'],
             'tax_edited' => array_key_exists('income_tax', $adj) && $adj['income_tax'] !== null, 'note' => $adj['note'] ?? null,
             'items' => [
-                'allowances' => $allow->map(fn ($i) => ['name' => $i->name, 'name_ar' => $i->name_ar, 'amount' => $i->amount])->values()->all(),
+                'allowances' => $allow->map(fn ($i) => ['name' => $i->name, 'name_ar' => $i->name_ar, 'amount' => $i->amount])->values()
+                    ->when($monthly > 0, fn ($c) => $c->push(['name' => __('ui.pr_monthly_amount', [], 'en'), 'name_ar' => __('ui.pr_monthly_amount', [], 'ar'), 'amount' => $monthly, 'earned' => true]))->all(),
                 'deductions' => $deduct->map(fn ($i) => ['name' => $i->name, 'name_ar' => $i->name_ar, 'amount' => $i->amount])->values()->all(),
             ],
         ] + ($excluded ? array_fill_keys($money, 0.0) : array_intersect_key($math, array_flip($money)));
     }
 
-    /** Approved unpaid leave, in working days, inside the month. */
+    /** A doctor's fixed monthly amount, when his terms add it to the salary: the terms in force on each day he was with the clinic count for that day. */
+    private static function monthlyAmount(Employee $e, array $here, int $monthDays): float
+    {
+        if (! $e->user_id || ! $here) {
+            return 0.0;
+        }
+
+        $terms = DoctorContract::query()->where('user_id', $e->user_id)->whereDate('starts_on', '<=', end($here)['to'])->orderByDesc('starts_on')->get();
+        $days  = [];
+        foreach ($here as $s) {
+            for ($d = $s['from']; $d <= $s['to']; $d = Carbon::parse($d)->addDay()->toDateString()) {
+                $id = $terms->first(fn (DoctorContract $c) => $c->starts_on->toDateString() <= $d)?->id;
+                $days[$id] = ($days[$id] ?? 0) + 1;
+            }
+        }
+
+        return round($terms->where('in_payroll', true)->sum(fn (DoctorContract $c) => round((float) $c->fixed_monthly * ($days[$c->id] ?? 0) / $monthDays, 2)), 2);
+    }
+
+    /** Approved unpaid leave, in working days, between two days. */
     private static function unpaidLeaveDays(Employee $e, Carbon $first, Carbon $last, Company $company): int
     {
         $p = LeaveService::policy($company);
@@ -247,10 +270,10 @@ class PayrollService
             }
 
             $date    = $first->copy()->endOfMonth()->startOfDay()->min(today());
-            $default = PayablesService::branchFor($by);
             $entries = [];
 
-            foreach ($lines->groupBy(fn ($l) => $l->branch_id ?: $default) as $branchId => $group) {
+            // a person without a branch is a cost of the whole clinic: an entry without a branch
+            foreach ($lines->groupBy(fn ($l) => $l->branch_id ?: 0) as $branchId => $group) {
                 $t = [
                     'gross' => round($group->sum('gross'), 2), 'employer_insurance' => round($group->sum('employer_insurance'), 2), 'employee_insurance' => round($group->sum('employee_insurance'), 2),
                     'income_tax' => round($group->sum('income_tax'), 2), 'deductions' => round($group->sum('fixed_deductions') + $group->sum('other_deduction'), 2), 'net' => round($group->sum('net'), 2),
@@ -258,7 +281,7 @@ class PayrollService
                 $entryLines = \App\Support\PayrollMath::entryLines($t);
 
                 if ($entryLines) {
-                    $entries[] = JournalService::post($run->company_id, $date, "Payroll {$run->number} — {$run->month}", $entryLines, $run, (int) $branchId, $by->id, 'month')->id;
+                    $entries[] = JournalService::post($run->company_id, $date, "Payroll {$run->number} — {$run->month}", $entryLines, $run, (int) $branchId ?: null, $by->id, 'month')->id;
                 }
             }
 
@@ -268,22 +291,31 @@ class PayrollService
         });
     }
 
-    /** Take a posted month back: the entries are reversed. Only while no salary has been paid. */
+    /**
+     * Take a month back. One being prepared has nothing in the books. One in the books is reversed, only while no salary has been paid.
+     * The month can be made again and goes back to its own date, so what is taken back is dated like the entry it reverses, not today.
+     */
     public static function cancel(PayrollRun $run, User $by, string $reason): PayrollRun
     {
         return DB::transaction(function () use ($run, $by, $reason) {
             Company::query()->whereKey($run->company_id)->lockForUpdate()->first();
             $run = PayrollRun::withoutGlobalScopes()->whereKey($run->id)->lockForUpdate()->firstOrFail();
 
-            if ($run->status !== 'posted') {
-                throw ValidationException::withMessages(['reason' => __('ui.pr_not_posted')]);
+            if ($run->status === 'cancelled') {
+                throw ValidationException::withMessages(['reason' => __('ui.pr_already_cancelled')]);
             }
             if (PayrollPayment::withoutGlobalScopes()->where('run_id', $run->id)->where('status', 'posted')->exists()) {
                 throw ValidationException::withMessages(['reason' => __('ui.pr_cancel_paid')]);
             }
 
-            foreach ((array) $run->entry_ids as $id) {
-                JournalService::reverse(JournalEntry::withoutGlobalScopes()->findOrFail($id), "Payroll {$run->number} cancelled: {$reason}", $by->id, null, 'reason');
+            $entries = JournalEntry::withoutGlobalScopes()->whereKey((array) $run->entry_ids)->orderBy('id')->get();
+            if ($entries->isNotEmpty()) {
+                $owed = DB::table('journal_lines as l')->join('accounts as a', 'a.id', '=', 'l.account_id')->whereIn('l.journal_entry_id', $entries->pluck('id'))
+                    ->whereIn('a.code', MoneyService::OWED)->groupBy('a.code')->selectRaw('a.code, sum(l.credit) as t')->pluck('t', 'code')->map(fn ($t) => (float) $t)->all();
+                MoneyService::assertStillOwed($run->company_id, $owed, $entries->min('date'), 'reason');
+            }
+            foreach ($entries as $entry) {
+                JournalService::reverse($entry, "Payroll {$run->number} cancelled: {$reason}", $by->id, $entry->date, 'reason');
             }
 
             $run->update(['status' => 'cancelled', 'cancelled_at' => now(), 'cancelled_by' => $by->id, 'cancel_reason' => mb_substr($reason, 0, 255)]);
@@ -315,6 +347,10 @@ class PayrollService
             if ($run->status !== 'posted') {
                 throw ValidationException::withMessages(['lines' => __('ui.pr_not_posted')]);
             }
+            $posted = self::entryDate($run);
+            if ($posted && $date->toDateString() < $posted) {
+                throw ValidationException::withMessages(['paid_on' => __('ui.pr_paid_before', ['date' => $posted])]);
+            }
 
             $lines = PayrollLine::withoutGlobalScopes()->where('run_id', $run->id)->where('excluded', false)->when($lineIds !== null, fn ($q) => $q->whereIn('id', $lineIds))->get()
                 ->filter(fn (PayrollLine $l) => $l->remaining() > 0.004);
@@ -323,7 +359,7 @@ class PayrollService
                 throw ValidationException::withMessages(['lines' => __('ui.pr_nothing_to_pay')]);
             }
 
-            $default  = PayablesService::branchFor($by);
+            $default  = PayablesService::branchFor($by, $d['paid_from'] === 'cash' ? ($d['cash_branch_id'] ?? null) : null);       // pays those who work in no branch
             $payments = [];
 
             foreach ($lines->groupBy(fn ($l) => $l->branch_id ?: $default) as $branchId => $group) {
@@ -378,6 +414,30 @@ class PayrollService
     }
 
     // ── helpers ─────────────────────────────────────────────────────────
+
+    /** The day the month went in the books, the first one a salary can be paid on. */
+    public static function entryDate(PayrollRun $run): ?string
+    {
+        $date = $run->entry_ids ? JournalEntry::withoutGlobalScopes()->whereKey((array) $run->entry_ids)->min('date') : null;
+
+        return $date ? Carbon::parse($date)->toDateString() : null;
+    }
+
+    /**
+     * The attendance or the leave of a person changed: what to say when a payroll of those days was already made.
+     *
+     * @param  bool  $missed  also a payroll that was made without him, though he worked in its month
+     * @return array<int, string>
+     */
+    public static function alreadyMade(Employee $e, string $from, string $to, bool $missed = false): array
+    {
+        $worked = fn (PayrollRun $r) => $e->stretches($r->month.'-01', Carbon::parse($r->month.'-01')->endOfMonth()->toDateString()) !== [];
+
+        return PayrollRun::query()->where('status', '!=', 'cancelled')->whereBetween('month', [substr($from, 0, 7), substr($to, 0, 7)])
+            ->with(['lines' => fn ($q) => $q->where('employee_id', $e->id)])->orderBy('month')->get()
+            ->filter(fn (PayrollRun $r) => $r->lines->isEmpty() ? $missed && $worked($r) : $r->lines->contains('excluded', false))->values()
+            ->map(fn (PayrollRun $r) => __($r->isDraft() ? 'ui.pr_month_in_draft' : 'ui.pr_month_in_books', ['month' => $r->month]))->all();
+    }
 
     private static function assertDraft(PayrollRun $run): void
     {

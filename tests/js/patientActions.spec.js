@@ -25,12 +25,12 @@ const docs = [
     { id: 14, name: 'other.bin', mime: null, size: 5000, date: '2026-11-04' },
 ];
 const base = (over = {}) => ({ patient, tabs: ['ov', 'tl', 'mh', 'bill', 'doc'], tab: 'ov', can_clinical: true, documents: docs, payers, can_change_payer: true, insurance_on: true,
-    insurers: [{ id: 1, name: 'MedNet', name_ar: 'ميدنت' }, { id: 2, name: 'Allianz', name_ar: 'أليانز' }], tests: [], upcoming: [], can_book: true,
+    insurers: [{ id: 1, name: 'MedNet', name_ar: 'ميدنت', type: 'insurance' }, { id: 2, name: 'Allianz', name_ar: 'أليانز', type: 'insurance' }, { id: 3, name: 'Nile Engineering', name_ar: null, type: 'corporate' }], tests: [], upcoming: [], can_book: true,
     summary: { visits: 2, last_visit: '2026-11-01' }, history: { visits: [], bp_trend: [], medications: [] }, invoices: [], can_invoices: true, credit, packages: [], ...over });
 const box = () => document.querySelector('.mdl');
 const inputs = () => [...box().querySelectorAll('input.inp')];
 
-beforeEach(reset);
+beforeEach(() => { reset(); window.confirm = () => true; });
 
 describe('the tabs', () => {
     it('each tab shows its own part and writes itself into the address so a refresh stays on it', async () => {
@@ -115,6 +115,8 @@ describe('the patient credit', () => {
         await click(button(box(), ui.en.py_m_card));
         await type(inputs()[0], '300');
         await pick(box().querySelector('select.inp'), 'USD');       // the rate offered comes from the clinic's rates
+        expect(inputs()[0].value).toBe('');                        // 300 EGP is not 300 USD: the amount is typed again
+        await type(inputs()[0], '300');
         expect(inputs()[1].value).toBe('50');
         await type(inputs()[2], 'REF-1');
         await submit(box());
@@ -210,5 +212,70 @@ describe('documents', () => {
     it('shows the empty message when there are no documents', async () => {
         const el = await mount(Show, base({ tab: 'doc', documents: [] }));
         expect(el.textContent).toContain(ui.en.pt_docs_none);
+    });
+});
+
+describe('what the file says', () => {
+    const file = (over = {}, more = {}) => mount(Show, base({ patient: { ...patient, ...over }, ...more }));
+
+    it('the allergy is written, none, or not asked yet, at the top and in the medical history', async () => {
+        for (const [over, said, not] of [
+            [{ allergies: 'Penicillin' }, 'Penicillin', 'pt_allergy_not_asked'],
+            [{ no_known_allergies: true }, ui.en.pt_no_allergy, 'pt_allergy_not_asked'],
+            [{ no_known_allergies: false }, ui.en.pt_allergy_not_asked, 'pt_no_allergy'],
+        ]) {
+            reset();
+            const el = await file(over, { tab: 'mh' });
+            for (const part of [el.querySelector('.pbanner'), el.querySelector('.grid .card')]) {
+                expect(part.textContent).toContain(said);
+                expect(part.textContent).not.toContain(ui.en[not]);
+            }
+        }
+        reset();
+        expect((await file({}, { can_clinical: false })).textContent).not.toContain(ui.en.pt_allergy_not_asked);
+    });
+
+    it('a baby has months, and the insurer its Arabic name everywhere', async () => {
+        ctx.locale = 'ar';
+        const el = await file({ age: 0, age_in: { n: 3, unit: 'month' }, insurer_name_ar: 'ميدنت' }, { payers: payers.map((x) => ({ ...x, insurer_name_ar: x.insurer_name && 'ميدنت' })) });
+        expect(el.querySelector('.pbanner').textContent).toContain(ui.ar.pt_age_months_few.replace(':n', '3'));
+        expect(el.textContent.split('ميدنت').length - 1).toBe(3);
+        expect(el.textContent).not.toContain('MedNet');
+    });
+
+    it('the list of companies follows the kind that pays, and changing the kind clears the choice', async () => {
+        const el = await file();
+        await click(button(el, ui.en.pt_payer_change));
+        const offered = () => [...box().querySelectorAll('select.inp option')].slice(1).map((o) => o.textContent);
+        expect(offered()).toEqual(['MedNet', 'Allianz']);
+        await click(button(box(), ui.en.pt_pay_corporate));
+        expect(offered()).toEqual(['Nile Engineering']);
+        expect(box().querySelector('select.inp').value).toBe('');
+    });
+
+    it('an advance saved by card opens the next time with cash and an empty amount', async () => {
+        const el = await file({}, { tab: 'bill' });
+        for (const [open, url] of [[ui.en.pc_advance, '/patients/3/advances'], [ui.en.pc_refund, '/patients/3/credit-refunds']]) {
+            await click(button(el, open)); await click(button(box(), ui.en.py_m_card)); await type(inputs()[0], '300'); await type(inputs().at(-1), 'REF');
+            await submit(box()); lastCall(url).options.onSuccess(); await tick();
+            await click(button(el, open)); await submit(box());
+            expect(lastCall(url).data).toMatchObject({ method: 'cash', amount: open === ui.en.pc_advance ? '' : 500, reference: '' });
+            await click(button(box(), ui.en.cancel));
+        }
+    });
+
+    it('a document is removed only after a yes', async () => {
+        const el = await file({}, { tab: 'doc' });
+        const asked = []; window.confirm = (text) => { asked.push(text); return false; };
+        await click(button(el, ui.en.pt_doc_remove));
+        expect(asked).toEqual([ui.en.pt_doc_confirm.replace(':name', 'xray.pdf')]);
+        expect(lastCall(/documents/)).toBeUndefined();
+    });
+
+    it('a date and the word beside it keep their order in Arabic', async () => {
+        ctx.locale = 'ar';
+        const el = await file({}, { upcoming: [{ id: 1, date: '2026-11-05', time: '10:00', doctor: 'Layla' }], tab: 'ov' });
+        expect(el.querySelectorAll('div[dir="ltr"]').length).toBe(0);
+        expect([...el.querySelectorAll('.tl .d span[dir="ltr"]')].length).toBe(2);
     });
 });

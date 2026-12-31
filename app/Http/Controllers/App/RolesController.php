@@ -4,6 +4,7 @@ namespace App\Http\Controllers\App;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Support\Navigation;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -31,7 +32,7 @@ class RolesController extends Controller
                     'en'    => $i['en'],
                     'ar'    => $i['ar'],
                     'roles' => array_values(array_diff($i['roles'], ['super_admin'])),
-                    'off'   => isset($i['feature']) && empty($features[$i['feature']]),
+                    'off'   => Navigation::isOff($i, $features),
                     'feature' => $i['feature'] ?? null,
                 ])->values();
 

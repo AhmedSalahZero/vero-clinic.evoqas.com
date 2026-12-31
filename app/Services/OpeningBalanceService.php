@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\ClaimInvoice;
 use App\Models\Company;
 use App\Models\Invoice;
 use App\Models\JournalEntry;
@@ -22,7 +23,8 @@ use Illuminate\Validation\ValidationException;
  *  · Patients who owe become opening invoices (collected at the cashier, protected from edit / cancel / credit); patients who paid ahead become credit.
  *  · One posted opening at a time.
  *  · It can be cleared and redone only until the first real transaction is recorded: after that the books rely on it.
- *    Clearing reverses its entries (dated today, decision D-1) and keeps everything visible.
+ *    Clearing reverses its entries, dated the opening day so the months in between keep the right figures, and keeps everything visible.
+ *  · It is never dated after the first record of the clinic: the figures typed would count that record twice.
  */
 class OpeningBalanceService
 {
@@ -38,6 +40,29 @@ class OpeningBalanceService
         return JournalEntry::withoutGlobalScopes()->where('company_id', $companyId)
             ->where(fn ($q) => $q->whereNull('source_type')->orWhere('source_type', '!=', OpeningBalance::class))
             ->exists();
+    }
+
+    /**
+     * Nothing is owed or bought before the opening day: the opening already holds it. The opening day itself is allowed.
+     *
+     * @throws ValidationException
+     */
+    public static function assertNotBefore(int $companyId, Carbon $date, string $field, string $text = 'ui.ob_before_start'): void
+    {
+        $start = self::active($companyId)?->as_of;
+        if ($start && $date->lessThan($start)) {
+            throw ValidationException::withMessages([$field => __($text, ['date' => $start->toDateString()])]);
+        }
+    }
+
+    /** The day of the first record that still counts, or null. An entry that was reversed is left out together with its reversal. */
+    private static function firstRecord(int $companyId): ?string
+    {
+        $date = DB::table('journal_entries as e')->where('e.company_id', $companyId)->whereNull('e.reverses_id')
+            ->where(fn ($q) => $q->whereNull('e.source_type')->orWhere('e.source_type', '!=', OpeningBalance::class))
+            ->whereNotExists(fn ($q) => $q->from('journal_entries as r')->whereColumn('r.reverses_id', 'e.id'))->min('e.date');
+
+        return $date ? Carbon::parse($date)->toDateString() : null;
     }
 
     /**
@@ -64,6 +89,9 @@ class OpeningBalanceService
 
             if (self::active($company->id)) {
                 throw ValidationException::withMessages(['as_of' => __('ui.ob_already')]);
+            }
+            if (($first = self::firstRecord($company->id)) && $asOf->toDateString() > $first) {
+                throw ValidationException::withMessages(['as_of' => __('ui.ob_books_from', ['date' => $first])]);
             }
 
             $opening = OpeningBalance::create([
@@ -164,13 +192,22 @@ class OpeningBalanceService
             return __('ui.ob_not_posted');
         }
 
-        return self::booksHaveMoved($opening->company_id) ? __('ui.ob_cannot_clear') : null;
+        if (self::booksHaveMoved($opening->company_id)) {
+            return __('ui.ob_cannot_clear');
+        }
+
+        // a claim posts nothing until it is paid, but it already asks the insurer for the opening invoice
+        $claim = ClaimInvoice::withoutGlobalScopes()->join('claims', 'claims.id', '=', 'claim_invoices.claim_id')->join('invoices', 'invoices.id', '=', 'claim_invoices.invoice_id')
+            ->where('claim_invoices.company_id', $opening->company_id)->where('claim_invoices.state', 'open')->where('invoices.is_opening', true)
+            ->where('invoices.number', 'like', 'OB-'.$opening->id.'-%')->orderBy('claims.id')->first(['claims.number', 'claims.status']);
+
+        return $claim ? __($claim->status === 'draft' ? 'ui.ob_in_claim' : 'ui.ob_in_claim_sent', ['number' => $claim->number]) : null;
     }
 
     /**
      * Take the opening back so it can be entered again. Its entries are reversed — not deleted — and the opening is marked cleared.
      *
-     * @throws ValidationException when the books have moved on or the month of the reversal is closed
+     * @throws ValidationException when the books have moved on, a claim holds one of its invoices, or the month of the opening is closed
      */
     public static function clear(OpeningBalance $opening, User $by, string $reason): OpeningBalance
     {
@@ -186,7 +223,7 @@ class OpeningBalanceService
                 ->where('source_type', OpeningBalance::class)->where('source_id', $opening->id)->whereNull('reverses_id')->get();
 
             foreach ($entries as $entry) {
-                JournalService::reverse($entry, "Opening balance cleared: {$reason}", $by->id, null, 'clear');
+                JournalService::reverse($entry, "Opening balance cleared: {$reason}", $by->id, $entry->date, 'clear');
             }
 
             // the opening invoices and advances go with it (kept, marked cancelled / voided — never deleted)

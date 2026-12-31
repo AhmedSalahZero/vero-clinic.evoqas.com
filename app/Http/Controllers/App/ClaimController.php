@@ -71,7 +71,7 @@ class ClaimController extends Controller
     /** The invoices of an insurer that can go in a claim (for the "create a batch" window). */
     public function claimable(Request $request): JsonResponse
     {
-        $d = $request->validate(['insurer_id' => ['required', Rule::exists('insurers', 'id')->where('company_id', auth()->user()->company_id)]]);
+        $d = $request->validate(['insurer_id' => ['required', 'integer', Rule::exists('insurers', 'id')->where('company_id', auth()->user()->company_id)]]);
 
         return response()->json(['invoices' => ClaimService::claimable((int) $d['insurer_id'])->with('patient:id,code,name,name_ar')->limit(300)->get()->map(fn (Invoice $i) => [
             'id' => $i->id, 'number' => $i->number, 'date' => $i->invoice_date->toDateString(), 'due' => $i->insurerDue(), 'total' => (float) $i->total,
@@ -82,7 +82,7 @@ class ClaimController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $d = $request->validate([
-            'insurer_id'   => ['required', Rule::exists('insurers', 'id')->where('company_id', auth()->user()->company_id)],
+            'insurer_id'   => ['required', 'integer', Rule::exists('insurers', 'id')->where('company_id', auth()->user()->company_id)],
             'invoice_ids'  => ['required', 'array', 'min:1', 'max:'.ClaimService::MAX_INVOICES],
             'invoice_ids.*' => ['integer'],
             'reference'    => ['nullable', 'string', 'max:100'],

@@ -15,6 +15,7 @@ use App\Rules\Day;
 use App\Services\AssetService;
 use App\Services\Audit;
 use App\Services\LoanService;
+use App\Services\PayablesService;
 use App\Support\Branches;
 use App\Support\DepreciationMath;
 use Illuminate\Http\RedirectResponse;
@@ -98,6 +99,7 @@ class AssetController extends Controller
         $asset->load('branch:id,name,name_ar');
         $company = auth()->user()->company;
         $prev    = DepreciationMath::previousMonth(today()->format('Y-m'));
+        [$branches, $payer] = PayablesService::cashBranches(auth()->user());
 
         return Inertia::render('Assets/Show', [
             'a'        => $this->row($asset) + [
@@ -111,6 +113,8 @@ class AssetController extends Controller
             'book_today' => $asset->status === 'active' ? round($asset->bookValue() - $asset->dueUpTo($prev), 2) : null,
             'funding'  => $this->funding($asset),
             'today'    => today()->toDateString(),
+            'cash_branches' => $asset->branch_id ? [] : $branches,                                   // of a shared asset: the branch whose cash takes the money of its sale
+            'cash_branch' => $payer,
             'currency' => $company->currency,
             'locked'   => $asset->accumulated > 0 || $asset->last_month !== null,
             'can_cancel' => collect($this->touched($asset))->every(fn ($branch) => Branches::allows($branch)),
@@ -133,9 +137,10 @@ class AssetController extends Controller
         $data = $request->validate([
             'method'      => ['required', Rule::in(['sold', 'scrapped'])],
             'date'        => ['required', 'date', new Day(Day::MONEY)],
-            'proceeds'    => ['nullable', 'numeric', 'min:0', 'max:99999999'],
+            'proceeds'    => ['nullable', 'required_if:method,sold', 'numeric', 'min:0', 'max:99999999'],
             'proceeds_to' => ['nullable', Rule::in(['cash', 'bank'])],
             'note'        => ['nullable', 'string', 'max:255'],
+            'cash_branch_id' => ['nullable', 'integer', ...Branches::rule($asset->company_id)],
         ]);
 
         $asset = AssetService::dispose($asset, auth()->user(), $data);
@@ -148,7 +153,8 @@ class AssetController extends Controller
 
     public function payInstallment(Request $request, LoanInstallment $installment): RedirectResponse
     {
-        $data = $request->validate(['paid_from' => ['required', Rule::in(['cash', 'bank'])], 'paid_on' => ['required', 'date', new Day(Day::MONEY)]]);
+        $data = $request->validate(['paid_from' => ['required', Rule::in(['cash', 'bank'])], 'paid_on' => ['required', 'date', new Day(Day::MONEY)],
+            'cash_branch_id' => ['nullable', 'integer', ...Branches::rule($installment->company_id)]]);
 
         $installment = LoanService::pay($installment, auth()->user(), $data);
         Audit::record('loan.repaid', "Repayment {$installment->sequence} of loan {$installment->loan_id}", $installment, ['total' => $installment->total(), 'from' => $installment->paid_from]);
@@ -158,6 +164,7 @@ class AssetController extends Controller
 
     public function voidInstallment(Request $request, LoanInstallment $installment): RedirectResponse
     {
+        Branches::assertAllows($installment->payment_entry_id ? JournalEntry::query()->whereKey($installment->payment_entry_id)->value('branch_id') : null);      // the money goes back there
         $data = $request->validate(['reason' => ['required', 'string', 'max:255']]);
 
         LoanService::void($installment, auth()->user(), $data['reason']);
@@ -223,6 +230,7 @@ class AssetController extends Controller
             'branch_id'     => $asset && $asset->branch_id === null && Branches::pinned() !== null
                 ? ['prohibited']   // an asset the branches share stays shared
                 : [Branches::pinned() === null ? 'nullable' : 'required', 'integer', ...Branches::rule($companyId)],
+            'cash_branch_id' => ['nullable', 'integer', ...Branches::rule($companyId)],            // of a shared asset: the branch whose cash paid
             'purchase_date' => ['required', 'date', new Day],
             'cost'          => ['required', 'numeric', 'gt:0', 'max:999999999'],
             'salvage_value' => ['nullable', 'numeric', 'min:0', 'max:999999999'],
@@ -263,6 +271,7 @@ class AssetController extends Controller
             'categories' => FixedAsset::CATEGORIES,
             'branch_list' => Branch::query()->when(Branches::pinned(), fn ($q, $b) => $q->whereKey($b))->orderBy('id')->get(['id', 'name', 'name_ar'])->all(),
             'pinned' => Branches::pinned(),
+            'cash_branch' => PayablesService::branchFor(auth()->user()),
             'suppliers' => \App\Models\Supplier::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'name_ar'])->all(),
             'today' => today()->toDateString(),
             'this_month' => today()->format('Y-m'),
@@ -275,15 +284,18 @@ class AssetController extends Controller
     {
         $bill = $a->supplier_bill_id ? SupplierBill::query()->with('supplier:id,name,name_ar')->find($a->supplier_bill_id) : null;
         $loan = $a->loan_id ? Loan::query()->find($a->loan_id) : null;
+        [$branches, $payer] = PayablesService::cashBranches(auth()->user(), $loan?->branch_id);      // the branch that took the loan pays it unless another is chosen
+        $paidBy = $loan ? JournalEntry::query()->whereIn('id', $loan->installments()->select('payment_entry_id'))->pluck('branch_id', 'id') : [];      // of a shared loan it can be another branch than the one of the loan
 
         return [
             'kind' => $a->funding, 'down_payment' => $a->down_payment,
             'bill' => $bill ? ['id' => $bill->id, 'can_open' => Branches::canSee($bill), 'number' => $bill->number, 'status' => $bill->status, 'payable' => (float) $bill->payable, 'paid' => (float) $bill->paid_amount, 'balance' => $bill->balance(),
                 'supplier' => $bill->supplier?->only(['name', 'name_ar']), 'plan' => $bill->plan()] : null,
             'loan' => $loan ? ['id' => $loan->id, 'can_pay' => Branches::allows($loan->branch_id), 'code' => $loan->code, 'lender' => $loan->lender, 'principal' => $loan->principal, 'status' => $loan->status, 'outstanding' => $loan->outstanding(),
+                'cash_branches' => $a->branch_id ? [] : $branches, 'cash_branch' => $payer,
                 'installments' => $loan->installments()->get()->map(fn (LoanInstallment $i) => [
                     'id' => $i->id, 'sequence' => $i->sequence, 'due_date' => $i->due_date->toDateString(), 'principal' => $i->principal, 'interest' => $i->interest, 'total' => $i->total(),
-                    'status' => $i->status, 'paid_on' => $i->paid_on?->toDateString(), 'paid_from' => $i->paid_from,
+                    'status' => $i->status, 'paid_on' => $i->paid_on?->toDateString(), 'paid_from' => $i->paid_from, 'can_void' => Branches::allows($paidBy[$i->payment_entry_id] ?? null),
                 ])->values()->all()] : null,
         ];
     }

@@ -127,7 +127,6 @@ describe('words built from a pattern', () => {
         sv_cat_: ['cons', 'proc', 'dent', 'derm', 'lab', 'rad', 'vac'],
         ds_problem_: ['end_before_start', 'break_incomplete', 'break_backwards', 'break_outside'],
         tab_: ['org', 'branches', 'accounting'],
-        month_: Array.from({ length: 12 }, (_, i) => String(i + 1)),
         country_: ['eg', 'sa', 'ae', 'kw', 'qa', 'bh', 'om', 'jo', 'lb', 'other'],
         type_: ['general', 'dental', 'pediatrics', 'dermatology', 'physio', 'other'],
         ev_: ['user_invited', 'user_updated', 'user_deactivated', 'user_reactivated', 'user_invitation_resent', 'settings_updated',

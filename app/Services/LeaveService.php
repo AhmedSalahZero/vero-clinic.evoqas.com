@@ -126,6 +126,10 @@ class LeaveService
             throw ValidationException::withMessages(['starts_on' => __('ui.lv_before_join', ['date' => $employee->join_date->toDateString()])]);
         }
 
+        if ($gap = self::awayOn($employee, $from->toDateString(), $to->toDateString())) {
+            throw ValidationException::withMessages(['starts_on' => __('ui.lv_was_away', $gap)]);
+        }
+
         $days = self::workingDays($company, $from->toDateString(), $to->toDateString());
         if ($days < 1) {
             throw ValidationException::withMessages(['starts_on' => __('ui.lv_no_working_days')]);
@@ -163,6 +167,10 @@ class LeaveService
                 ->whereDate('starts_on', '<=', $leave->ends_on->toDateString())->whereDate('ends_on', '>=', $leave->starts_on->toDateString())->exists();
             if ($clash) {
                 throw ValidationException::withMessages(['status' => __('ui.lv_overlap')]);
+            }
+
+            if ($gap = self::awayOn($employee, $leave->starts_on->toDateString(), $leave->ends_on->toDateString())) {
+                throw ValidationException::withMessages(['status' => __('ui.lv_was_away', $gap)]);
             }
 
             self::assertAllowance($leave, $employee, $company);
@@ -207,6 +215,12 @@ class LeaveService
     }
 
     // ── helpers ─────────────────────────────────────────────────────────
+
+    /** The time between leaving the clinic and coming back that these days fall in, if any. @return ?array{from: string, to: string} */
+    private static function awayOn(Employee $employee, string $from, string $to): ?array
+    {
+        return collect($employee->away)->first(fn (array $gap) => $gap['from'] <= $to && $gap['to'] >= $from);
+    }
 
     /** Annual and casual leave must fit in what is left of the year, year by year. */
     private static function assertAllowance(LeaveRequest $leave, Employee $employee, Company $company): void

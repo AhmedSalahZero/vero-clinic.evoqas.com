@@ -7,6 +7,7 @@ namespace App\Support;
  * tests/Fixtures/payroll_cases.json. No database.
  *
  *  · A part month (joined or left inside it) earns basic salary and allowances in proportion to the calendar days employed.
+ *  · A doctor's fixed monthly amount comes in already counted for the days of its terms: it is added to the allowances as it is.
  *  · A day's pay is the full basic salary divided by the days-per-month number (30 by default). An hour is that divided by the hours in a day.
  *  · Absent days and unpaid-leave days are taken off at a day's pay (never more than the basic earned). Late minutes only when the clinic says so.
  *  · Overtime is paid at the hourly pay times the overtime multiplier.
@@ -19,7 +20,7 @@ final class PayrollMath
 {
     /**
      * @param  array{basic: float, allowances: float, fixed_deductions: float, insured: bool, insurance_base: ?float, employee_percent: float, employer_percent: float,
-     *         income_tax: float, bonus: float, other_deduction: float, absent_days: float, unpaid_days: float, late_minutes: int, overtime_hours: float,
+     *         monthly?: float, income_tax: float, bonus: float, other_deduction: float, absent_days: float, unpaid_days: float, late_minutes: int, overtime_hours: float,
      *         employed_days: int, month_days: int, divisor: float, hours_per_day: float, overtime_multiplier: float, deduct_late: bool}  $in
      * @return array<string, float|bool>
      */
@@ -30,7 +31,7 @@ final class PayrollMath
         $hours   = $in['hours_per_day'] > 0 ? $in['hours_per_day'] : 8.0;
 
         $basic     = round($in['basic'] * $ratio, 2);
-        $allowance = round($in['allowances'] * $ratio, 2);
+        $allowance = round(round($in['allowances'] * $ratio, 2) + ($in['monthly'] ?? 0), 2);
         $dayRate   = $in['basic'] / $divisor;
         $hourRate  = $dayRate / $hours;
 

@@ -102,6 +102,7 @@ class PaymentController extends Controller
                 'exchange_rate' => (float) $payment->exchange_rate, 'amount_foreign' => $payment->amount_foreign === null ? null : (float) $payment->amount_foreign, 'amount' => (float) $payment->amount,
                 'cleared' => (float) $payment->cleared, 'fx' => (float) $payment->fx_difference, 'reference' => $payment->reference, 'paid_at' => $payment->paid_at->format('Y-m-d H:i'),
                 'by' => $payment->receivedBy?->name, 'shift' => $payment->shift?->number, 'void_reason' => $payment->void_reason,
+                'can_void' => $payment->canBeVoidedBy(auth()->user()),
             ],
             'patient' => ['id' => $payment->patient->id, 'code' => $payment->patient->code, 'name' => $payment->patient->name, 'name_ar' => $payment->patient->name_ar],
             'invoice' => $payment->invoice ? [

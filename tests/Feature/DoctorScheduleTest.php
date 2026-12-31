@@ -3,9 +3,11 @@
 namespace Tests\Feature;
 
 use App\Enums\UserRole;
+use App\Models\Appointment;
 use App\Models\Company;
 use App\Models\DoctorLeave;
 use App\Models\DoctorProfile;
+use App\Models\Patient;
 use App\Models\Service;
 use App\Models\User;
 use App\Support\Schedule;
@@ -296,5 +298,56 @@ class DoctorScheduleTest extends TestCase
         foreach (['services', 'doctor_profiles', 'doctor_leaves'] as $table) {
             $this->assertSame(0, DB::table($table)->where('company_id', $company->id)->count(), $table);
         }
+    }
+
+    // ── patients who are already booked ─────────────────────────────────
+
+    private function booked(User $doctor, string $at, string $status = 'booked'): Appointment
+    {
+        return Appointment::factory()->at($at, 20)->status($status)->create([
+            'company_id' => $doctor->company_id, 'doctor_id' => $doctor->id, 'patient_id' => Patient::factory()->create(['company_id' => $doctor->company_id])->id,
+        ]);
+    }
+
+    public function test_leave_over_booked_appointments_says_how_many_patients_to_call(): void
+    {
+        $this->travelTo('2026-11-02 09:00:00');
+        $company = $this->makeCompany();
+        $doctor  = $this->doctor($company);
+        $this->booked($doctor, '2026-11-18 11:00');
+        $this->booked($doctor, '2026-11-18 12:00', 'cancelled');
+        $this->booked($doctor, '2026-11-20 11:00');
+        $this->booked($this->doctor($company), '2026-11-18 11:00');
+        $this->actingAs($this->makeUser(UserRole::Owner, $company));
+
+        $this->post("/users/{$doctor->id}/leaves", ['starts_on' => '2026-11-17', 'ends_on' => '2026-11-19'])->assertSessionHas('warning', __('ui.ds_leave_booked', ['n' => 1]));
+        $this->get("/users/{$doctor->id}/edit")->assertInertia(fn (Assert $p) => $p->where('leaves.0.booked', 1));
+        $this->post("/users/{$doctor->id}/leaves", ['starts_on' => '2026-12-17', 'ends_on' => '2026-12-19'])->assertSessionHas('success', __('ui.ds_leave_added'));
+    }
+
+    public function test_a_changed_week_says_how_many_booked_patients_fall_outside_it(): void
+    {
+        $this->travelTo('2026-11-02 09:00:00');
+        $company = $this->makeCompany();
+        $doctor  = $this->doctor($company);
+        $this->booked($doctor, '2026-11-08 11:00');                    // Sundays
+        $this->booked($doctor, '2026-11-15 11:00');
+        $this->booked($doctor, '2026-11-22 11:00', 'cancelled');
+        $this->booked($doctor, '2026-11-01 11:00', 'noshow');
+        $this->booked($doctor, '2026-11-09 16:40');                    // a Monday, ends at 17:00
+        $this->actingAs($this->makeUser(UserRole::Owner, $company));
+        $save = fn (array $week, array $more = []) => $this->patch("/users/{$doctor->id}", $this->payload(['name' => $doctor->name] + $more, ['schedule' => $week]));
+
+        $noSunday = Schedule::defaults();
+        $noSunday[0]['on'] = false;
+        $save($noSunday)->assertSessionHas('warning', __('ui.user_saved').' '.__('ui.ds_week_booked', ['n' => 2]));
+
+        // the week did not change: nothing new to say
+        $save($noSunday, ['phone' => '0100000001'])->assertSessionHas('success', __('ui.user_saved'));
+
+        $shortMonday = Schedule::defaults();
+        $shortMonday[1]['to'] = '16:50';
+        $save($shortMonday)->assertSessionHas('warning', __('ui.user_saved').' '.__('ui.ds_week_booked', ['n' => 1]));
+        $save(Schedule::defaults())->assertSessionHas('success');
     }
 }

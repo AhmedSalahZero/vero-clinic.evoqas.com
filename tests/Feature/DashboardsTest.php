@@ -137,6 +137,30 @@ class DashboardsTest extends TestCase
         $this->assertEqualsWithDelta($this->ledger('1100') + $this->ledger('1110'), $d['tiles']['receivables']['value'], 0.001);
     }
 
+    public function test_the_profit_of_one_branch_says_that_costs_without_a_branch_are_left_out(): void
+    {
+        $main = Branch::query()->where('company_id', $this->company->id)->value('id');
+        $post = fn (string $dr, string $cr, float $amount, ?int $branch) => JournalService::post($this->company->id, '2026-11-02', 'Stage', [['account' => $dr, 'debit' => $amount, 'credit' => 0], ['account' => $cr, 'debit' => 0, 'credit' => $amount]], null, $branch);
+        $post('1000', '4010', 10000, $main);
+        $profit = fn () => $this->dash()['tiles']['profit'];
+
+        // one branch: nothing is left out
+        $this->signIn(UserRole::Accountant, ['branch_id' => $main]);
+        $this->assertArrayNotHasKey('one_branch', $profit());
+
+        Branch::factory()->create(['company_id' => $this->company->id, 'name' => 'Dokki', 'code' => 'DOK']);
+        $post('5200', '2200', 6000, null);                                                             // the salary of somebody of no branch
+        foreach ([UserRole::Owner, UserRole::Accountant] as $role) {
+            $this->signIn($role);
+            $this->withSession(['branch_id' => 0]);
+            $this->assertEquals(4000, $profit()['value']);
+            $this->assertArrayNotHasKey('one_branch', $profit());
+            $this->withSession(['branch_id' => $main]);
+            $this->assertEquals(10000, $profit()['value']);
+            $this->assertTrue($profit()['one_branch'] ?? null, $role->value);
+        }
+    }
+
     public function test_a_change_is_worked_out_against_the_same_days_last_month_and_the_trend_shows_both_months(): void
     {
         Carbon::setTestNow('2026-10-02 10:00:00');
@@ -245,11 +269,11 @@ class DashboardsTest extends TestCase
         $d = $this->dash();
 
         $this->assertSame('doctor', $d['kind']);
-        $this->assertSame(3, $d['tiles']['patients']['value'], 'his own, not the cancelled one');
-        $this->assertSame(1, $d['tiles']['patients']['seen']);
+        $this->assertSame(4, $d['tiles']['patients']['value'], 'his own with the one who came without a booking, not the cancelled one');
+        $this->assertSame(2, $d['tiles']['patients']['seen']);
         $this->assertSame(18, $d['tiles']['consult']['value']);
         $this->assertSame('10:30', $d['next']['time'], 'the first one still to come');
-        $this->assertCount(3, $d['schedule']);
+        $this->assertCount(4, $d['schedule']);
         $this->assertCount(6, $d['earnings']);
         $this->assertSame('2026-11', end($d['earnings'])['month']);
         $this->assertTrue($this->near(400, $d['tiles']['earnings']['value']), '40% of the 1,000 consultation (the lab test is not his)');
@@ -474,5 +498,23 @@ class DashboardsTest extends TestCase
         $this->again();
         $this->get('/bills')->assertInertia(fn (Assert $p) => $p->where('late', fn ($v) => abs($v - 550) < 0.001)->where('bills.data.0.late', true)->where('bills.data.1.late', true));
         $this->assertEqualsWithDelta(550, \App\Services\AgingService::report($this->company->id, 'suppliers')['late'], 0.001, 'as on the aging page');
+    }
+
+    public function test_the_doctor_also_sees_who_came_without_a_booking(): void
+    {
+        $doctor = $this->doctor('Dr. Mona');
+        $row = fn (string $status, string $at, array $o = []) => QueueEntry::create(['company_id' => $this->company->id, 'patient_id' => $this->patient()->id, 'doctor_id' => $doctor->id, 'queue_date' => '2026-11-02', 'status' => $status, 'arrived_at' => "2026-11-02 {$at}"] + $o);
+        $row('done', '08:00:00');
+        $row('waiting', '08:30:00');
+        $row('left', '08:10:00');
+        $booked = Appointment::factory()->at('2026-11-02 08:20', 20)->status('arrived')->create(['company_id' => $this->company->id, 'doctor_id' => $doctor->id, 'patient_id' => $this->patient()->id]);
+        $row('waiting', '08:15:00', ['appointment_id' => $booked->id]);
+
+        $this->actingAs($doctor);
+        $dash = $this->dash();
+
+        $this->assertSame(['value' => 3, 'seen' => 1], $dash['tiles']['patients']);
+        $this->assertSame(['08:00', '08:20', '08:30'], array_column($dash['schedule'], 'time'));
+        $this->assertSame('08:20', $dash['next']['time']);
     }
 }

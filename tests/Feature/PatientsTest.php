@@ -355,6 +355,200 @@ class PatientsTest extends TestCase
         $this->assertDatabaseHas('audit_logs', ['event' => 'patient.updated', 'subject_id' => $p->id]);
     }
 
+    // ── two people on the same file ────────────────────────────────────
+
+    /** The owner opened the form, the doctor wrote Penicillin, then the owner saved a new address: both stay. */
+    public function test_a_box_somebody_else_changed_meanwhile_is_not_put_back(): void
+    {
+        $company = $this->makeCompany();
+        $p = $this->patient($company, ['name' => 'Salma Adel', 'phone' => '0100 123 4567', 'phone_normal' => '1001234567', 'address' => 'Dokki']);
+        $old = $this->data(['phone' => '0100 123 4567', 'allergies' => null, 'address' => 'Dokki']);
+
+        $this->actingAs($this->makeUser(UserRole::Doctor, $company))->patch("/patients/{$p->id}", array_merge($old, ['allergies' => 'Penicillin', 'was' => ['allergies' => '']]))->assertSessionHasNoErrors();
+        $this->actingAs($this->makeUser(UserRole::Owner, $company));
+        $this->patch("/patients/{$p->id}", array_merge($old, ['address' => 'Maadi', 'phone' => '0122 333 4444', 'was' => ['address' => 'Dokki', 'phone' => '0100 123 4567']]))->assertSessionHasNoErrors();
+        $this->assertSame(['Penicillin', 'Maadi', '0122 333 4444', '1223334444'], array_values($p->fresh()->only(['allergies', 'address', 'phone', 'phone_normal'])));
+
+        // an older form that did not touch the phone brings neither the phone nor its search form back
+        $this->patch("/patients/{$p->id}", array_merge($old, ['email' => 'salma@example.com', 'was' => ['email' => '']]))->assertSessionHasNoErrors();
+        $this->assertSame(['0122 333 4444', '1223334444', 'salma@example.com'], array_values($p->fresh()->only(['phone', 'phone_normal', 'email'])));
+
+        // a page opened before this existed replaces everything, as before
+        $this->patch("/patients/{$p->id}", $old)->assertSessionHasNoErrors();
+        $this->assertSame([null, 'Dokki'], array_values($p->fresh()->only(['allergies', 'address'])));
+    }
+
+    public function test_the_same_box_changed_by_two_people_is_refused_once_and_says_what_it_holds_now(): void
+    {
+        $company = $this->makeCompany();
+        $p = $this->patient($company, ['allergies' => 'Penicillin', 'date_of_birth' => '1995-02-01', 'gender' => 'F']);
+        $this->actingAs($this->makeUser(UserRole::Doctor, $company));
+        $send = fn (array $over, array $was) => $this->from("/patients/{$p->id}/edit")->patch("/patients/{$p->id}", $this->data($over + ['was' => $was]));
+
+        $send(['allergies' => 'Latex', 'address' => 'Maadi'], ['allergies' => '', 'address' => ''])
+            ->assertSessionHasErrors(['allergies' => __('ui.pt_changed_meanwhile', ['now' => 'Penicillin']), 'clash' => 'allergies']);
+        $this->assertSame(['Penicillin', null], [$p->fresh()->allergies, $p->fresh()->address], 'refused as a whole');
+
+        $send(['allergies' => 'Penicillin, latex', 'address' => 'Maadi'], ['allergies' => 'Penicillin', 'address' => ''])->assertSessionHasNoErrors();
+        $this->assertSame(['Penicillin, latex', 'Maadi'], array_values($p->fresh()->only(['allergies', 'address'])));
+
+        // a date is compared as a day, an emptied box is said as a dash, and for the gender the later one stays
+        $send(['date_of_birth' => '1996-02-01', 'gender' => 'M'], ['date_of_birth' => '1995-02-01', 'gender' => 'F'])->assertSessionHasNoErrors();
+        $this->assertSame(['1996-02-01', 'M'], [$p->fresh()->date_of_birth->toDateString(), $p->fresh()->gender]);
+        $p->update(['address' => null]);
+        $send(['address' => 'Giza'], ['address' => 'Maadi'])->assertSessionHasErrors(['address' => __('ui.pt_changed_meanwhile', ['now' => '—'])]);
+    }
+
+    /** Text copied from a file can carry a direction mark nobody sees, and the form takes it off what is sent. */
+    public function test_a_name_with_an_invisible_mark_can_be_corrected(): void
+    {
+        $company = $this->makeCompany();
+        $p = $this->patient($company, ['name' => "\u{200F}محمد علي"]);
+        $this->actingAs($this->makeUser(UserRole::Receptionist, $company));
+
+        $this->patch("/patients/{$p->id}", $this->data(['name' => 'محمد علي حسن', 'was' => ['name' => "\u{200F}محمد علي"]]))->assertSessionHasNoErrors();
+        $this->assertSame('محمد علي حسن', $p->fresh()->name);
+        $this->patch("/patients/{$p->id}", $this->data(['name' => 'محمود', 'was' => ['name' => 'محمد علي']]))->assertSessionHasErrors('name');
+    }
+
+    public function test_the_front_desk_never_reads_an_allergy_in_the_reason_of_a_refusal(): void
+    {
+        $company = $this->makeCompany();
+        $p = $this->patient($company, ['allergies' => 'Penicillin']);
+
+        $this->actingAs($this->makeUser(UserRole::Receptionist, $company))
+            ->patch("/patients/{$p->id}", $this->data(['allergies' => 'x', 'no_known_allergies' => true, 'was' => ['allergies' => '', 'no_known_allergies' => false]]))->assertSessionHasNoErrors();
+        $this->assertSame(['Penicillin', false], array_values($p->fresh()->only(['allergies', 'no_known_allergies'])));
+    }
+
+    // ── asked about allergies or not ───────────────────────────────────
+
+    public function test_asked_and_none_known_is_kept_and_a_written_allergy_always_wins(): void
+    {
+        $company = $this->makeCompany();
+        $doctor = $this->makeUser(UserRole::Doctor, $company);
+        $this->actingAs($doctor)->post('/patients', $this->data(['no_known_allergies' => true]))->assertSessionHasNoErrors();
+        $p = Patient::firstOrFail();
+        $this->assertTrue($p->no_known_allergies);
+        foreach (["/patients/{$p->id}", "/patients/{$p->id}/edit"] as $page) {
+            $this->get($page)->assertInertia(fn (Assert $a) => $a->where('patient.no_known_allergies', true));
+        }
+
+        $this->patch("/patients/{$p->id}", $this->data(['allergies' => 'Latex', 'was' => ['allergies' => '']]))->assertSessionHasNoErrors();
+        $this->assertFalse($p->fresh()->no_known_allergies, 'somebody wrote one');
+        $this->patch("/patients/{$p->id}", $this->data(['no_known_allergies' => true, 'was' => ['no_known_allergies' => false]]))->assertSessionHasNoErrors();
+        $this->assertSame(['Latex', false], array_values($p->fresh()->only(['allergies', 'no_known_allergies'])), 'ticked on a page that did not show it yet');
+
+        $this->patch("/patients/{$p->id}", $this->data(['allergies' => '', 'no_known_allergies' => true, 'was' => ['allergies' => 'Latex', 'no_known_allergies' => false]]))->assertSessionHasNoErrors();
+        $this->assertTrue($p->fresh()->no_known_allergies);
+
+        $this->post('/patients', $this->data(['name' => 'Omar', 'phone' => '0111 222 3333', 'allergies' => 'Aspirin', 'no_known_allergies' => true]))->assertSessionHasNoErrors();
+        $this->assertFalse(Patient::where('name', 'Omar')->firstOrFail()->no_known_allergies);
+
+        $this->actingAs($this->makeUser(UserRole::Receptionist, $company))->get("/patients/{$p->id}")->assertInertia(fn (Assert $a) => $a->missing('patient.no_known_allergies'));
+        $this->get("/patients/{$p->id}/edit")->assertInertia(fn (Assert $a) => $a->missing('patient.no_known_allergies'));
+    }
+
+    // ── what is typed ──────────────────────────────────────────────────
+
+    public function test_a_phone_needs_six_digits_and_an_old_one_never_blocks_the_file(): void
+    {
+        $company = $this->makeCompany();
+        $this->actingAs($this->makeUser(UserRole::Doctor, $company));
+
+        foreach (['no phone', '12345', '٠١٢٣٤'] as $bad) {
+            $this->post('/patients', $this->data(['phone' => $bad]))->assertSessionHasErrors(['phone' => __('ui.pt_phone_digits')]);
+        }
+        $this->post('/patients', $this->data(['phone' => '٠١٠٠ ٥٥٥ ١٢١٢']))->assertSessionHasNoErrors();
+
+        $p = $this->patient($company, ['phone' => 'no phone']);
+        $this->patch("/patients/{$p->id}", $this->data(['phone' => 'no phone', 'allergies' => 'Latex']))->assertSessionHasNoErrors();
+        $this->assertSame('Latex', $p->fresh()->allergies);
+        $this->patch("/patients/{$p->id}", $this->data(['phone' => 'still none']))->assertSessionHasErrors('phone');
+    }
+
+    public function test_a_box_sent_as_a_list_is_refused_like_any_other_wrong_value(): void
+    {
+        $company = $this->makeCompany(['features' => ['insurance' => true]]);
+        $p = $this->patient($company);
+        $this->actingAs($this->makeUser(UserRole::Owner, $company));
+
+        $this->post('/patients', $this->data(['phone' => ['0100 123 4567']]))->assertSessionHasErrors('phone');
+        $this->patch("/patients/{$p->id}", $this->data(['phone' => ['0100 123 4567']]))->assertSessionHasErrors('phone');
+        $this->patch("/patients/{$p->id}", $this->data(['phone' => ['0100 123 4567'], 'was' => ['phone' => ['x']]]))->assertSessionHasErrors('phone');
+        $this->patch("/patients/{$p->id}", $this->data(['was' => 'nonsense']))->assertSessionHasNoErrors();
+        $this->assertSame(1, Patient::count());
+    }
+
+    /** Nonsense about an insurer is refused when an insurer pays, and thrown away unread when the patient pays himself. */
+    public function test_the_insurer_boxes_are_checked_when_an_insurer_pays_and_never_stored_otherwise(): void
+    {
+        $company = $this->makeCompany(['features' => ['insurance' => true]]);
+        $this->actingAs($this->makeUser(UserRole::Owner, $company));
+        $wrong = ['insurer_id' => 'abc', 'member_number' => ['x'], 'card_expiry' => 'soon'];
+
+        foreach (['insurance', 'corporate'] as $type) {
+            $this->post('/patients', $this->data(['payer_type' => $type] + $wrong))->assertSessionHasErrors(['insurer_id', 'member_number', 'card_expiry']);
+        }
+        $this->post('/patients', $this->data(['payer_type' => ['insurance']] + $wrong))->assertSessionHasErrors('payer_type');
+        $this->assertSame(0, Patient::count());
+
+        $this->post('/patients', $this->data(['payer_type' => 'cash'] + $wrong))->assertSessionHasNoErrors();
+        $p = Patient::firstOrFail();
+        $this->patch("/patients/{$p->id}", $this->data(['payer_type' => 'insurance'] + $wrong))->assertSessionHasNoErrors();
+        $this->assertSame(['cash', null, null, null, null], array_values($p->fresh()->only(['payer_type', 'insurer_id', 'insurer_name', 'member_number', 'card_expiry'])));
+    }
+
+    public function test_a_blood_group_is_only_the_two_letters_without_a_mark(): void
+    {
+        $company = $this->makeCompany();
+        $p = $this->patient($company);
+        $this->actingAs($this->makeUser(UserRole::Doctor, $company));
+
+        $this->patch("/patients/{$p->id}", $this->data(['blood_group' => "A\u{200E}-"]))->assertSessionHasErrors('blood_group');
+        $this->patch("/patients/{$p->id}", $this->data(['blood_group' => 'A-']))->assertSessionHasNoErrors();
+        $this->assertSame('A-', $p->fresh()->blood_group);
+    }
+
+    public function test_the_insurer_has_its_arabic_name_on_the_list_and_the_file_without_a_question_per_row(): void
+    {
+        $company = $this->makeCompany(['features' => ['insurance' => true]]);
+        $insurer = \App\Models\Insurer::factory()->create(['company_id' => $company->id, 'name' => 'MedNet Egypt', 'name_ar' => 'ميدنت مصر', 'type' => 'insurance']);
+        $insured = ['payer_type' => 'insurance', 'insurer_id' => $insurer->id, 'insurer_name' => 'MedNet Egypt'];
+        $p = $this->patient($company, $insured);
+        $this->actingAs($this->makeUser(UserRole::Doctor, $company));
+
+        $count = function (string $url) {
+            DB::enableQueryLog();
+            DB::flushQueryLog();
+            $this->get($url)->assertOk();
+
+            return count(DB::getQueryLog());
+        };
+        $count('/patients');
+        $one = $count('/patients');
+        $this->get('/patients')->assertInertia(fn (Assert $a) => $a->where('patients.data.0.insurer_name_ar', 'ميدنت مصر'));
+        $this->get("/patients/{$p->id}")->assertInertia(fn (Assert $a) => $a->where('patient.insurer_name_ar', 'ميدنت مصر')->where('payers.0.insurer_name_ar', 'ميدنت مصر'));
+
+        \App\Models\PatientPayer::create(['company_id' => $company->id, 'patient_id' => $p->id, 'starts_on' => '2026-01-01'] + $insured);
+        $this->get("/patients/{$p->id}")->assertInertia(fn (Assert $a) => $a->where('payers.0.insurer_name_ar', 'ميدنت مصر'));
+
+        foreach (range(1, 6) as $i) {
+            $this->patient($company, $insured);
+        }
+        $this->assertSame($one, $count('/patients'));
+        $this->patient($company, ['payer_type' => 'insurance', 'insurer_name' => 'Old name only']);
+        $this->get('/patients')->assertInertia(fn (Assert $a) => $a->where('patients.data.0.insurer_name_ar', null)->where('patients.data.0.insurer_name', 'Old name only'));
+    }
+
+    public function test_the_file_and_the_list_say_the_age_of_a_baby_in_months(): void
+    {
+        $company = $this->makeCompany();
+        $p = $this->patient($company, ['date_of_birth' => now()->subMonths(3)->subDays(2)->toDateString()]);
+        $this->actingAs($this->makeUser(UserRole::Doctor, $company))->get("/patients/{$p->id}")->assertInertia(fn (Assert $a) => $a->where('patient.age', 0)->where('patient.age_in', ['n' => 3, 'unit' => 'month']));
+        $this->get('/patients')->assertInertia(fn (Assert $a) => $a->where('patients.data.0.age_in.unit', 'month'));
+    }
+
     // ── documents ──────────────────────────────────────────────────────
 
     public function test_clinical_staff_can_upload_download_and_remove_documents(): void

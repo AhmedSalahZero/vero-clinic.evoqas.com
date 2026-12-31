@@ -33,12 +33,13 @@ const sale = reactive({ package_id: '', quantity: 1 });
 const forSale = computed(() => props.templates.filter((k) => k.is_active));
 const chosen = computed(() => forSale.value.find((k) => k.id === Number(sale.package_id)));
 const startSell = () => { patient.value = null; sale.package_id = ''; sale.quantity = 1; selling.value = true; };
-const sell = () => router.post('/packages/sell', { patient_id: patient.value.id, package_id: sale.package_id, quantity: sale.quantity }, { onFinish: () => (selling.value = false) });
+const busy = ref(false);
+const sell = () => busy.value || router.post('/packages/sell', { patient_id: patient.value.id, package_id: sale.package_id, quantity: sale.quantity }, { onStart: () => (busy.value = true), onFinish: () => (busy.value = false), onSuccess: () => (selling.value = false) });
 
 // ── a session given ──
 const giving = ref(null);
 const sf = useForm({ performed_on: today(), doctor_id: '', notes: '' });
-const startSession = (p) => { giving.value = p; sf.reset(); sf.clearErrors(); };
+const startSession = (p) => { giving.value = p; Object.assign(sf, { performed_on: today(), doctor_id: '', notes: '' }); sf.clearErrors(); };
 const give = () => sf.post(`/packages/${giving.value.id}/sessions`, { preserveScroll: true, onSuccess: () => (giving.value = null) });
 
 // ── what is for sale ──
@@ -109,7 +110,7 @@ const saving = (k) => (k.regular_price > 0 && k.price < k.regular_price ? Math.r
                 <thead><tr><th>{{ t('pk_cat_name') }}</th><th>{{ t('pk_cat_service') }}</th><th class="num">{{ t('pk_cat_sessions') }}</th><th class="num">{{ t('pk_cat_price') }}</th><th>{{ t('pk_cat_validity') }}</th><th></th></tr></thead>
                 <tbody>
                     <tr v-for="k in templates" :key="k.id" :class="{ 'is-off': !k.is_active }">
-                        <td><b>{{ nm(k) }}</b><span v-if="!k.is_active" class="bd mute nodot" style="margin-inline-start:6px">{{ t('pk_cat_off') }}</span></td>
+                        <td><b>{{ nm(k) }}</b><span v-if="!k.is_active" class="bd mute nodot" style="margin-inline-start:6px">{{ t('pk_cat_off') }}</span><div v-if="k.notes" class="xs mute">{{ k.notes }}</div></td>
                         <td>{{ k.service ? nm(k.service) : '—' }}</td>
                         <td class="num">{{ k.sessions }}</td>
                         <td class="num" dir="ltr"><b>{{ money(k.price) }}</b><div v-if="k.regular_price" class="xs mute">{{ t('pk_cat_regular', { amount: money(k.regular_price) }) }}<template v-if="saving(k)"> · {{ t('pk_cat_saving', { n: saving(k) }) }}</template></div></td>
@@ -136,7 +137,7 @@ const saving = (k) => (k.regular_price > 0 && k.price < k.regular_price ? Math.r
                 <div v-if="chosen" class="small mute" style="margin-top:8px">{{ t('pk_price_for', { n: chosen.sessions }) }}: <b dir="ltr">{{ money(chosen.price * (sale.quantity || 1)) }} {{ currency }}</b></div>
                 <div class="note info" style="margin-top:12px"><Icon name="info" size="sm" /><span>{{ t('pk_sell_note') }}</span></div>
             </div>
-            <div class="mf"><button class="btn line" type="button" @click="selling = false">{{ t('cancel') }}</button><button class="btn" type="submit" :disabled="!patient || !sale.package_id">{{ t('pk_sell_go') }}</button></div>
+            <div class="mf"><button class="btn line" type="button" @click="selling = false">{{ t('cancel') }}</button><button class="btn" type="submit" :disabled="!patient || !sale.package_id || busy">{{ t('pk_sell_go') }}</button></div>
         </form>
     </Modal>
 
@@ -171,6 +172,7 @@ const saving = (k) => (k.regular_price > 0 && k.price < k.regular_price ? Math.r
                     <div class="fld"><label>{{ t('pk_cat_price') }} ({{ currency }})</label><input v-model="tf.price" class="inp" type="number" min="0" step="0.01" dir="ltr"><div v-if="regular" class="hint">{{ t('pk_cat_regular', { amount: money(regular) }) }}</div><div v-if="tf.errors.price" class="err">{{ tf.errors.price }}</div></div>
                     <div class="fld"><label>{{ t('pk_cat_validity') }}</label><input v-model="tf.validity_days" class="inp" type="number" min="1" dir="ltr"><div class="hint">{{ t('pk_cat_validity_hint') }}</div><FieldError of="validity_days" /></div>
                     <div class="fld"><label>{{ t('pk_cat_active') }}</label><button type="button" class="sw" :class="{ on: tf.is_active }" role="switch" :aria-checked="tf.is_active" :aria-label="t('pk_cat_active')" @click="tf.is_active = !tf.is_active"></button></div>
+                    <div class="fld full"><label for="pk-notes">{{ t('pk_notes') }}</label><textarea id="pk-notes" v-model="tf.notes" class="inp"></textarea><div v-if="tf.errors.notes" class="err">{{ tf.errors.notes }}</div></div>
                 </div>
             </div>
             <div class="mf"><button class="btn line" type="button" @click="editing = null">{{ t('cancel') }}</button><button class="btn" type="submit" :disabled="tf.processing">{{ t('pk_cat_save') }}</button></div>

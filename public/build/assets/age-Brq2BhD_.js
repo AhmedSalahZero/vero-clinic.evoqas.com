@@ -1,0 +1,1 @@
+function u(r,n){const{n:e,unit:a}=n?.age_in??{n:n?.age??null,unit:"year"};return e===null?"":a==="day"&&e===0?r("pt_age_newborn"):e===1?r(`pt_age_${a}`):a==="year"?`${e} ${r("pt_years")}`:r(`pt_age_${a}s${e===2?"_two":e<=10?"_few":""}`,{n:e})}const _=(r,n)=>(n?.age_in?.unit??"year")==="year"?n?.age??"":u(r,n);export{_ as a,u as b};

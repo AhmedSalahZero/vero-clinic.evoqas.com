@@ -27,8 +27,6 @@ const NOT_REACHED = {
     'POST /bills/{bill}/cancel': 'its window opens in a tab or a second window that the guard does not open',
     'POST /tax/payments/{payment}/void': 'its window opens in a tab or a second window that the guard does not open',
     'POST /tax/reopen': 'its window opens in a tab or a second window that the guard does not open',
-    'POST /month-end/year/close': 'its window opens in a tab or a second window that the guard does not open',
-    'POST /month-end/year/reopen': 'its window opens in a tab or a second window that the guard does not open',
     'POST /claims/{claim}/add': 'its window opens in a tab or a second window that the guard does not open',
     'POST /invoices': 'a patient is searched for and picked first',
     'POST /lab': 'a patient is searched for and picked first',

@@ -10,7 +10,7 @@ import { money } from '@/lib/format';
 
 // Importing a list from Excel or CSV in three steps: a template to fill in, an upload that is only CHECKED (nothing is saved), and a confirmation that adds the new rows.
 const props = defineProps({ type: String, columns: Array, preview: Object, batches: Array, result: Object, max_rows: Number });
-const { t, nm } = useT();
+const { t, pn } = useT();
 const page = usePage();
 
 const BACK = { patients: '/patients', services: '/services', opening: '/opening-balances' };
@@ -31,11 +31,11 @@ const commit = () => {
 
 const STATUS = { new: 'ok', duplicate: 'warn', error: 'bad' };
 const errorText = (e) => t('im_e_' + e.e, { col: t('im_col_' + e.col) });
-const kindName = (r) => (r.data.patient ? nm(r.data.patient) : r.data.name || '');
+const kindName = (r) => (r.data.patient ? pn(r.data.patient) : r.data.name || '');
 /** What a row says, by kind of list. */
 const summary = (r) => {
     const d = r.data;
-    if (props.type === 'patients') return [nm(d) || '—', d.phone, d.gender ? t('im_g_' + String(d.gender).toLowerCase()) : ''].filter(Boolean).join(' · ');
+    if (props.type === 'patients') return [pn(d) || '—', d.phone, d.gender ? t('im_g_' + String(d.gender).toLowerCase()) : ''].filter(Boolean).join(' · ');
     if (props.type === 'services') return [d.name || '—', d.category ? t('im_cat_' + d.category) : '', d.price !== null && d.price !== undefined ? money(d.price) : ''].filter(Boolean).join(' · ');
 
     return [d.kind ? t('im_k_' + d.kind) : '—', kindName(r), d.amount ? money(d.amount) : d.cost ? money(d.cost) : ''].filter(Boolean).join(' · ');

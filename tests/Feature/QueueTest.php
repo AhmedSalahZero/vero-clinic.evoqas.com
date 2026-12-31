@@ -6,11 +6,13 @@ use App\Enums\UserRole;
 use App\Models\Appointment;
 use App\Models\Branch;
 use App\Models\Company;
+use App\Models\DoctorLeave;
 use App\Models\DoctorProfile;
 use App\Models\Patient;
 use App\Models\QueueEntry;
 use App\Models\Service;
 use App\Models\User;
+use App\Models\Visit;
 use App\Support\Schedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -401,5 +403,60 @@ class QueueTest extends TestCase
         $this->actingAs($this->makeUser(UserRole::SuperAdmin))->delete("/platform/organizations/{$this->company->id}", ['confirm_name' => 'Doomed'])->assertSessionHasNoErrors();
 
         $this->assertSame(0, DB::table('queue_entries')->where('company_id', $this->company->id)->count());
+    }
+
+    // ── doctors who are away, branches that are switched off ────────────
+
+    public function test_a_walk_in_for_a_doctor_on_leave_is_taken_with_a_warning(): void
+    {
+        [$away, $here] = [$this->doctor(), $this->doctor()];
+        DoctorLeave::create(['company_id' => $this->company->id, 'user_id' => $away->id, 'starts_on' => '2026-11-01', 'ends_on' => '2026-11-03']);
+        $this->actingAs($this->desk());
+
+        $this->post('/queue/checkin', ['patient_id' => $this->patient()->id, 'doctor_id' => $away->id])->assertSessionHas('warning', __('ui.qu_checked_in_leave'));
+        $this->post('/queue/checkin', ['appointment_id' => $this->appointment($away, $this->patient())->id])->assertSessionHas('warning');
+        $this->post('/queue/checkin', ['patient_id' => $this->patient()->id, 'doctor_id' => $here->id])->assertSessionHas('success');
+        $this->assertSame(3, QueueEntry::count());
+
+        $this->get('/queue')->assertInertia(fn (Assert $p) => $p->where('doctors', fn ($x) => collect($x)->firstWhere('id', $away->id)['on_leave'] === true && collect($x)->firstWhere('id', $here->id)['on_leave'] === false));
+    }
+
+    public function test_a_walk_in_without_a_branch_goes_to_an_active_one(): void
+    {
+        Branch::query()->where('company_id', $this->company->id)->update(['is_active' => false]);
+        Branch::factory()->create(['company_id' => $this->company->id, 'is_active' => false]);
+        $on = Branch::factory()->create(['company_id' => $this->company->id]);
+
+        $this->actingAs($this->desk())->post('/queue/checkin', ['patient_id' => $this->patient()->id, 'doctor_id' => $this->doctor()->id])->assertSessionHasNoErrors();
+        $this->assertSame($on->id, QueueEntry::query()->value('branch_id'));
+    }
+
+    public function test_a_walk_in_is_refused_when_the_branch_of_the_doctor_is_switched_off(): void
+    {
+        $off = Branch::factory()->create(['company_id' => $this->company->id, 'is_active' => false]);
+        $on  = Branch::factory()->create(['company_id' => $this->company->id]);
+        [$closed, $open] = [$this->doctor(['branch_id' => $off->id]), $this->doctor(['branch_id' => $on->id])];
+        $this->actingAs($this->desk());
+
+        $this->post('/queue/checkin', ['patient_id' => $this->patient()->id, 'doctor_id' => $closed->id])->assertSessionHasErrors(['doctor_id' => __('ui.qu_branch_off')]);
+        $this->assertSame(0, QueueEntry::count());
+        $this->post('/queue/checkin', ['patient_id' => $this->patient()->id, 'doctor_id' => $open->id])->assertSessionHasNoErrors();
+
+        // who was booked there before is still received
+        $a = $this->appointment($closed, $this->patient());
+        $a->update(['branch_id' => $off->id]);
+        $this->post('/queue/checkin', ['appointment_id' => $a->id])->assertSessionHasNoErrors();
+        $this->assertSame(2, QueueEntry::count());
+    }
+
+    public function test_opening_the_visit_again_at_once_lands_on_the_same_visit(): void
+    {
+        $doctor = $this->doctor();
+        $entry  = $this->entry($doctor, $this->patient(), 'inconsult');
+        $this->actingAs($doctor);
+
+        $this->post("/queue/{$entry->id}/visit")->assertRedirect();
+        $this->post("/queue/{$entry->id}/visit")->assertRedirect(route('visits.show', Visit::query()->value('id')))->assertSessionMissing('error');
+        $this->assertSame(1, Visit::count());
     }
 }

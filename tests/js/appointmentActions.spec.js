@@ -99,6 +99,16 @@ describe('clicking the calendar', () => {
         expect(time().value).toBe('09:30');
     });
 
+    it.each([
+        ['a break in the middle of the hour', [['09:00', '13:20'], ['13:40', '17:00']], '13:00'],
+        ['a break that starts with the hour', [['09:00', '13:00'], ['13:40', '17:00']], '13:40'],
+        ['two breaks, the first with the hour', [['09:00', '13:00'], ['13:10', '13:20'], ['13:40', '17:00']], '13:10'],
+    ])('the first free time of the hour is offered: %s', async (_, windows, first) => {
+        const el = await mount(Cal, props({ doctors: [doc(1, { windows })], appointments: [] }));
+        await click(el.querySelectorAll('.cal .cl')[4]);
+        expect(time().value).toBe(first);
+    });
+
     it('hours outside a doctor\'s day, and a doctor on leave, cannot be clicked', async () => {
         const el = await mount(Cal, props());
         expect(cell(el, 1, 15).classList.contains('off')).toBe(true);
@@ -383,5 +393,74 @@ describe('Arabic', () => {
         expect(el.querySelector('.hd + .hd, .cal').textContent).not.toMatch(/[٠-٩]/);
         expect(el.querySelector('.cal .tm').textContent).toBe('09:00');
         expect(el.querySelector('button.ap').textContent).toContain('10:00');
+    });
+});
+
+describe('short appointments and short breaks', () => {
+    const px = (el, k) => parseFloat(el.style[k]);
+    const one = (id, time, duration, over = {}) => appt({ id, time, duration, ...over });
+
+    it('ten-minute cards do not cover each other, and an ordinary day keeps its size', async () => {
+        const el = await mount(Cal, props({ appointments: [one(1, '10:00', 10), one(2, '10:10', 10), one(3, '10:20', 10)] }));
+        const cards = [...el.querySelectorAll('button.ap')];
+        for (let k = 1; k < 3; k++) expect(px(cards[k - 1], 'top') + px(cards[k - 1], 'height')).toBeLessThanOrEqual(px(cards[k], 'top'));
+        expect(px(cards[0], 'paddingBlock')).toBe(0);                     // or the letters are cut
+        expect([...new Set([...el.querySelectorAll('.cal .cl, .cal .tm')].map((c) => c.style.height))]).toEqual(['150px']);
+        reset();
+        const usual = await mount(Cal, props({ appointments: [one(1, '10:00', 20), one(2, '10:20', 20), one(3, '10:10', 20, { doctor_id: 2 })] }));
+        expect(usual.querySelector('.cal .cl').style.height).toBe('64px');
+    });
+
+    it('a no-show does not make the day longer', async () => {
+        const el = await mount(Cal, props({ appointments: [one(1, '10:00', 10, { status: 'noshow' }), one(2, '10:10', 10), one(3, '10:30', 10)] }));
+        expect(el.querySelector('.cal .cl').style.height).toBe('64px');
+        expect(el.querySelectorAll('button.ap').length).toBe(3);
+    });
+
+    it('the break inside an hour is hatched, and a click there opens after it', async () => {
+        const el = await mount(Cal, props({ appointments: [], doctors: [doc(1, { windows: [['09:30', '13:00'], ['13:40', '17:00']] }), doc(2), doc(3)] }));
+        const strips = (h) => [...cell(el, 0, h).querySelectorAll('.gap')].map((g) => [px(g, 'top'), Math.round(px(g, 'height'))]);
+        expect(strips(9)).toEqual([[0, 32]]);
+        expect(strips(13)).toEqual([[0, 43]]);
+        expect(strips(10)).toEqual([]);
+        await click(cell(el, 0, 13));
+        expect(time().value).toBe('13:40');
+    });
+});
+
+describe('what was switched off or has already started', () => {
+    const change = async (el) => { await click(el.querySelector('button.ap')); await click(button(document.body, ui.en.ap_reschedule)); };
+    const options = (label) => [...sel(label).options].map((o) => o.textContent.trim());
+
+    it('the service and the branch of the appointment stay in the window, marked', async () => {
+        const el = await mount(Cal, props({ services: [{ id: 4, name: 'Consultation', name_ar: 'كشف', duration_minutes: 20 }], branch_list: [{ id: 2, name: 'Zayed', name_ar: 'زايد' }], appointments: [appt({ branch: { name: 'Maadi', name_ar: 'المعادي' } })] }));
+        await change(el);
+        expect(options(ui.en.ap_service)).toContain(`ECG · ${ui.en.sv_inactive}`);
+        expect(options(ui.en.ap_branch)).toContain(`Maadi · ${ui.en.inactive}`);
+        expect([sel(ui.en.ap_service).value, sel(ui.en.ap_branch).value]).toEqual(['3', '1']);
+    });
+
+    it('a new booking does not offer them, and the server says why under the field', async () => {
+        ctx.page = { get errors() { return { service_id: 'Not offered any more', branch_id: 'Not active' }; } };   // a new answer each time: a window does not repeat what was refused before it
+        const el = await mount(Cal, props({ branch_list: [{ id: 2, name: 'Zayed', name_ar: 'زايد' }] }));
+        await click(button(el, ui.en.ap_book));
+        expect(options(ui.en.ap_branch)).toEqual(['Zayed']);
+        expect(box().textContent).toContain('Not offered any more');
+        expect(box().textContent).toContain('Not active');
+    });
+
+    it('a note can be written after the hour has started; another hour is checked again', async () => {
+        get.mockImplementation(async () => answer({ ok: false, problems: [{ code: 'past', message: 'gone by' }], slots: [] }));
+        const el = await mount(Cal, props());
+        await change(el); await vi.advanceTimersByTimeAsync(1000); await tick();
+        expect(box().textContent).not.toContain('gone by');
+        await type(time(), '10:30'); await vi.advanceTimersByTimeAsync(1000); await tick();
+        expect(box().textContent).toContain('gone by');
+    });
+
+    it('offering a slot with a doctor who was switched off leaves the doctor empty', async () => {
+        const el = await mount(Cal, props({ waiting: [{ id: 4, note: null, doctor_id: 9, doctor: { id: 9, name: 'Gone', name_ar: null, branch_id: null, bookable: false }, patient: pat }] }));
+        await click(button(el, ui.en.ap_offer));
+        expect(sel(ui.en.ap_doctor).value).toBe('');
     });
 });

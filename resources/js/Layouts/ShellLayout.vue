@@ -7,6 +7,7 @@ import Toasts from '@/Components/Toasts.vue';
 import Icon from '@/Components/Icon.vue';
 import { useT } from '@/composables/useT';
 import { useShell } from '@/composables/useShell';
+import { fresh, loadAgain } from '@/lib/cameBack';
 
 const page = usePage();
 const { t, tt } = useT();
@@ -54,10 +55,20 @@ const isOn = (href) => page.url.split('?')[0] === href;
                 <span>{{ page.props.auth.user.company.sub_days_left > 0
                     ? t('sub_ending', { days: page.props.auth.user.company.sub_days_left, date: page.props.auth.user.company.sub_ends_at })
                     : t('sub_ends_today') }}
-                    <a v-if="page.props.support.email" :href="'mailto:' + page.props.support.email">{{ page.props.support.email }}</a></span>
+                    <template v-if="page.props.support.email || page.props.support.phone"> {{ t('sub_renew_contact') }}
+                        <a v-if="page.props.support.email" :href="'mailto:' + page.props.support.email">{{ page.props.support.email }}</a>
+                        <template v-if="page.props.support.email && page.props.support.phone"> · </template>
+                        <a v-if="page.props.support.phone" :href="'tel:' + page.props.support.phone" dir="ltr">{{ page.props.support.phone }}</a></template></span>
             </div>
 
-            <main class="page"><slot /></main>
+            <div v-if="fresh === 'failed' || fresh === 'gone'" class="note bad no-print stuck" role="alert" data-back>
+                <Icon name="alert" size="sm" />
+                <span>{{ t(fresh === 'gone' ? 'page_gone' : 'page_not_loaded') }}</span>
+                <Link v-if="fresh === 'gone'" href="/dashboard" class="btn line sm">{{ t('back_to_dashboard') }}</Link>
+                <button v-else type="button" class="btn line sm" @click="loadAgain">{{ t('try_again') }}</button>
+            </div>
+
+            <main class="page" :inert="fresh ? true : null"><slot /></main>
         </div>
 
         <nav class="bnav" :aria-label="t('main_menu')">
@@ -70,3 +81,12 @@ const isOn = (href) => page.url.split('?')[0] === href;
         <Toasts />
     </div>
 </template>
+
+<style scoped>
+/* after Back: locked until the page comes again. The delay keeps a quick answer from flickering */
+.page[inert]{opacity:.55;transition:opacity .2s .4s}
+.stuck{position:sticky;top:calc(var(--topH) + 8px);z-index:29;margin:16px 24px 0;align-items:center;flex-wrap:wrap}
+.stuck span{flex:1;min-width:200px}
+:root[data-acting] .stuck{top:calc(var(--topH) + var(--actH) + 8px)}
+@media(max-width:700px){.stuck{margin:12px 16px 0}}
+</style>

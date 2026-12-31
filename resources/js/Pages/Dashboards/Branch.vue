@@ -10,7 +10,7 @@ import { money } from '@/lib/format';
 
 // The branch manager: today in the branch.
 const props = defineProps({ d: Object });
-const { t, nm } = useT();
+const { t, nm, pn } = useT();
 const methods = () => Object.entries(props.d.tiles.collected.by_method).map(([k, v]) => `${t('db_m_' + k)} ${money(v)}`).join(' · ');
 const util = () => props.d.utilization.map((x) => ({ name: x.name, value: x.percent ?? 0 }));
 </script>
@@ -30,7 +30,7 @@ const util = () => props.d.utilization.map((x) => ({ name: x.name, value: x.perc
         <Card :title="t('db_c_schedule')" acc="blue" pad0 data-card="schedule">
             <div class="tw"><table class="tbl dense"><tbody>
                 <tr v-for="a in d.schedule" :key="a.id" data-appt>
-                    <td class="num" dir="ltr">{{ a.time }}</td><td><b>{{ nm(a.patient) }}</b><div class="xs mute">{{ a.doctor }}<span v-if="a.service"> · {{ nm(a.service) }}</span></div></td>
+                    <td class="num" dir="ltr">{{ a.time }}</td><td><b>{{ pn(a.patient) }}</b><div class="xs mute">{{ a.doctor }}<span v-if="a.service"> · {{ nm(a.service) }}</span></div></td>
                     <td><span class="bd nodot" :class="a.status === 'inconsult' ? 'info' : a.status === 'arrived' ? 'ok' : 'mute'">{{ t('db_st_' + a.status) }}</span></td>
                 </tr>
                 <tr v-if="!d.schedule.length"><td class="mute" style="text-align:center;padding:20px" data-none>{{ t('db_no_appts') }}</td></tr>

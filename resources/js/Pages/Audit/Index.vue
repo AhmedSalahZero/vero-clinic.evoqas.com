@@ -1,5 +1,5 @@
 <script setup>
-import { reactive } from 'vue';
+import { computed, reactive } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
 import PageHeader from '@/Components/PageHeader.vue';
 import Icon from '@/Components/Icon.vue';
@@ -10,6 +10,7 @@ const props = defineProps({ logs: Object, filters: Object, events: Array, people
 const { t, nm } = useT();
 
 const f = reactive({ ...props.filters });
+const filtered = computed(() => Object.values(props.filters ?? {}).some(Boolean));
 const base = props.platform ? '/platform/activity' : '/audit-log';
 const apply = () => router.get(base, Object.fromEntries(Object.entries(f).filter(([, v]) => v)), { preserveScroll: true, preserveState: true, replace: true });
 const clear = () => { Object.keys(f).forEach((k) => (f[k] = '')); apply(); };
@@ -58,7 +59,7 @@ const evTone = (e) => (/deactivated|suspended/.test(e) ? 'bad' : /created|invite
                     <td v-if="platform">{{ l.company ? nm(l.company) : '—' }}</td>
                     <td dir="ltr" class="mute">{{ l.ip }}</td>
                 </tr>
-                <tr v-if="!logs.data.length"><td :colspan="platform ? 6 : 5" class="mute" style="text-align:center;padding:32px">{{ t('no_activity') }}</td></tr>
+                <tr v-if="!logs.data.length"><td :colspan="platform ? 6 : 5" class="mute" style="text-align:center;padding:32px">{{ t(filtered ? 'no_activity_match' : 'no_activity') }}</td></tr>
             </tbody>
         </table>
         <Pager :data="logs" />

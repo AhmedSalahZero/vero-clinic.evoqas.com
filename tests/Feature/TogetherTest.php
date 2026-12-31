@@ -926,6 +926,44 @@ class TogetherTest extends TestCase
         $this->assertSame([1000.0, 0.0], [$this->ledger('1000'), $this->ledger('5910')]);
     }
 
+    /** @return array<string, array{bool}> */
+    public static function whoIsFirst(): array
+    {
+        return ['the movement first' => [true], 'the closing first' => [false]];
+    }
+
+    #[DataProvider('whoIsFirst')]
+    public function test_cash_taken_from_a_drawer_to_the_bank_and_the_closing_of_its_shift_are_charged_once(bool $movementFirst): void
+    {
+        $cashier = $this->till(UserRole::Owner);
+        $shift   = CashierShift::withoutGlobalScopes()->where('cashier_id', $cashier->id)->firstOrFail();
+        $this->advance($this->patient(), 1000);
+        \App\Services\JournalService::post($this->company->id, today(), 'In the safe', [['account' => '1000', 'debit' => 5000, 'credit' => 0], ['account' => '3000', 'debit' => 0, 'credit' => 5000]], null, $shift->branch_id);
+        $accountant = $this->signIn(UserRole::Accountant);
+
+        $both = [
+            [$accountant, 'post', '/money', ['kind' => 'to_bank', 'amount' => 900, 'moved_on' => today()->toDateString(), 'drawer' => (string) $shift->id]],
+            [$cashier, 'post', "/cashier/shifts/{$shift->id}/close", ['counted_cash' => 100]],
+        ];
+        $this->assertBothSaved($this->together($movementFirst ? $both : array_reverse($both)));
+
+        // 5,000 in the safe and 100 counted, 900 in the bank, and nothing missing
+        $this->assertSame('closed', $shift->refresh()->status);
+        $this->assertSame([5100.0, 900.0, 0.0], [$this->ledger('1000'), $this->ledger('1010'), $this->ledger('5910')]);
+        $this->assertSame([$movementFirst ? 100.0 : 1000.0, $movementFirst ? 0.0 : -900.0], [(float) $shift->expected_cash, (float) $shift->variance]);
+    }
+
+    public function test_what_is_owed_to_the_insurance_authority_is_paid_once(): void
+    {
+        [$a, $b] = [$this->signIn(UserRole::Owner), $this->signIn(UserRole::Accountant)];
+        \App\Services\JournalService::post($this->company->id, today(), 'Payroll', [['account' => '5210', 'debit' => 300, 'credit' => 0], ['account' => '2210', 'debit' => 0, 'credit' => 300]]);
+        \App\Services\JournalService::post($this->company->id, today(), 'Capital', [['account' => '1010', 'debit' => 1000, 'credit' => 0], ['account' => '3000', 'debit' => 0, 'credit' => 1000]]);
+        $pay = fn (User $who) => [$who, 'post', '/money', ['kind' => 'insurance', 'amount' => 300, 'place' => 'bank', 'moved_on' => today()->toDateString()]];
+
+        $this->assertOneSaved($this->together([$pay($a), $pay($b)]));
+        $this->assertSame([0.0, 700.0, 1], [$this->ledger('2210'), $this->ledger('1010'), \App\Models\MoneyMovement::query()->count()]);
+    }
+
     // ── packages ────────────────────────────────────────────────────────
 
     public function test_the_last_session_of_a_package_is_given_once(): void

@@ -176,3 +176,15 @@ describe('the links to the import', () => {
         expect(s.querySelector('[data-act="import"]').getAttribute('href')).toBe('/imports/services');
     });
 });
+
+describe('a patient with an Arabic name only', () => {
+    it('is shown by that name on an English screen', async () => {
+        const row = { line: 2, status: 'new', note: null, errors: [], data: { name: null, name_ar: 'سوسن رفعت', phone: '01065605014', gender: 'F' } };
+        const el = await mount(Show, base({ preview: preview({ rows: [row] }) }));
+        expect(el.querySelector('[data-row]').textContent).toContain('سوسن رفعت');
+        reset();
+        const owing = { line: 2, status: 'new', note: null, errors: [], data: { kind: 'owing', amount: 20, patient: { id: 1, name: null, name_ar: 'سوسن رفعت', code: 'P-1' } } };
+        const opening = await mount(Show, base({ type: 'opening', preview: preview({ rows: [owing] }) }));
+        expect(opening.querySelector('[data-row]').textContent).toContain('سوسن رفعت');
+    });
+});

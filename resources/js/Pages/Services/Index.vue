@@ -58,7 +58,7 @@ const toggle = (s) => router.patch(`/services/${s.id}/toggle-active`, { on: !s.i
                     </td>
                 </tr>
                 <tr v-if="!services.data.length"><td :colspan="vat_on ? 8 : 7" class="mute" style="text-align:center;padding:32px">
-                    {{ t('sv_none') }}<div class="small">{{ t('sv_none_hint') }}</div></td></tr>
+                    <template v-if="counts.all">{{ t('sv_none_found') }}</template><template v-else>{{ t('sv_none') }}<div class="small">{{ t('sv_none_hint') }}</div></template></td></tr>
             </tbody>
         </table>
         <Pager :data="services" />

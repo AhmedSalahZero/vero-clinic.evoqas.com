@@ -6,6 +6,7 @@
 .ch h3::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--acc,var(--blue))}.ch .sp~*{flex:none}.ch .sub{font-size:12.5px;color:var(--mute);font-weight:400}
 .card.pad0 .ch{padding:18px 20px 0;margin-bottom:12px}
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(172px,1fr));gap:14px;margin-bottom:18px}
+.tiles.wide{grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}   /* long amounts: a cut figure reads as another amount */
 .tile{--t:var(--blue);--ts:var(--blue-s);position:relative;padding:16px 18px 16px;border-radius:var(--r-l);border:1px solid color-mix(in srgb,var(--t) 22%,var(--line));border-top:3px solid var(--t);background:linear-gradient(160deg,var(--ts),var(--card) 90%);box-shadow:var(--shadow);overflow:hidden}
 .tile .l{font-size:12.5px;color:var(--mute);font-weight:500;display:flex;align-items:center;gap:8px}
 .tile .l .ic{color:var(--t)}
@@ -17,4 +18,7 @@
 .t-teal{--t:var(--teal);--ts:var(--teal-s)}.t-green{--t:var(--green);--ts:var(--green-s)}.t-amber{--t:var(--amber);--ts:var(--amber-s)}.t-violet{--t:var(--violet);--ts:var(--violet-s)}.t-pink{--t:var(--pink);--ts:var(--pink-s)}.t-red{--t:var(--red);--ts:var(--red-s)}
 .stat{display:flex;flex-direction:column;gap:2px}.stat .v{font-size:22px;font-weight:700}.stat .l{font-size:12px;color:var(--mute)}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:8px 18px;font-size:13.5px}.kv dt{color:var(--mute)}.kv dd{font-weight:500;text-align:end}
+/* a left-to-right value stands on the same edge as the rest of its card in Arabic (.cover = the head of the issued statements) */
+:root[dir="rtl"] .kv dd[dir="ltr"]{text-align:start}
+:root[dir="rtl"] .cover dd[dir="ltr"]{text-align:end}
 .empty{padding:40px 20px;text-align:center;color:var(--mute)}

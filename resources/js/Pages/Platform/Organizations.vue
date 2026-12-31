@@ -4,6 +4,7 @@ import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import PageHeader from '@/Components/PageHeader.vue';
 import Icon from '@/Components/Icon.vue';
 import Modal from '@/Components/Modal.vue';
+import Pager from '@/Components/Pager.vue';
 import { useT } from '@/composables/useT';
 import { money, percentOf } from '@/lib/format';
 
@@ -74,6 +75,7 @@ const state = (c) => (!c.is_active ? ['bad', 'sub_suspended'] : c.lapsed ? ['bad
                 <tr v-if="!companies.data.length"><td colspan="7" class="mute" style="text-align:center;padding:32px">{{ t('no_organizations') }}</td></tr>
             </tbody>
         </table>
+        <Pager :data="companies" />
     </div>
 
     <Modal v-if="doomed" @close="doomed = null">

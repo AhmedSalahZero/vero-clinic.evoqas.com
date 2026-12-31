@@ -1,5 +1,5 @@
 <script setup>
-import { reactive, ref } from 'vue';
+import { computed, reactive, ref } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import PageHeader from '@/Components/PageHeader.vue';
 import Card from '@/Components/Card.vue';
@@ -13,20 +13,26 @@ import { money } from '@/lib/format';
 const props = defineProps({ e: Object, documents: Array, doc_types: Array, balances: Object, leaves: Array, attendance: Object, currency: String, today: String, can_edit: Boolean, can_salary: Boolean });
 const { t, nm, pn } = useT();
 
-const left = props.e.status === 'left';
+const left = computed(() => props.e.status === 'left');
 
 const ending = ref(false);
 const end = reactive({ end_date: props.today, end_reason: '' });
-const submitEnd = () => router.post(`/employees/${props.e.id}/end`, { end_date: end.end_date, end_reason: end.end_reason || null }, { preserveScroll: true });
-const rejoin = () => router.post(`/employees/${props.e.id}/reactivate`, {}, { preserveScroll: true });
+const submitEnd = () => router.post(`/employees/${props.e.id}/end`, { end_date: end.end_date, end_reason: end.end_reason || null }, { preserveScroll: true, onSuccess: () => { ending.value = false; end.end_reason = ''; } });
+const returning = ref(false);
+const backOn = ref(props.today);
+const dayAfter = (d) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCDate(x.getUTCDate() + 1); return x.toISOString().slice(0, 10); };
+const rejoin = () => router.post(`/employees/${props.e.id}/reactivate`, { back_on: backOn.value }, { preserveScroll: true, onSuccess: () => { returning.value = false; } });
 
 const doc = reactive({ type: 'contract', name: '', expires_on: '', file: null });
+const fileBox = ref(null);
 const chooseFile = (ev) => { doc.file = ev.target.files?.[0] ?? null; };
 const upload = () => {
     if (!doc.file) return;
-    router.post(`/employees/${props.e.id}/documents`, { file: doc.file, type: doc.type, name: doc.name || null, expires_on: doc.expires_on || null }, { forceFormData: true, preserveScroll: true });
+    router.post(`/employees/${props.e.id}/documents`, { file: doc.file, type: doc.type, name: doc.name || null, expires_on: doc.expires_on || null }, {
+        forceFormData: true, preserveScroll: true, onSuccess: () => { Object.assign(doc, { type: 'contract', name: '', expires_on: '', file: null }); if (fileBox.value) fileBox.value.value = ''; },
+    });
 };
-const dropDoc = (d) => router.delete(`/employees/${props.e.id}/documents/${d.id}`, { preserveScroll: true });
+const dropDoc = (d) => window.confirm(t('pt_doc_confirm', { name: d.name })) && router.delete(`/employees/${props.e.id}/documents/${d.id}`, { preserveScroll: true });
 </script>
 
 <template>
@@ -35,15 +41,21 @@ const dropDoc = (d) => router.delete(`/employees/${props.e.id}/documents/${d.id}
         <Link href="/employees" class="btn line"><Icon name="chevd" size="sm" />{{ t('em_back') }}</Link>
         <Link v-if="can_edit" :href="`/employees/${e.id}/edit`" class="btn line" data-act="edit"><Icon name="edit" size="sm" />{{ t('em_edit') }}</Link>
         <button v-if="can_edit && !left" type="button" class="btn line" data-act="end" @click="ending = !ending">{{ t('em_end') }}</button>
-        <button v-if="can_edit && left" type="button" class="btn" data-act="rejoin" @click="rejoin">{{ t('em_rejoin') }}</button>
+        <button v-if="can_edit && left" type="button" class="btn" data-act="rejoin" @click="returning = !returning">{{ t('em_rejoin') }}</button>
     </PageHeader>
 
-    <div v-if="ending" class="card" style="margin-bottom:16px" data-end-form>
+    <div v-if="ending && !left" class="card" style="margin-bottom:16px" data-end-form>
         <div class="form">
-            <div class="fld"><label>{{ t('em_end_date') }}</label><input v-model="end.end_date" class="inp" name="end_date" type="date" :min="e.join_date" :max="today" dir="ltr"><FieldError of="end_date" /></div>
+            <div class="fld"><label>{{ t('em_end_date') }}</label><input v-model="end.end_date" class="inp" name="end_date" type="date" :min="e.left_before ?? e.join_date" :max="today" dir="ltr"><div v-if="e.left_before" class="hint" data-wrong-back>{{ t('em_end_wrong_back', { date: `\u2066${e.left_before}\u2069` }) }}</div><FieldError of="end_date" /></div>
             <div class="fld"><label>{{ t('em_end_reason') }}</label><input v-model="end.end_reason" class="inp" name="end_reason"><FieldError of="end_reason" /></div>
         </div>
         <button type="button" class="btn" style="margin-top:10px" data-act="end-confirm" @click="submitEnd">{{ t('em_end_confirm') }}</button>
+    </div>
+    <div v-if="returning && left" class="card" style="margin-bottom:16px" data-back-form>
+        <div class="form">
+            <div class="fld"><label>{{ t('em_back_on') }}</label><input v-model="backOn" class="inp" name="back_on" type="date" :min="e.end_date ? dayAfter(e.end_date) : null" :max="today" dir="ltr"><FieldError of="back_on" /></div>
+        </div>
+        <button type="button" class="btn" style="margin-top:10px" data-act="rejoin-confirm" @click="rejoin">{{ t('em_rejoin') }}</button>
     </div>
     <div v-if="left" class="note" style="margin-bottom:16px" data-left><Icon name="info" size="sm" /><span>{{ t('em_left_on', { date: e.end_date }) }}<template v-if="e.end_reason"> · {{ e.end_reason }}</template></span></div>
 
@@ -93,7 +105,7 @@ const dropDoc = (d) => router.delete(`/employees/${props.e.id}/documents/${d.id}
                     <div class="fld"><label>{{ t('em_doc_type') }}</label><select v-model="doc.type" class="inp" name="type"><option v-for="k in doc_types" :key="k" :value="k">{{ t('em_doc_t_' + k) }}</option></select><FieldError of="type" /></div>
                     <div class="fld"><label>{{ t('em_doc_name') }}</label><input v-model="doc.name" class="inp" name="name"><FieldError of="name" /></div>
                     <div class="fld"><label>{{ t('em_doc_expires') }}</label><input v-model="doc.expires_on" class="inp" name="expires_on" type="date" dir="ltr"><FieldError of="expires_on" /></div>
-                    <div class="fld"><label>{{ t('em_doc_file') }}</label><input class="inp" name="file" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx" @change="chooseFile"><FieldError of="file" /></div>
+                    <div class="fld"><label>{{ t('em_doc_file') }}</label><input ref="fileBox" class="inp" name="file" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx" @change="chooseFile"><FieldError of="file" /></div>
                 </div>
                 <button type="button" class="btn line sm" style="margin-top:10px" data-act="upload" :disabled="!doc.file" @click="upload"><Icon name="plus" size="sm" />{{ t('em_doc_add') }}</button>
             </Card>

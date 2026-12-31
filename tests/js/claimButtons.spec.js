@@ -80,3 +80,34 @@ describe('creating a claim from the list', () => {
         expect(document.querySelector('.mdl .err').textContent).toContain('already on another claim');
     });
 });
+
+describe('the list of claims and the insurers', () => {
+    it('cancelled claims have their own chip', async () => {
+        const { default: Claims } = await import('@/Pages/Claims/Index.vue');
+        const counts = { all: 4, draft: 0, submitted: 1, pending: 0, approved: 0, rejected: 0, settled: 0, cancelled: 3 };
+        const el = await mount(Claims, { claims: { data: [], links: [], total: 0 }, filters: { q: '', status: '' }, tab: 'claims', counts, tiles: { sent: 0, approved: 0, rejected: 0, rejected_count: 0, collected: 0, average_days: null }, insurers: [], aging: null, currency: 'EGP', can_money: true });
+        const chip = [...el.querySelectorAll('.chip')].find((c) => c.textContent.includes(ui.en.cl_f_cancelled));
+        expect(chip.textContent).toContain('3');
+        await click(chip);
+        expect(lastCall('/claims').data).toMatchObject({ status: 'cancelled' });
+    });
+
+    it('an insurer shows what it still owes, and a bar of its limit only when there is one and the figure is of the whole clinic', async () => {
+        const { default: Insurers } = await import('@/Pages/Insurers/Index.vue');
+        const one = (over) => ({ id: 1, name: 'Al Nada', name_ar: 'الندى', type: 'insurance', is_active: true, credit_terms_days: 30, credit_limit: 1000, patients: 2, contracts: 1, copay: 20, contract: '2026', outstanding: 962, ...over });
+        const open = (props) => mount(Insurers, { currency: 'EGP', today: '2026-11-02', one_branch: false, ...props });
+        const el = await open({ insurers: [one()] });
+        expect(el.textContent).toContain(`${ui.en.ins_outstanding}962 EGP`);
+        expect(el.querySelector('.pbar i').style.width).toBe('96%');
+        expect((await open({ insurers: [one({ credit_limit: null })] })).querySelector('.pbar')).toBeNull();
+        expect((await open({ insurers: [one()], one_branch: true })).querySelector('.pbar')).toBeNull();
+    });
+
+    it('a contract is edited from under its name', async () => {
+        const { default: Insurer } = await import('@/Pages/Insurers/Show.vue');
+        const el = await mount(Insurer, { insurer: { id: 1, name: 'Al Nada', name_ar: 'الندى', type: 'insurance', is_active: true, credit_terms_days: 30, credit_limit: null, patients: 2 }, currency: 'EGP',
+            contracts: [{ id: 7, name: '2026', starts_on: '2026-01-01', ends_on: null, copay: 20, unlisted_covered: true, lines: 3, state: 'active' }] });
+        expect(el.querySelectorAll('thead th')).toHaveLength(5);
+        expect(el.querySelector('tbody td a').getAttribute('href')).toBe('/contracts/7/edit');
+    });
+});

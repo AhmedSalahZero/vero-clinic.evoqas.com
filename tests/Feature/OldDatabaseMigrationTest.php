@@ -314,6 +314,40 @@ class OldDatabaseMigrationTest extends TestCase
         Carbon::setTestNow();
     }
 
+    // ── 3. the updates of 14 January 2027 ───────────────────────────────
+
+    /** Who has Expenses in a list of his own gets the new "Cash and bank" screen. Nobody else changes, and going back takes only that. */
+    public function test_the_cash_and_bank_screen_and_the_three_new_columns_change_nothing_else(): void
+    {
+        $this->updateUpTo('2027_01_14');
+        $c = $this->insert('companies', ['name' => 'Old Clinic', 'currency' => 'EGP']);
+        $user = fn (string $role, ?array $list) => $this->insert('users', ['company_id' => $c, 'name' => $role, 'email' => uniqid($role).'@old.test', 'password' => 'x', 'role' => $role, 'permissions' => $list === null ? null : json_encode($list)]);
+        $lists = [
+            [$user('accountant', ['is', 'expenses']), ['is', 'expenses', 'money']], [$user('branch_manager', ['expenses', 'patients']), ['expenses', 'patients', 'money']],
+            [$user('accountant', ['is']), ['is']], [$user('branch_manager', []), []], [$user('cashier', ['cashier', 'expenses']), ['cashier', 'expenses']],
+            [$user('accountant', null), null], [$user('owner', null), null],
+        ];
+        $doctor   = $user('doctor', null);
+        $patient  = $this->insert('patients', ['company_id' => $c, 'seq' => 1, 'code' => 'P-10001', 'name' => 'Mona', 'gender' => 'F', 'phone' => '01000000001']);
+        $terms    = $this->insert('doctor_contracts', ['company_id' => $c, 'user_id' => $doctor, 'starts_on' => '2026-10-01', 'categories' => '[]', 'fixed_monthly' => 5000]);
+        $employee = $this->insert('employees', ['company_id' => $c, 'seq' => 1, 'code' => 'EMP-0001', 'name' => 'Reda', 'job_title' => 'Clerk', 'department' => 'admin', 'join_date' => '2026-01-01', 'end_date' => '2026-11-10', 'status' => 'left']);
+        $old      = $this->photo();
+        $new      = array_values(array_filter($this->updates(), fn ($p) => str_starts_with(basename($p), '2027_01_14_00000') && basename($p) < '2027_01_14_000005'));
+        $this->assertCount(4, $new);
+
+        $this->runUpdates($new);
+
+        $seen = fn () => array_map(fn ($l) => json_decode((string) $this->of('users', $l[0])->permissions, true), $lists);
+        $this->assertSame(array_column($lists, 1), $seen());
+        $this->assertNothingLost(array_diff_key($old, ['users' => 1]), 'the updates of 14 January');
+        $this->assertEquals([0, 0, null], [$this->of('patients', $patient)->no_known_allergies, $this->of('doctor_contracts', $terms)->in_payroll, $this->of('employees', $employee)->away]);
+
+        foreach (array_reverse($new) as $file) {
+            (require $file)->down();
+        }
+        $this->assertEquals($old, array_diff_key($this->photo(), ['migrations' => 1]), 'Going back leaves everything as it was.');
+    }
+
     private function of(string $table, int $id): object
     {
         return DB::table($table)->where('id', $id)->first();

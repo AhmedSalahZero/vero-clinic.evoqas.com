@@ -406,4 +406,108 @@ class BillsTest extends TestCase
             $this->assertDatabaseHas('audit_logs', ['event' => $event, 'company_id' => $this->company->id]);
         }
     }
+
+    // ── before the opening day ──────────────────────────────────────────
+
+    private function opened(string $asOf = '2026-10-01'): \App\Models\OpeningBalance
+    {
+        \Illuminate\Support\Facades\Cache::flush();
+        $this->post('/opening-balances', ['as_of' => $asOf, 'bank' => 10000, 'suppliers' => [['supplier_id' => $this->supplier('Nile')->id, 'amount' => 700]]])->assertSessionHasNoErrors();
+
+        return \App\Models\OpeningBalance::query()->firstOrFail();
+    }
+
+    public function test_a_bill_from_before_the_opening_day_is_refused_and_one_of_that_day_is_recorded(): void
+    {
+        $this->signIn(UserRole::Owner);
+        $opening = $this->opened();
+        $why = ['bill_date' => __('ui.ob_before_start', ['date' => '2026-10-01'])];
+        $on  = fn (string $day) => $this->bill(['bill_date' => $day, 'vat' => false, 'wht' => false]);
+
+        $on('2026-09-30')->assertSessionHasErrors($why);
+        $this->assertEqualsWithDelta(-700, $this->ledger('2000'), 0.001, 'only what the opening says');
+        $on('2026-10-01')->assertSessionHasNoErrors();
+        $this->assertEqualsWithDelta(-1700, $this->ledger('2000'), 0.001);
+
+        // the opening taken back: nothing says when the clinic started
+        SupplierBill::query()->where('is_opening', false)->get()->each(fn ($b) => PayablesService::cancelBill($b, auth()->user(), 'Test'));
+        $opening->update(['status' => 'cleared']);
+        \Illuminate\Support\Facades\Cache::flush();
+        $on('2026-09-30')->assertSessionHasNoErrors();
+    }
+
+    public function test_without_opening_balances_an_old_bill_is_recorded(): void
+    {
+        $this->signIn(UserRole::Owner);
+        $this->bill(['bill_date' => '2026-01-05'])->assertSessionHasNoErrors();
+        $this->assertSame(1, SupplierBill::query()->count());
+    }
+
+    // ── the branch and the note ─────────────────────────────────────────
+
+    public function test_a_bill_goes_to_the_branch_that_was_chosen(): void
+    {
+        $dokki = Branch::factory()->create(['company_id' => $this->company->id, 'name' => 'Dokki', 'code' => 'DOK']);
+        $this->signIn(UserRole::Owner);
+
+        $this->get('/bills/new')->assertInertia(fn ($p) => $p->has('branch_list', 2));
+        $b = $this->recorded(['branch_id' => $dokki->id]);
+        $this->assertSame($dokki->id, $b->branch_id);
+        $this->assertSame($dokki->id, \App\Models\JournalEntry::query()->findOrFail($b->journal_entry_id)->branch_id);
+        \Illuminate\Support\Facades\Cache::flush();
+        $this->bill(['branch_id' => 999999])->assertSessionHasErrors('branch_id');
+    }
+
+    public function test_the_note_of_a_bill_is_shown_but_not_the_one_the_program_wrote(): void
+    {
+        $this->company->update(['features' => ['vat' => true, 'wht' => true, 'assets' => true]]);
+        $this->signIn(UserRole::Owner);
+        $this->opened('2026-11-01');
+        $b = $this->recorded(['notes' => 'Ask for the delivery note']);
+        $this->get("/bills/{$b->id}")->assertInertia(fn ($p) => $p->where('bill.notes', 'Ask for the delivery note'));
+
+        $opening = SupplierBill::query()->where('is_opening', true)->firstOrFail();
+        $this->assertNotNull($opening->notes);
+        $this->get("/bills/{$opening->id}")->assertInertia(fn ($p) => $p->where('bill.notes', null));
+
+        \Illuminate\Support\Facades\Cache::flush();
+        $this->post('/assets', ['name' => 'Chair', 'category' => 'furniture', 'purchase_date' => '2026-11-02', 'cost' => 1000, 'source' => 'purchase', 'life_years' => 5, 'start_month' => '2026-12', 'funding' => 'credit', 'down_payment' => 0,
+            'supplier_id' => $b->supplier_id, 'plan' => [['mode' => 'amount', 'value' => 1000, 'due_date' => '2026-12-01']]])->assertSessionHasNoErrors();
+        $asset = SupplierBill::query()->whereNotNull('fixed_asset_id')->firstOrFail();
+        $this->get("/bills/{$asset->id}")->assertInertia(fn ($p) => $p->where('bill.notes', null));
+    }
+
+    // ── changing a supplier ─────────────────────────────────────────────
+
+    public function test_a_supplier_is_changed_and_his_bills_and_what_we_owe_stay(): void
+    {
+        $this->signIn(UserRole::Owner);
+        $s = $this->supplier();
+        $this->supplier('Nile');
+        $this->recorded(['vat' => false, 'wht' => false]);
+        $change = function (array $d) use ($s) {
+            \Illuminate\Support\Facades\Cache::flush();
+
+            return $this->patch("/suppliers/{$s->id}", $d);
+        };
+
+        $change(['name' => 'Nile'])->assertSessionHasErrors('name');
+        $change(['name' => ''])->assertSessionHasErrors('name');
+        $change(['name' => 'MedSupply', 'phone' => '0100', 'tax_number' => '555-111'])->assertSessionHasNoErrors();         // his own name is not taken
+        $change(['name' => 'MedSupply Egypt', 'name_ar' => 'ميد سبلاي', 'phone' => '0100', 'tax_number' => '555-111'])->assertSessionHasNoErrors();
+
+        $this->assertSame(['MedSupply Egypt', 'ميد سبلاي', '0100', '555-111'], array_values($s->refresh()->only(['name', 'name_ar', 'phone', 'tax_number'])));
+        $this->get("/suppliers/{$s->id}")->assertInertia(fn ($p) => $p->where('supplier.tax_number', '555-111')->where('owed', fn ($v) => (float) $v === 1000.0)->has('rows', 1));
+        $this->assertSame(2, \App\Models\AuditLog::query()->where('event', 'supplier.updated')->count());
+    }
+
+    public function test_who_may_change_a_supplier(): void
+    {
+        $s = $this->supplier();
+        $this->signIn(UserRole::Auditor);
+        $this->patch("/suppliers/{$s->id}", ['name' => 'Mine'])->assertForbidden();
+        $this->actingAs($this->makeUser(UserRole::Owner, $this->makeCompany()));
+        $this->patch("/suppliers/{$s->id}", ['name' => 'Mine'])->assertNotFound();
+        $this->assertSame('MedSupply', Supplier::withoutGlobalScopes()->findOrFail($s->id)->name);
+    }
 }

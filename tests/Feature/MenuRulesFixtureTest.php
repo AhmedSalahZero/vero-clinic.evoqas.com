@@ -37,13 +37,14 @@ class MenuRulesFixtureTest extends TestCase
 
     public function test_switching_a_module_off_hides_exactly_its_items_from_the_owner(): void
     {
-        foreach (Fixtures::load('features_off') as $feature => $hidden) {
-            $company = $this->makeCompany(['features' => [$feature => false]]);
-            $ids = $this->menuIds($this->makeUser(UserRole::Owner, $company));
+        $on  = array_fill_keys(array_keys(config('clinic.features')), true);
+        $all = $this->menuIds($this->makeUser(UserRole::Owner, $this->makeCompany(['features' => $on])));
 
-            foreach ($hidden as $id) {
-                $this->assertNotContains($id, $ids, "'{$id}' must disappear when {$feature} is off");
-            }
+        foreach (Fixtures::load('features_off') as $feature => $hidden) {
+            $company = $this->makeCompany(['features' => array_merge($on, array_fill_keys(explode('+', $feature), false))]);
+            $gone = array_diff($all, $this->menuIds($this->makeUser(UserRole::Owner, $company)));
+
+            $this->assertEqualsCanonicalizing($hidden, array_values($gone), "what disappears when {$feature} is off");
         }
     }
 

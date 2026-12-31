@@ -43,7 +43,7 @@ const open = async (page, path) => { await page.goto(path); await page.waitForLo
 /** The tabs and the windows of the screen. Saving is blocked, so a button that saves at once does nothing. */
 async function inside(page, p, where, lang) {
     await page.route('**/*', (route) => (route.request().method() === 'GET' ? route.fallback() : route.abort()));
-    page.on('dialog', (d) => d.dismiss().catch(() => {}));
+    page.on('dialog', (d) => (d.type() === 'beforeunload' ? d.accept() : d.dismiss()).catch(() => {}));       // the visit asks before what was not saved is left
     const tabs = await page.locator('main .tabs button').count();
     for (let i = 0; i < tabs; i++) {
         await page.locator('main .tabs button').nth(i).click();

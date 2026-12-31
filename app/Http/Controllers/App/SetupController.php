@@ -84,16 +84,16 @@ class SetupController extends Controller
 
     private function saveDetails(Request $request, Company $company): void
     {
+        $locked = JournalEntry::withoutGlobalScopes()->where('company_id', $company->id)->exists();
+
         $data = $request->validate([
             'name'             => ['required', 'string', 'max:150'],
             'name_ar'          => ['nullable', 'string', 'max:150'],
             'clinic_type'      => ['required', Rule::in(['general', 'dental', 'pediatrics', 'dermatology', 'physio', 'other'])],
             'country'          => ['required', 'string', 'size:2'],
-            'currency'         => ['nullable', 'string', 'max:8'],
+            'currency'         => SettingsRules::currency($locked),
             'default_language' => ['required', Rule::in(['en', 'ar'])],
-        ]);
-
-        $locked = JournalEntry::withoutGlobalScopes()->where('company_id', $company->id)->exists();
+        ], SettingsRules::currencyMessages());
 
         $company->fill([
             'name' => $data['name'], 'name_ar' => $data['name_ar'] ?? null,

@@ -30,6 +30,8 @@ describe('opening a shift', () => {
         expect(open.disabled).toBe(false);
         await submit(el.querySelector('form'));
         expect(lastCall('/cashier/shifts').data).toEqual({ opening_float: 2000 });
+        lastCall('/cashier/shifts').options.onSuccess(); await tick();
+        expect(el.querySelector('input[type=number]').value).toBe('');         // empty for the next shift
     });
 
     it('a float of zero is allowed (an empty drawer is not the same as a blank field)', async () => {
@@ -48,6 +50,16 @@ describe('counting the drawer', () => {
         await click(button(el, ui.en.cs_close));
         expect(row(ui.en.cs_expenses)).toBe('400 EGP');
         expect(row(ui.en.cs_expected)).toBe('30,050 EGP');
+    });
+
+    it('says what was taken out of the drawer to the bank, and nothing when nothing was', async () => {
+        const el = await mount(Cashier, props({ shift: { ...shift, totals: { ...shift.totals, cash_out: 9500, expenses: 0, moved: 9500, expected: 20950 } } }));
+        expect(el.textContent).toContain(`${ui.en.cs_moved}9,500 EGP`);
+        await click(button(el, ui.en.cs_close));
+        expect(row(ui.en.cs_moved)).toBe('9,500 EGP');
+        expect(row(ui.en.cs_expected)).toBe('20,950 EGP');
+        reset();
+        expect((await mount(Cashier, props({ shift: { ...shift, totals: { ...shift.totals, moved: 0 } } }))).textContent).not.toContain(ui.en.cs_moved);
     });
 
     it('starts with nothing counted: the whole expected amount shows as missing', async () => {

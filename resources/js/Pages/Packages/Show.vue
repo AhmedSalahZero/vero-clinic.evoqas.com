@@ -19,7 +19,7 @@ const errors = computed(() => [...new Set(Object.values(page.props?.errors ?? {}
 // ── a session given ──
 const giving = ref(false);
 const sf = useForm({ performed_on: today(), doctor_id: '', notes: '' });
-const startSession = () => { sf.reset(); sf.clearErrors(); giving.value = true; };
+const startSession = () => { Object.assign(sf, { performed_on: today(), doctor_id: '', notes: '' }); sf.clearErrors(); giving.value = true; };
 const give = () => sf.post(`/packages/${props.package.id}/sessions`, { preserveScroll: true, onSuccess: () => (giving.value = false) });
 
 // ── undo a session ──
@@ -49,7 +49,7 @@ const accountTotal = (e, side) => e.lines.reduce((s, l) => s + l[side], 0);
     <div class="grid g-21">
         <div class="col" style="gap:16px;min-width:0">
             <Card :title="t('pk_sessions_given')" acc="blue" pad0>
-                <div style="padding:16px 18px 6px"><div class="small b" dir="ltr" style="text-align:start">{{ package.used }} / {{ package.total }}</div><div class="pbar mt2"><i :style="{ width: (package.total ? package.used / package.total * 100 : 0) + '%' }"></i></div></div>
+                <div style="padding:16px 18px 6px"><div class="small b"><span dir="ltr">{{ package.used }} / {{ package.total }}</span></div><div class="pbar mt2"><i :style="{ width: (package.total ? package.used / package.total * 100 : 0) + '%' }"></i></div></div>
                 <div class="tw"><table class="tbl dense">
                     <tbody>
                         <tr v-for="s in sessions" :key="s.id" :class="{ 'is-off': s.status === 'voided' }">

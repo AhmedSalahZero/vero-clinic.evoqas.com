@@ -80,9 +80,9 @@ final class PayablesMath
         return $out;
     }
 
-    /** The entry of paying a supplier. */
+    /** The entry of paying a supplier, or of the cash of an expense of the whole clinic (it may come from a drawer counted short by it, 5910). */
     public static function paymentLines(float $amount, string $from): array
     {
-        return [['account' => self::SUPPLIERS, 'debit' => round($amount, 2), 'credit' => 0.0], ['account' => $from === 'cash' ? '1000' : '1010', 'debit' => 0.0, 'credit' => round($amount, 2)]];
+        return [['account' => self::SUPPLIERS, 'debit' => round($amount, 2), 'credit' => 0.0], ['account' => ['cash' => '1000', 'shortage' => '5910'][$from] ?? '1010', 'debit' => 0.0, 'credit' => round($amount, 2)]];
     }
 }

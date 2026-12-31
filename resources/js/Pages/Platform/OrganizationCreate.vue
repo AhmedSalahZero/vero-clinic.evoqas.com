@@ -78,7 +78,7 @@ const submit = () => (editing ? form.patch(`/platform/organizations/${props.comp
                         <select v-model="form.clinic_type" class="inp">
                             <option v-for="k in ['general','dental','pediatrics','dermatology','physio','other']" :key="k" :value="k">{{ t('type_' + k) }}</option>
                         </select><FieldError of="clinic_type" /></div>
-                    <div class="fld"><label>{{ t('currency') }}</label><input v-model="form.currency" class="inp" dir="ltr" maxlength="8" :disabled="currency_locked">
+                    <div class="fld"><label>{{ t('currency') }}</label><input v-model="form.currency" class="inp" dir="ltr" maxlength="3" :disabled="currency_locked">
                         <div v-if="currency_locked" class="hint">{{ t('currency_locked') }}</div><FieldError of="currency" /></div>
                 </div>
             </Card>

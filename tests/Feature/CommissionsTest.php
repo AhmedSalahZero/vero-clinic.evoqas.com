@@ -6,9 +6,14 @@ use App\Enums\UserRole;
 use App\Models\CommissionLine;
 use App\Models\CommissionStatement;
 use App\Models\DoctorContract;
+use App\Models\User;
+use App\Models\EmployeePayItem;
+use App\Models\Employee;
 use App\Models\DoctorPayment;
 use App\Models\Invoice;
+use App\Models\JournalEntry;
 use App\Models\Service;
+use App\Services\BooksCheck;
 use App\Services\CommissionService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -590,5 +595,358 @@ class CommissionsTest extends TestCase
         $this->assertEqualsWithDelta(300, -$this->ledger('2010'), 0.001, 'we owe the doctor what he earned less what he was paid');
         $this->assertEqualsWithDelta(400, $this->ledger('5100'), 0.001);
         $this->assertEqualsWithDelta(0, (float) DB::table('journal_lines')->where('company_id', $this->company->id)->selectRaw('sum(debit) - sum(credit) as d')->value('d'), 0.001, 'debits equal credits across the whole book');
+    }
+
+    // ── fixed fees: what was collected for them ─────────────────────────
+
+    /** Dr. Nadine: 200 for a scaling and 300 for a filling, whatever is charged. Hesham pays 900 + 600 for both. */
+    private function nadinesInvoice(User $doctor): Invoice
+    {
+        $terms = $this->terms($doctor, ['percent' => null, 'categories' => []]);
+        [$scaling, $filling] = [$this->service(900, 'dent'), $this->service(600, 'dent')];
+        $terms->fees()->create(['company_id' => $this->company->id, 'service_id' => $scaling->id, 'fee' => 200]);
+        $terms->fees()->create(['company_id' => $this->company->id, 'service_id' => $filling->id, 'fee' => 300]);
+        $invoice = $this->doctorsInvoice($doctor, [[$scaling, 1], [$filling, 1]]);
+        $this->collect($invoice, 1500);
+
+        return $invoice;
+    }
+
+    public function test_the_fees_collected_for_services_with_a_fixed_fee_are_shown(): void
+    {
+        $doctor = $this->doctor('Dr. Nadine');
+        $this->ownerWithShift();
+        $this->nadinesInvoice($doctor);
+
+        $this->get("/doctors/{$doctor->id}")->assertInertia(fn (Assert $p) => $p->where('pending.rows.0.base', $this->near(1500))->where('pending.rows.0.commission', $this->near(500)));
+        $this->runCommissions()->assertSessionHasNoErrors();
+        $s = CommissionStatement::query()->firstOrFail();
+        $this->get("/commissions/{$s->id}")->assertInertia(fn (Assert $p) => $p->where('s.lines.0.base', $this->near(1500))->where('s.lines.0.commission', $this->near(500)));
+        $this->assertSame([['2010', 0.0, 500.0], ['5100', 500.0, 0.0]], $this->linesOf($s->journal_entry_id));
+    }
+
+    public function test_an_old_statement_that_kept_nothing_collected_makes_no_new_row_and_a_refund_still_comes_off(): void
+    {
+        $doctor = $this->doctor('Dr. Nadine');
+        $this->ownerWithShift();
+        $invoice = $this->nadinesInvoice($doctor);
+        $this->runCommissions();
+        CommissionLine::query()->update(['base' => 0]);                                    // as the lines were kept before
+
+        $this->assertSame([], CommissionService::pending($doctor)['rows']);
+        $this->runCommissions()->assertSessionHas('success', __('ui.dc_run_nothing'));
+        $this->assertSame(1, CommissionStatement::query()->count());
+
+        $this->again();
+        $this->post("/invoices/{$invoice->id}/credit-notes", ['lines' => [['invoice_line_id' => $invoice->lines()->orderBy('id')->get()[1]->id, 'quantity' => 1]], 'reason' => 'Not done', 'settlement' => 'cash'])->assertSessionHasNoErrors();
+        $this->runCommissions();
+
+        $line = CommissionLine::query()->orderByDesc('id')->firstOrFail();
+        $this->assertEqualsWithDelta(-300, $line->commission, 0.001, 'the fee of the filling');
+        $this->assertEqualsWithDelta(900, $line->base, 0.001, 'the scaling is what is left');
+        $this->assertEqualsWithDelta(200, CommissionService::balance($doctor->id), 0.001);
+    }
+
+    // ── the monthly amount in the salary ────────────────────────────────
+
+    private function staffFile(User $doctor, array $allowances = []): Employee
+    {
+        $e = Employee::query()->create(['company_id' => $this->company->id, 'seq' => 1, 'code' => 'EMP-0001', 'name' => $doctor->name, 'job_title' => 'Doctor', 'department' => 'medical', 'join_date' => '2026-01-01', 'basic_salary' => 6000, 'status' => 'active', 'user_id' => $doctor->id]);
+        foreach ($allowances as $name => $amount) {
+            EmployeePayItem::query()->create(['company_id' => $this->company->id, 'employee_id' => $e->id, 'kind' => 'allowance', 'name' => $name, 'amount' => $amount, 'sort' => 0]);
+        }
+
+        return $e;
+    }
+
+    private function saveMonthly(User $doctor, float $amount, string $from, array $over = [])
+    {
+        $this->again();
+
+        return $this->put("/doctors/{$doctor->id}/contract", $over + ['starts_on' => $from, 'percent' => null, 'categories' => [], 'fees' => [], 'fixed_monthly' => $amount, 'in_payroll' => true]);
+    }
+
+    public function test_the_monthly_amount_goes_in_the_salary_only_with_a_staff_file_linked_to_the_login(): void
+    {
+        $doctor = $this->doctor('Dr. Hossam');
+        $this->signIn(UserRole::Accountant);
+
+        $this->saveMonthly($doctor, 4000, '2026-10-01')->assertSessionHasErrors(['in_payroll' => __('ui.dc_in_payroll_no_file')]);
+        $this->assertSame(0, DoctorContract::query()->count());
+        $this->get("/doctors/{$doctor->id}")->assertInertia(fn (Assert $p) => $p->where('payroll.linked', false)->where('can_payroll', true));
+
+        $this->staffFile($doctor, ['Transport' => 300]);
+        $this->saveMonthly($doctor, 4000, '2026-10-01')->assertSessionHasNoErrors();
+        $this->assertTrue(DoctorContract::query()->firstOrFail()->in_payroll);
+        $this->get("/doctors/{$doctor->id}")->assertInertia(fn (Assert $p) => $p->where('payroll.linked', true)->has('payroll.allowances', 1)->where('payroll.allowances.0.name', 'Transport')->where('contract.in_payroll', true));
+
+        // a page opened before this box existed says nothing about it: the terms in force go on
+        $this->again();
+        $this->put("/doctors/{$doctor->id}/contract", ['starts_on' => '2026-11-01', 'percent' => null, 'categories' => [], 'fees' => [], 'fixed_monthly' => 4800])->assertSessionHasNoErrors();
+        $this->assertTrue(CommissionService::contractOn($doctor->id, '2026-11-01')->in_payroll);
+
+        $this->saveMonthly($doctor, 4800, '2026-11-01', ['in_payroll' => false])->assertSessionHasNoErrors();
+        $this->assertFalse(CommissionService::contractOn($doctor->id, '2026-11-01')->in_payroll);
+    }
+
+    public function test_the_monthly_amount_is_refused_when_the_staff_file_already_pays_it(): void
+    {
+        $doctor = $this->doctor('Dr. Hossam');
+        $this->staffFile($doctor, ['Monthly amount, cardiology' => 4000]);
+        $this->signIn(UserRole::Owner);
+        $this->saveMonthly($doctor, 4000, '2026-10-01', ['in_payroll' => false])->assertSessionHasNoErrors();
+
+        $twice = ['in_payroll' => __('ui.dc_in_payroll_twice', ['name' => 'Monthly amount, cardiology', 'amount' => '4,000.00'])];
+        $this->saveMonthly($doctor, 4000, '2026-10-01')->assertSessionHasErrors($twice);
+        $this->saveMonthly($doctor, 4800, '2026-11-01')->assertSessionHasErrors($twice);          // the amount of his earlier terms
+        $this->assertSame(1, DoctorContract::query()->count());
+
+        EmployeePayItem::query()->delete();
+        $this->saveMonthly($doctor, 4800, '2026-11-01')->assertSessionHasNoErrors();
+    }
+
+    public function test_a_branch_manager_does_not_change_terms_that_are_part_of_a_salary(): void
+    {
+        $doctor = $this->doctor('Dr. Hossam');
+        $this->staffFile($doctor, ['Transport' => 300]);
+        $this->signIn(UserRole::BranchManager);
+        $who = ['in_payroll' => __('ui.dc_in_payroll_who')];
+
+        $this->saveMonthly($doctor, 4000, '2026-10-01')->assertSessionHasErrors($who);
+        $this->saveMonthly($doctor, 4000, '2026-10-01', ['in_payroll' => false])->assertSessionHasNoErrors();
+        $this->get("/doctors/{$doctor->id}")->assertInertia(fn (Assert $p) => $p->where('payroll', null)->where('can_payroll', false));     // no salary details for him
+
+        DoctorContract::query()->update(['in_payroll' => true]);
+        $this->saveMonthly($doctor, 9000, '2026-10-01', ['in_payroll' => false])->assertSessionHasErrors($who);
+        $this->saveMonthly($doctor, 9000, '2026-11-01', ['in_payroll' => false])->assertSessionHasErrors($who);
+        $this->assertSame([4000.0], DoctorContract::query()->pluck('fixed_monthly')->map(fn ($v) => (float) $v)->all());
+    }
+
+    public function test_the_monthly_amount_of_somebody_who_stopped_being_a_doctor_can_still_be_ended(): void
+    {
+        [$doctor, $other] = [$this->doctor('Dr. Hossam'), $this->doctor('Dr. Omar')];
+        $file = $this->staffFile($doctor);
+        $this->signIn(UserRole::Owner);
+        $this->saveMonthly($doctor, 4000, '2026-01-01')->assertSessionHasNoErrors();
+        $this->saveMonthly($other, 4000, '2026-01-01', ['in_payroll' => false])->assertSessionHasNoErrors();
+        foreach ([$doctor, $other] as $d) {
+            $this->patch("/users/{$d->id}", ['name' => $d->name, 'role' => 'nurse', 'language' => 'en', 'permissions' => ['patients']])->assertSessionHasNoErrors();
+        }
+        $listed = function () {
+            $ids = [];
+            $this->get('/doctors')->assertInertia(function (Assert $p) use (&$ids) {
+                $ids = array_column($p->toArray()['props']['doctors'], 'id');
+
+                return $p;
+            });
+
+            return $ids;
+        };
+        $paid = function (string $month) use ($file) {
+            $this->again();
+            $this->post('/payroll', ['month' => $month])->assertSessionHasNoErrors();
+
+            return (float) \App\Models\PayrollLine::query()->where('employee_id', $file->id)->latest('id')->firstOrFail()->gross;
+        };
+
+        $this->assertSame(10000.0, $paid('2026-10'), 'the salary of 6,000 still has the 4,000');
+        $this->assertSame([$doctor->id], $listed(), 'only the one whose salary still has it');
+        $this->get("/doctors/{$doctor->id}")->assertOk();
+        $this->get("/doctors/{$other->id}")->assertNotFound();
+
+        $this->saveMonthly($doctor, 4000, '2026-11-01', ['in_payroll' => false])->assertSessionHasNoErrors();
+        $this->assertSame(6000.0, $paid('2026-11'));
+        $this->assertSame([], $listed());
+        $this->get("/doctors/{$doctor->id}")->assertNotFound();
+    }
+
+    public function test_a_service_without_a_fee_is_refused_and_no_terms_are_saved(): void
+    {
+        $doctor = $this->doctor();
+        $this->signIn(UserRole::Owner);
+
+        $this->put("/doctors/{$doctor->id}/contract", ['starts_on' => '2026-01-01', 'percent' => 40, 'categories' => ['cons'], 'fees' => [['service_id' => $this->service(300)->id, 'fee' => null]]])->assertSessionHasErrors('fees.0.fee');
+
+        $this->assertSame(0, DoctorContract::query()->count());
+    }
+
+    public function test_the_doctor_chosen_on_a_bill_made_by_hand_earns_on_it_and_cannot_be_changed_after_that(): void
+    {
+        $first = $this->doctor(); $this->terms($first, ['percent' => 10]);
+        $second = $this->doctor('Dr. Second'); $this->terms($second, ['percent' => 10]);
+        $this->ownerWithShift();
+        $service = $this->service(45350, 'dent');
+        $invoice = $this->issuedInvoice([[$service, 1]], ['doctor_id' => $first->id, 'touched' => ["s{$service->id}.quantity", 'doctor']]);
+        $this->assertSame($first->id, $invoice->doctor_id);
+        $this->collect($invoice, 45350);
+        $this->runCommissions()->assertSessionHasNoErrors();
+
+        // 10% of 45,350
+        $this->assertEquals([$first->id, 4535], [CommissionStatement::query()->firstOrFail()->user_id, CommissionStatement::query()->firstOrFail()->total]);
+
+        // his commission is in the books: the bill set back to draft keeps him
+        $payment = \App\Models\Payment::query()->firstOrFail();
+        $this->again();
+        $this->post("/payments/{$payment->id}/void", ['reason' => 'Wrong amount'])->assertSessionHasNoErrors();
+        $this->again();
+        $this->post("/invoices/{$invoice->id}/draft")->assertSessionHasNoErrors();
+        $this->get("/invoices/{$invoice->id}")->assertInertia(fn (Assert $p) => $p->where('invoice.status', 'draft')->where('invoice.doctor_fixed', true));
+        $body = ['lines' => [['service_id' => $service->id, 'quantity' => 1]], 'discount_type' => 'percent', 'discount_value' => 0, 'touched' => ['doctor']];
+        $this->putJson("/invoices/{$invoice->id}", $body + ['doctor_id' => $second->id])->assertStatus(422)->assertJsonValidationErrors('doctor_id');
+        $this->assertSame($first->id, $invoice->fresh()->doctor_id);
+    }
+
+    // ── who stopped treating patients, and the doctors of no branch ─────
+
+    /** 40% of 1,000 is 400. He becomes a nurse before it is added and paid. */
+    public function test_somebody_who_stopped_being_a_doctor_is_shown_until_he_has_all_his_commission(): void
+    {
+        $doctor = $this->doctor('Dr. Hossam');
+        $this->terms($doctor);
+        $this->ownerWithShift();
+        $this->collect($this->doctorsInvoice($doctor, [[$this->service(1000), 1]]), 1000);
+        $this->again();
+        $this->patch("/users/{$doctor->id}", ['name' => $doctor->name, 'role' => 'nurse', 'language' => 'en', 'permissions' => ['patients']])->assertSessionHasNoErrors()->assertSessionMissing('warning');
+        $listed = function () {
+            $this->again();
+
+            return array_column(json_decode(json_encode($this->get('/doctors')->viewData('page')['props']['doctors']), true), 'id');
+        };
+
+        $this->assertSame([$doctor->id], $listed(), 'waiting to be added');
+        $this->runCommissions()->assertSessionHasNoErrors();
+        $this->assertEquals(400, CommissionStatement::query()->sole()->total);
+        $this->assertSame([$doctor->id], $listed(), 'added and not paid');
+        $this->get("/doctors/{$doctor->id}")->assertOk()->assertInertia(fn (Assert $p) => $p->where('can_manage', true)->where('can_terms', false));
+        $this->again();
+        $this->put("/doctors/{$doctor->id}/contract", ['starts_on' => '2026-12-01', 'percent' => 90, 'categories' => ['cons'], 'fees' => []])->assertNotFound();
+
+        $this->again();
+        $this->post("/doctors/{$doctor->id}/pay", ['amount' => 400, 'paid_from' => 'cash', 'paid_on' => '2026-11-02'])->assertSessionHasNoErrors();
+        $this->assertSame([], $listed());
+        $this->get("/doctors/{$doctor->id}")->assertOk();                                         // a wrong payment can still be voided
+        $this->again();
+        $this->post('/doctor-payments/'.DoctorPayment::query()->sole()->id.'/void', ['reason' => 'Wrong amount'])->assertSessionHasNoErrors();
+        $this->assertSame([$doctor->id], $listed());
+    }
+
+    public function test_changing_the_role_says_that_the_salary_still_has_the_monthly_amount(): void
+    {
+        [$doctor, $other] = [$this->doctor('Dr. Hossam'), $this->doctor('Dr. Omar')];
+        $this->staffFile($doctor);
+        $this->signIn(UserRole::Owner);
+        $this->saveMonthly($doctor, 4000, '2026-01-01')->assertSessionHasNoErrors();
+        $change = function (User $d) {
+            $this->again();
+
+            return $this->patch("/users/{$d->id}", ['name' => $d->name, 'role' => 'nurse', 'language' => 'en', 'permissions' => ['patients']])->assertSessionHasNoErrors();
+        };
+
+        $change($doctor)->assertSessionHas('warning', __('ui.user_saved').' '.__('ui.user_still_in_salary'));
+        $change($doctor)->assertSessionMissing('warning');                                        // said once, when it changes
+        $change($other)->assertSessionMissing('warning');
+    }
+
+    public function test_the_commission_of_a_doctor_without_a_branch_is_a_cost_of_no_branch(): void
+    {
+        $helio = \App\Models\Branch::factory()->create(['company_id' => $this->company->id, 'name' => 'Heliopolis', 'code' => 'HEL']);
+        [$free, $fixed] = [$this->doctor('Dr. Free'), $this->doctor('Dr. Heliopolis')];
+        $fixed->update(['branch_id' => $helio->id]);
+        $free->update(['branch_id' => null]);
+        $this->ownerWithShift();
+        foreach ([$free, $fixed] as $d) {
+            $this->terms($d);
+            $this->collect($this->doctorsInvoice($d, [[$this->service(1000), 1]]), 1000);
+        }
+        $this->runCommissions()->assertSessionHasNoErrors();
+
+        $of = CommissionStatement::query()->get()->keyBy('user_id');
+        $this->assertSame([null, $helio->id], [$of[$free->id]->branch_id, $of[$fixed->id]->branch_id]);
+        $this->assertSame([null, $helio->id], array_map(fn ($s) => JournalEntry::query()->find($s->journal_entry_id)->branch_id, [$of[$free->id], $of[$fixed->id]]));
+        $this->assertSame([], collect(BooksCheck::run($this->company->id)['checks'])->where('ok', false)->values()->all());
+        $this->again();
+        $this->post("/commissions/{$of[$free->id]->id}/cancel", ['reason' => 'Test'])->assertSessionHasNoErrors();
+        $this->assertSame('cancelled', $of[$free->id]->refresh()->status);
+    }
+
+    public function test_a_clinic_with_one_branch_keeps_the_commission_there(): void
+    {
+        $doctor = $this->doctor();
+        $doctor->update(['branch_id' => null]);
+        $this->terms($doctor);
+        $this->ownerWithShift();
+        $this->collect($this->doctorsInvoice($doctor, [[$this->service(1000), 1]]), 1000);
+        $this->runCommissions()->assertSessionHasNoErrors();
+        $this->assertNotNull(CommissionStatement::query()->sole()->branch_id);
+    }
+
+    /** 400 is owed to a doctor who works in both branches. The owner pays it from the drawer of Heliopolis. */
+    public function test_the_commission_of_a_doctor_without_a_branch_is_paid_from_the_cash_that_was_chosen(): void
+    {
+        $first = \App\Models\Branch::query()->where('company_id', $this->company->id)->orderBy('id')->firstOrFail();
+        $helio = \App\Models\Branch::factory()->create(['company_id' => $this->company->id, 'name' => 'Heliopolis', 'code' => 'HEL']);
+        [$free, $fixed] = [$this->doctor('Dr. Free'), $this->doctor('Dr. Fixed')];
+        $free->update(['branch_id' => null]);
+        $fixed->update(['branch_id' => $first->id]);
+        $this->ownerWithShift();
+        foreach ([$free, $fixed] as $d) {
+            $this->terms($d);
+            $this->collect($this->doctorsInvoice($d, [[$this->service(1000), 1]]), 1000);
+        }
+        $this->runCommissions()->assertSessionHasNoErrors();
+        \App\Services\JournalService::post($this->company->id, '2026-11-01', 'Cash', [['account' => '1000', 'debit' => 300, 'credit' => 0], ['account' => '3000', 'debit' => 0, 'credit' => 300]], null, $helio->id);
+        $page = function (User $d) {
+            $this->again();
+            $p = json_decode(json_encode($this->get("/doctors/{$d->id}")->viewData('page')['props']), true);
+
+            return [array_column($p['cash_branches'], 'id'), $p['cash_branch']];
+        };
+        $pay = function (User $d, array $over) {
+            $this->again();
+
+            return $this->post("/doctors/{$d->id}/pay", $over + ['amount' => 200, 'paid_from' => 'cash', 'paid_on' => '2026-11-02']);
+        };
+        $cash = fn () => array_map(fn ($b) => \App\Services\CashBalance::ledger($this->company->id, $b->id), [$first, $helio]);
+        [$here, $there] = $cash();
+
+        $this->assertSame([[$first->id, $helio->id], $first->id], $page($free));
+        $this->assertSame([], $page($fixed)[0]);
+        $pay($free, ['cash_branch_id' => 999999])->assertSessionHasErrors('cash_branch_id');
+        $pay($free, ['cash_branch_id' => $helio->id, 'amount' => 400])->assertSessionHasErrors('amount');            // 300 is there
+        $pay($free, ['cash_branch_id' => $helio->id])->assertSessionHasNoErrors();
+        $this->assertSame([$here, $there - 200], $cash());
+        $this->assertSame($helio->id, DoctorPayment::query()->sole()->branch_id);
+
+        $pay($fixed, ['cash_branch_id' => $helio->id])->assertSessionHasNoErrors();                 // he has a branch: its cash
+        $this->assertSame([$here - 200, $there - 200], $cash());
+
+        \App\Services\JournalService::post($this->company->id, '2026-11-01', 'Bank', [['account' => '1010', 'debit' => 300, 'credit' => 0], ['account' => '3000', 'debit' => 0, 'credit' => 300]], null, $first->id);
+        $pay($free, ['paid_from' => 'bank', 'cash_branch_id' => $helio->id])->assertSessionHasNoErrors();
+        $this->assertSame($first->id, DoctorPayment::query()->latest('id')->first()->branch_id, 'the bank is not of a branch');
+    }
+
+    /** He was paid 400 and became a nurse. Then the patient got the money back: he owes the clinic 400, and nobody would see it. */
+    public function test_somebody_who_stopped_being_a_doctor_and_owes_the_clinic_is_shown(): void
+    {
+        $doctor = $this->doctor('Dr. Hossam');
+        $this->terms($doctor);
+        $this->ownerWithShift();
+        $invoice = $this->doctorsInvoice($doctor, [[$this->service(1000), 1]]);
+        $this->collect($invoice, 1000);
+        $this->runCommissions();
+        $this->again();
+        $this->post("/doctors/{$doctor->id}/pay", ['amount' => 400, 'paid_from' => 'cash', 'paid_on' => '2026-11-02'])->assertSessionHasNoErrors();
+        $doctor->update(['role' => 'nurse']);
+        $row = function () {
+            $this->again();
+
+            return array_map(fn ($d) => [$d['id'], (float) $d['balance'], (float) $d['waiting']], json_decode(json_encode($this->get('/doctors')->viewData('page')['props']['doctors']), true));
+        };
+        $this->assertSame([], $row(), 'nothing is open');
+
+        $invoice->fresh()->update(['paid_amount' => 0]);
+        $this->assertSame([[$doctor->id, 0.0, -400.0]], $row(), 'to be taken off');
+        $this->runCommissions()->assertSessionHasNoErrors();
+        $this->assertSame([[$doctor->id, -400.0, 0.0]], $row(), 'he owes it');
     }
 }

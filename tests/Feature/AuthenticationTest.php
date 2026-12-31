@@ -80,4 +80,17 @@ class AuthenticationTest extends TestCase
         $this->actingAs($user)->post('/logout')->assertRedirect('/');
         $this->assertGuest();
     }
+
+    public function test_one_sign_in_is_counted_once_and_a_refused_one_is_not(): void
+    {
+        $user = $this->makeUser(UserRole::Nurse);
+
+        $this->post('/login', ['email' => $user->email, 'password' => 'not-the-password']);
+        $this->assertSame(0, (int) $user->fresh()->login_count);
+
+        $this->post('/login', ['email' => $user->email, 'password' => 'password']);
+        $this->assertAuthenticatedAs($user);
+        $this->assertSame(1, (int) $user->fresh()->login_count);
+        $this->assertSame(1, \Illuminate\Support\Facades\DB::table('user_login_activities')->where('user_id', $user->id)->where('type', 'login')->count());
+    }
 }

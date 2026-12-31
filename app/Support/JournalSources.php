@@ -10,12 +10,14 @@ use App\Models\CreditNote;
 use App\Models\Expense;
 use App\Models\Invoice;
 use App\Models\JournalEntry;
+use App\Models\MoneyMovement;
 use App\Models\OpeningBalance;
 use App\Models\PackageSession;
 use App\Models\PatientPackage;
 use App\Models\Payment;
 use App\Models\SupplierBill;
 use App\Models\SupplierPayment;
+use App\Services\MoneyService;
 use Illuminate\Support\Collection;
 
 /**
@@ -36,6 +38,7 @@ final class JournalSources
         PackageSession::class => 'package_session',
         OpeningBalance::class => 'opening',
         Expense::class        => 'expense',
+        MoneyMovement::class  => 'money',
         SupplierBill::class   => 'bill',
         SupplierPayment::class => 'bill_payment',
         \App\Models\TaxPayment::class => 'tax_payment',
@@ -53,7 +56,7 @@ final class JournalSources
     /** The screen each document opens on. */
     private const SCREENS = [
         'invoice' => 'invoices', 'payment' => 'invoices', 'credit_note' => 'invoices', 'claim' => 'claims', 'claim_payment' => 'claims', 'claim_writeoff' => 'claims',
-        'package' => 'packages', 'package_session' => 'packages', 'opening' => 'opening', 'expense' => 'expenses', 'bill' => 'payables', 'bill_payment' => 'payables',
+        'package' => 'packages', 'package_session' => 'packages', 'opening' => 'opening', 'expense' => 'expenses', 'money' => 'money', 'bill' => 'payables', 'bill_payment' => 'payables',
         'tax_payment' => 'tax', 'year_closing' => 'closing', 'adjustment' => 'closing',
         'payroll' => 'payroll', 'payroll_payment' => 'payroll', 'commission' => 'doctors', 'commission_payment' => 'doctors', 'asset' => 'assets', 'depreciation' => 'assets', 'loan' => 'assets',
     ];
@@ -129,6 +132,13 @@ final class JournalSources
             return collect();
         }
 
+        // the list hides the owner's money from a branch manager, so the link to it is hidden too
+        if ($kind === 'money') {
+            $seen = MoneyService::visible($user)->whereIn('id', $models->keys())->pluck('id')->flip();
+
+            return $models->filter(fn ($m) => $seen->has($m->id));
+        }
+
         // a package of another branch opens for whoever has the patients screen
         if (Branches::pinned() === null || (in_array($kind, ['package', 'package_session'], true) && Navigation::allows($user, 'patients'))) {
             return $models;
@@ -180,6 +190,7 @@ final class JournalSources
             'package_session' => ['kind' => $kind, 'number' => (string) $m->number, 'url' => "/packages/{$m->patient_package_id}", 'party' => null],
             'opening'         => ['kind' => $kind, 'number' => null, 'url' => '/opening-balances', 'party' => null],
             'expense'         => ['kind' => $kind, 'number' => $m->number, 'url' => '/expenses', 'party' => null],
+            'money'           => ['kind' => $kind, 'number' => $m->number, 'url' => '/money', 'party' => null],
             'bill'            => ['kind' => $kind, 'number' => $m->number, 'url' => "/bills/{$m->id}", 'party' => $party($m->supplier)],
             'bill_payment'    => ['kind' => $kind, 'number' => $m->number, 'url' => "/bills/{$m->supplier_bill_id}", 'party' => $party($m->bill?->supplier)],
             'tax_payment'     => ['kind' => $kind, 'number' => $m->number, 'url' => '/tax', 'party' => null],

@@ -8,6 +8,7 @@ use App\Models\Patient;
 use App\Models\User;
 use App\Support\Booking;
 use App\Support\Schedule;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 
 /**
@@ -79,6 +80,37 @@ class AppointmentBooking
         }
 
         return $problems;
+    }
+
+    /** How many appointments are still booked with a doctor from now on, or on these days: whoever closes the days has to call the patients. */
+    public static function stillBooked(int $doctorId, ?string $from = null, ?string $to = null): int
+    {
+        return self::upcoming()->where('doctor_id', $doctorId)
+            ->when($from, fn ($q) => $q->where('starts_at', '>=', $from.' 00:00:00'))->when($to, fn ($q) => $q->where('starts_at', '<=', $to.' 23:59:59'))->count();
+    }
+
+    /** How many appointments are still booked in a branch from now on. */
+    public static function stillBookedIn(int $branchId): int
+    {
+        return self::upcoming()->where('branch_id', $branchId)->count();
+    }
+
+    /** How many appointments a doctor still has that do not fit the working week as it is now saved. */
+    public static function outsideWeek(User $doctor): int
+    {
+        $profile = self::profileFor($doctor);
+
+        return self::upcoming()->where('doctor_id', $doctor->id)->get(['starts_at', 'duration_minutes'])
+            ->reject(function (Appointment $a) use ($profile) {
+                $from = $a->starts_at->hour * 60 + $a->starts_at->minute;
+
+                return Booking::fits(Schedule::windows($profile->dayFor($a->starts_at)), $from, $from + $a->duration_minutes);
+            })->count();
+    }
+
+    private static function upcoming(): Builder
+    {
+        return Appointment::query()->where('status', 'booked')->where('starts_at', '>=', now());
     }
 
     /** Start times (HH:MM) that are still free on a date for a visit of `$duration` minutes. */

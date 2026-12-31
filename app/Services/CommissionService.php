@@ -9,6 +9,8 @@ use App\Models\Company;
 use App\Models\CreditNoteLine;
 use App\Models\DoctorContract;
 use App\Models\DoctorPayment;
+use App\Models\Employee;
+use App\Models\EmployeePayItem;
 use App\Models\Invoice;
 use App\Models\InvoiceLine;
 use App\Models\JournalEntry;
@@ -17,6 +19,7 @@ use App\Support\Branches;
 use App\Support\CommissionMath;
 use App\Support\Numbering;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -36,6 +39,9 @@ class CommissionService
     /** Who may run commissions, pay doctors, change contracts and cancel. */
     public const MANAGERS = ['owner', 'branch_manager', 'accountant'];
 
+    /** Who may put the fixed monthly amount in the salary, and change terms that do. */
+    public const SALARY_EDITORS = ['owner', 'accountant'];
+
     public static function contractOn(int $userId, Carbon|string $date): ?DoctorContract
     {
         return DoctorContract::query()->where('user_id', $userId)->whereDate('starts_on', '<=', Carbon::parse($date)->toDateString())->orderByDesc('starts_on')->first();
@@ -47,13 +53,38 @@ class CommissionService
         return User::query()->practicing()->where('company_id', auth()->user()->company_id)->orderBy('name');
     }
 
+    /** Those, and whoever has pay terms from the time he was one: he may still be owed. */
+    public static function everEarned()
+    {
+        return User::query()->where('company_id', auth()->user()->company_id)->where(fn ($q) => $q->practicing()->orWhereIn('id', DoctorContract::query()->select('user_id')))->orderBy('name');
+    }
+
     /**
      * The doctors whose commission this person sees, runs and pays. Commission is worked out once for all the branches, so a doctor
      * who works in more than one (not pinned) is for the owner and the accountant: the first manager to run it would pay all of it from their till.
      */
     public static function doctorsOfMyBranch()
     {
-        return self::doctors()->when(Branches::pinned(), fn ($q, $branch) => $q->where('branch_id', $branch));
+        return self::everEarned()->when(Branches::pinned(), fn ($q, $branch) => $q->where('branch_id', $branch));
+    }
+
+    /** Whoever stopped treating patients while his terms still add a monthly amount to his salary: his page stays open until somebody ends it. */
+    public static function stillInSalary(User $user): bool
+    {
+        return Employee::query()->active()->where('user_id', $user->id)->exists() && self::monthlyInSalary($user->id);
+    }
+
+    /** Whoever stopped treating patients while the clinic owes him commission or he owes some back, added already or not. */
+    public static function unsettled(User $user): bool
+    {
+        return abs(self::balance($user->id)) > 0.004 || abs(self::pending($user)['total']) > 0.004;
+    }
+
+    /** The people of the Doctors page: the doctors, and those still in salary or whose account is not settled. */
+    public static function listed(): Collection
+    {
+        return self::doctorsOfMyBranch()->with('doctorProfile:id,user_id,specialty,specialty_ar')->get()
+            ->filter(fn (User $u) => $u->isPracticing() || self::stillInSalary($u) || self::unsettled($u))->values();
     }
 
     // ── what is waiting to be added ─────────────────────────────────────
@@ -92,7 +123,7 @@ class CommissionService
                 continue;
             }
 
-            $calc = $invoice->status === 'cancelled' ? ['commission' => 0.0, 'base' => 0.0] : CommissionMath::invoice(
+            $calc = $invoice->status === 'cancelled' ? ['commission' => 0.0, 'counted' => 0.0] : CommissionMath::invoice(
                 $lines->get($invoice->id, collect())->map(fn (InvoiceLine $l) => [
                     'service_id' => $l->service_id, 'category' => (string) $l->category, 'amount' => (float) $l->amount, 'discount' => (float) $l->discount, 'quantity' => (int) $l->quantity,
                     'credit_amount' => (float) ($credit[$l->id]->a ?? 0), 'credit_discount' => (float) ($credit[$l->id]->d ?? 0), 'credit_quantity' => (int) ($credit[$l->id]->q ?? 0),
@@ -104,15 +135,16 @@ class CommissionService
 
             $before = $accrued->get($invoice->id, ['commission' => 0.0, 'base' => 0.0]);
             $delta  = round($calc['commission'] - $before['commission'], 2);
-            $baseChange = round($calc['base'] - $before['base'], 2);
+            $baseChange = round($calc['counted'] - $before['base'], 2);
 
-            if (abs($delta) < 0.005 && abs($baseChange) < 0.005) {
+            // nothing new to earn: an invoice is listed once, also one whose old line kept no fees collected
+            if (abs($delta) < 0.005 && ($accrued->has($invoice->id) || $calc['counted'] < 0.005)) {
                 continue;
             }
 
             $rows[] = [
                 'invoice_id' => $invoice->id, 'number' => $invoice->number, 'patient_id' => $invoice->patient_id, 'invoice_date' => $invoice->invoice_date->toDateString(),
-                'base' => $calc['base'], 'base_change' => $baseChange, 'cumulative' => $calc['commission'], 'commission' => $delta,
+                'base' => $calc['counted'], 'base_change' => $baseChange, 'cumulative' => $calc['commission'], 'commission' => $delta,
             ];
         }
 
@@ -163,8 +195,10 @@ class CommissionService
                 $start = $today->copy();
             }
 
+            // a doctor of no branch is a cost of no branch
+            $branch    = $doctor->branch_id ?: (AssetService::canBeShared($doctor->company_id) ? null : PayablesService::branchFor($by));
             $statement = CommissionStatement::withoutGlobalScopes()->create([
-                'company_id' => $doctor->company_id, 'branch_id' => $doctor->branch_id ?: PayablesService::branchFor($by), 'user_id' => $doctor->id,
+                'company_id' => $doctor->company_id, 'branch_id' => $branch, 'user_id' => $doctor->id,
                 'period_start' => $start?->toDateString(), 'period_end' => $today->toDateString(),
                 'base_total' => $pending['base_total'], 'total' => $pending['total'], 'status' => 'accrued', 'created_by' => $by->id,
             ] + self::nextNumber(CommissionStatement::class, 'CM', $doctor->company_id, $today));
@@ -239,7 +273,7 @@ class CommissionService
         return round($earned - $paid, 2);
     }
 
-    /** @param array{amount: float, paid_from: string, paid_on: string, reference?: ?string} $d */
+    /** @param array{amount: float, paid_from: string, paid_on: string, reference?: ?string, cash_branch_id?: ?int} $d  cash_branch_id: of a doctor without a branch, whose cash pays */
     public static function pay(User $doctor, User $by, array $d): DoctorPayment
     {
         $date   = Carbon::parse($d['paid_on'])->startOfDay();
@@ -257,7 +291,7 @@ class CommissionService
                 throw ValidationException::withMessages(['amount' => __('ui.dc_pay_too_much', ['owed' => number_format(max(0, $owed), 2)])]);
             }
 
-            $branch = $doctor->branch_id ?: PayablesService::branchFor($by);
+            $branch = $doctor->branch_id ?: PayablesService::branchFor($by, $d['paid_from'] === 'cash' ? ($d['cash_branch_id'] ?? null) : null);
             PayablesService::assertCanPay($doctor->company_id, $d['paid_from'], $branch, $amount, $date, 'amount');
 
             $payment = DoctorPayment::withoutGlobalScopes()->create([
@@ -292,22 +326,45 @@ class CommissionService
         });
     }
 
+    /**
+     * What was added to the doctors' accounts between two dates, by doctor. Of one branch: what came from the invoices of that branch, wherever the doctor belongs.
+     *
+     * @return Collection<int, float> by user id
+     */
+    public static function earnedBetween(string $from, string $to, ?int $branch): Collection
+    {
+        $statements = CommissionStatement::query()->where('commission_statements.status', 'accrued')->whereBetween('period_end', [$from, $to])->groupBy('user_id');
+
+        return ($branch
+            ? $statements->join('commission_lines as l', 'l.statement_id', '=', 'commission_statements.id')->join('invoices as i', 'i.id', '=', 'l.invoice_id')->where('i.branch_id', $branch)->selectRaw('user_id, sum(l.commission) as t')
+            : $statements->selectRaw('user_id, sum(total) as t'))->pluck('t', 'user_id')->map(fn ($v) => round((float) $v, 2));
+    }
+
     // ── contracts ───────────────────────────────────────────────────────
 
     /**
      * Save how a doctor is paid from a date. The same start date replaces that contract; another date adds a new one and keeps the old.
      *
-     * @param  array{starts_on: string, percent: ?float, categories: array<int, string>, fixed_monthly: ?float, notes?: ?string, fees: array<int, array{service_id: int, fee: float}>}  $d
+     * @param  array{starts_on: string, percent: ?float, categories: array<int, string>, fixed_monthly: ?float, notes?: ?string, fees: array<int, array{service_id: int, fee: float}>, in_payroll?: ?bool}  $d  without in_payroll the tick of the terms in force stays
      */
     public static function saveContract(User $doctor, User $by, array $d): DoctorContract
     {
         return DB::transaction(function () use ($doctor, $by, $d) {
+            $ticked  = (bool) self::contractOn($doctor->id, $d['starts_on'])?->in_payroll;
+            $payroll = (float) $d['fixed_monthly'] > 0 && ($d['in_payroll'] ?? $ticked);
+            if (($ticked || $payroll) && ! in_array($by->role, self::SALARY_EDITORS, true)) {
+                throw ValidationException::withMessages(['in_payroll' => __('ui.dc_in_payroll_who')]);
+            }
+            if ($payroll) {
+                self::assertPayrollCanPay($doctor, (float) $d['fixed_monthly']);
+            }
+
             $contract = DoctorContract::query()->where('user_id', $doctor->id)->whereDate('starts_on', $d['starts_on'])->first()
                 ?? new DoctorContract(['company_id' => $doctor->company_id, 'user_id' => $doctor->id, 'created_by' => $by->id]);
 
             $contract->fill([
                 'starts_on' => $d['starts_on'], 'percent' => $d['percent'], 'categories' => array_values(array_unique($d['categories'])),
-                'fixed_monthly' => $d['fixed_monthly'], 'notes' => $d['notes'] ?? null,
+                'fixed_monthly' => $d['fixed_monthly'], 'in_payroll' => $payroll, 'notes' => $d['notes'] ?? null,
             ])->save();
 
             $contract->fees()->delete();
@@ -317,6 +374,39 @@ class CommissionService
 
             return $contract->refresh();
         });
+    }
+
+    /** The amount reaches him through his staff file, and only once. */
+    private static function assertPayrollCanPay(User $doctor, float $amount): void
+    {
+        $file = Employee::query()->where('user_id', $doctor->id)->first();
+        if (! $file) {
+            throw ValidationException::withMessages(['in_payroll' => __('ui.dc_in_payroll_no_file')]);
+        }
+        if ($same = self::allowanceLikeMonthly($file, [$amount])) {
+            throw ValidationException::withMessages(['in_payroll' => __('ui.dc_in_payroll_twice', ['name' => $same->name, 'amount' => number_format((float) $same->amount, 2)])]);
+        }
+    }
+
+    /** An allowance of the staff file with the monthly amount of any of the doctor's terms: most likely the same money typed by hand. */
+    private static function allowanceLikeMonthly(Employee $file, array $amounts = []): ?EmployeePayItem
+    {
+        $amounts = DoctorContract::query()->where('user_id', $file->user_id)->where('fixed_monthly', '>', 0)->pluck('fixed_monthly')->concat($amounts);
+
+        return $file->payItems()->where('kind', 'allowance')->get()->first(fn (EmployeePayItem $i) => $amounts->contains(fn ($a) => abs((float) $a - (float) $i->amount) < 0.005));
+    }
+
+    /** The allowance that pays a doctor again what his terms already add to his salary, now or from a later date. */
+    public static function paidTwice(Employee $file): ?EmployeePayItem
+    {
+        return $file->user_id && self::monthlyInSalary($file->user_id) ? self::allowanceLikeMonthly($file) : null;
+    }
+
+    /** Do his terms add the monthly amount to his salary, now or from a later date? */
+    public static function monthlyInSalary(int $userId): bool
+    {
+        return self::contractOn($userId, today())?->in_payroll
+            || DoctorContract::query()->where('user_id', $userId)->where('in_payroll', true)->whereDate('starts_on', '>', today()->toDateString())->exists();
     }
 
     // ── numbering ───────────────────────────────────────────────────────

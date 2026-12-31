@@ -1,0 +1,1 @@
+const a=t=>JSON.parse(JSON.stringify(t)),i=(t,e)=>Object.keys({...t,...e}).filter(s=>JSON.stringify(t[s])!==JSON.stringify(e[s]));function o(t){let e=a(t),s=e,c=[];const n=new Set;return{touched(r){return s=a(r),c=i(e,s).filter(d=>!n.has(d)),c.forEach(d=>n.add(d)),[...n]},refused(){c.forEach(r=>n.delete(r)),c=[]},saved(r){e=r?a(r):s,n.clear()},accepted:()=>a(e)}}export{o as l};

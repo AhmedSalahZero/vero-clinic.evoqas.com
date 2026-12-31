@@ -89,7 +89,7 @@ class Branches
         $pinned = self::pinned();
 
         return array_merge(
-            [Rule::exists('branches', 'id')->where('company_id', $companyId)],
+            ['integer', Rule::exists('branches', 'id')->where('company_id', $companyId)],
             $pinned === null ? [] : [Rule::in([$pinned])],
         );
     }
@@ -106,5 +106,13 @@ class Branches
         $pinned = self::pinned();
 
         return Branch::query()->where('is_active', true)->when($pinned, fn ($q) => $q->whereKey($pinned))->orderBy('id')->get(['id', 'name', 'name_ar']);
+    }
+
+    /** The "Branch" cell of an Excel file: branch id => one cell with its name, or $shared for a cost of the whole clinic. No cell when the clinic has one branch. */
+    public static function column(bool $arabic, string $shared): \Closure
+    {
+        $names = Branch::query()->get(['id', 'name', 'name_ar'])->mapWithKeys(fn (Branch $b) => [$b->id => $arabic && $b->name_ar ? $b->name_ar : $b->name]);
+
+        return fn (?int $id): array => $names->count() > 1 ? [$id === null ? $shared : (string) $names->get($id)] : [];
     }
 }

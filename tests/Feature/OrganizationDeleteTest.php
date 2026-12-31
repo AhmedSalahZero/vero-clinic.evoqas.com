@@ -151,4 +151,25 @@ class OrganizationDeleteTest extends TestCase
         $this->actingAs($this->makeUser(UserRole::SuperAdmin))->get('/platform/organizations')
             ->assertInertia(fn ($p) => $p->where('companies.data.0.delete_info.users', 3)->where('companies.data.0.delete_info.entries', 1)->where('companies.data.0.delete_info.branches', 1));
     }
+
+    public function test_uploaded_import_files_go_with_the_organization(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('local');
+        $disk     = \Illuminate\Support\Facades\Storage::disk('local');
+        [$doomed] = $this->fullOrganization('Doomed Clinic');
+        [$safe]   = $this->fullOrganization('Safe Clinic');
+        $disk->put("imports/{$doomed->id}/patients.csv", 'names and phones');
+        $disk->put("companies/{$doomed->id}/doc.pdf", 'x');
+        $disk->put("imports/{$safe->id}/patients.csv", 'names and phones');
+        $this->actingAs($this->makeUser(UserRole::SuperAdmin));
+
+        $this->delete("/platform/organizations/{$doomed->id}", ['confirm_name' => 'Doomed Clinic'])->assertSessionHas('success');
+        $disk->assertMissing("imports/{$doomed->id}/patients.csv");
+        $disk->assertMissing("companies/{$doomed->id}/doc.pdf");
+        $disk->assertExists("imports/{$safe->id}/patients.csv");
+
+        // An organization that never uploaded anything.
+        [$plain] = $this->fullOrganization('Plain Clinic');
+        $this->delete("/platform/organizations/{$plain->id}", ['confirm_name' => 'Plain Clinic'])->assertSessionHas('success');
+    }
 }

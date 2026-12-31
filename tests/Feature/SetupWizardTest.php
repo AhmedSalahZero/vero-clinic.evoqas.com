@@ -23,8 +23,7 @@ class SetupWizardTest extends TestCase
     private function step3(array $over = []): array
     {
         return array_merge([
-            'vat_rate' => 14, 'wht_sales' => 1, 'wht_purchases' => 1, 'rounding' => 'two',
-            'fiscal_year_start' => 1, 'posting_mode' => 'auto', 'period_lock' => 'monthly',
+            'vat_rate' => 14, 'wht_sales' => 1, 'wht_purchases' => 1,
         ], $over);
     }
 
@@ -153,13 +152,14 @@ class SetupWizardTest extends TestCase
         $company = $this->makeCompany();
         $owner   = $this->makeUser(UserRole::Owner, $company);
 
-        $this->actingAs($owner)->post('/setup/step/3', $this->step3(['posting_mode' => 'manual', 'fiscal_year_start' => 4]))
+        $this->actingAs($owner)->post('/setup/step/3', $this->step3(['vat_rate' => 5, 'posting_mode' => 'manual', 'fiscal_year_start' => 4]))
             ->assertRedirect(route('dashboard'));
 
         $company->refresh();
         $this->assertNotNull($company->setup_completed_at);
-        $this->assertSame('manual', $company->setting('posting_mode'));
-        $this->assertEquals(4, $company->setting('fiscal_year_start'));
+        $this->assertEquals(5, $company->setting('vat_rate'));
+        $this->assertArrayNotHasKey('posting_mode', $company->settings, 'a page opened before the change still sends it: it is not kept');
+        $this->assertArrayNotHasKey('fiscal_year_start', $company->settings);
         $this->assertDatabaseHas('audit_logs', ['company_id' => $company->id, 'event' => 'setup.updated']);
     }
 
@@ -224,5 +224,24 @@ class SetupWizardTest extends TestCase
     public function test_a_step_without_a_clinic_is_not_found_for_the_platform_owner(): void
     {
         $this->actingAs($this->makeUser(UserRole::SuperAdmin))->post('/setup/step/1', $this->step1())->assertNotFound();
+    }
+
+    public function test_the_main_currency_is_three_letters_in_the_wizard_too(): void
+    {
+        $company = $this->makeCompany(['currency' => 'EGP']);
+        $this->actingAs($this->makeUser(UserRole::Owner, $company));
+
+        foreach (['EURO', 'E1R'] as $code) {
+            $this->post('/setup/step/1', $this->step1(['currency' => $code]))->assertSessionHasErrors(['currency' => __('ui.currency_code_hint')]);
+        }
+        $this->post('/setup/step/1', $this->step1(['currency' => ' sar ']))->assertSessionHasNoErrors();
+        $this->assertSame('SAR', $company->fresh()->currency);
+
+        // Locked: the old code travels with the form and does not stop it.
+        $company->fresh()->forceFill(['currency' => 'EURO'])->save();
+        \App\Models\JournalEntry::create(['company_id' => $company->id, 'date' => now()->toDateString(), 'memo' => 'First entry']);
+        $this->post('/setup/step/1', $this->step1(['currency' => 'EURO', 'name' => 'New name']))->assertSessionHasNoErrors();
+        $this->assertSame('New name', $company->fresh()->name);
+        $this->assertSame('EURO', $company->fresh()->currency);
     }
 }

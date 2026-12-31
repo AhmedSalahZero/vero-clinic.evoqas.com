@@ -27,23 +27,32 @@ export function overWrittenOff(row) {
     return num(row.accumulated) > num(row.cost) + 0.004;
 }
 
-export function hasAnything(input) {
-    const s = summarize(input);
-    return s.assets > 0 || s.liabilities > 0;
+// What is typed goes to the server as it is typed, also when it is wrong: the server answers under the field.
+const typed = (v) => v !== '' && v !== null && v !== undefined;
+const sent = (v, empty = null) => (typed(v) ? Number(v) : empty);
+const LISTS = ['equipment', 'owing', 'advances', 'insurers', 'suppliers'];
+const inUse = (list, r) => (list === 'equipment' ? String(r.name || '').trim() !== '' || typed(r.cost) || typed(r.accumulated) : Boolean(r.patient || r.id) || typed(r.amount));
+
+// The page drops its empty rows before saving, so the row the server names is the row on the screen.
+export const usedRows = (form) => Object.fromEntries(LISTS.map((k) => [k, (form[k] ?? []).filter((r) => inUse(k, r))]));
+export const usedCash = (cash = []) => cash.filter((c) => typed(c.amount));
+
+// Something to send, right or wrong.
+export function hasAnything(form) {
+    return [form.bank, form.stock, ...(form.cash ?? []).map((c) => c.amount), ...LISTS.flatMap((k) => (form[k] ?? []).map((r) => r.amount ?? r.cost))].some((v) => typed(v) && Number(v) !== 0);
 }
 
-// What is sent to the server: empty rows are left out, numbers are cleaned.
-export function payload(asOf, { cash = [], bank = 0, stock = 0, equipment = [], owing = [], advances = [], insurers = [], suppliers = [] }) {
+export function payload(asOf, form) {
+    const { equipment, owing, advances, insurers, suppliers } = usedRows(form);
     return {
         as_of: asOf,
-        cash: cash.filter((c) => num(c.amount) > 0).map((c) => ({ branch_id: c.branch_id, amount: num(c.amount) })),
-        bank: num(bank),
-        stock: num(stock),
-        equipment: equipment.filter((e) => String(e.name || '').trim() !== '' || num(e.cost) > 0)
-            .map((e) => ({ name: String(e.name || '').trim(), group: e.group, cost: num(e.cost), accumulated: num(e.accumulated) })),
-        owing: owing.filter((r) => r.patient && num(r.amount) > 0).map((r) => ({ patient_id: r.patient.id, amount: num(r.amount) })),
-        advances: advances.filter((r) => r.patient && num(r.amount) > 0).map((r) => ({ patient_id: r.patient.id, amount: num(r.amount) })),
-        insurers: insurers.filter((r) => r.id && num(r.amount) > 0).map((r) => ({ insurer_id: Number(r.id), amount: num(r.amount) })),
-        suppliers: suppliers.filter((r) => r.id && num(r.amount) > 0).map((r) => ({ supplier_id: Number(r.id), amount: num(r.amount) })),
+        cash: usedCash(form.cash).map((c) => ({ branch_id: c.branch_id, amount: sent(c.amount) })),
+        bank: sent(form.bank, 0),
+        stock: sent(form.stock, 0),
+        equipment: equipment.map((e) => ({ name: String(e.name || '').trim(), group: e.group, cost: sent(e.cost), accumulated: sent(e.accumulated, 0) })),
+        owing: owing.map((r) => ({ patient_id: r.patient?.id ?? null, amount: sent(r.amount) })),
+        advances: advances.map((r) => ({ patient_id: r.patient?.id ?? null, amount: sent(r.amount) })),
+        insurers: insurers.map((r) => ({ insurer_id: r.id ? Number(r.id) : null, amount: sent(r.amount) })),
+        suppliers: suppliers.map((r) => ({ supplier_id: r.id ? Number(r.id) : null, amount: sent(r.amount) })),
     };
 }

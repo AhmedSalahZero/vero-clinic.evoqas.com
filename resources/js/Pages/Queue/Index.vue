@@ -43,7 +43,9 @@ const checkIn = (a) => router.post('/queue/checkin', { appointment_id: a.id }, {
 const open = ref(false);
 const patient = ref(null);
 const form = useForm({ patient_id: null, doctor_id: props.doctors[0]?.id ?? '', service_id: '' });
-const startWalkin = (p = null) => { patient.value = p; form.reset(); form.clearErrors(); form.doctor_id = props.doctors[0]?.id ?? ''; open.value = true; };
+const here = () => (props.doctors.find((d) => !d.on_leave) ?? props.doctors[0])?.id ?? '';
+const away = computed(() => props.doctors.find((d) => d.id === form.doctor_id)?.on_leave);
+const startWalkin = (p = null) => { patient.value = p; form.reset(); form.clearErrors(); form.doctor_id = here(); open.value = true; };
 const submit = () => { form.patient_id = patient.value?.id ?? null; form.post('/queue/checkin', { preserveScroll: true, onSuccess: () => (open.value = false) }); };
 if (props.prefill) startWalkin(props.prefill);   // arriving from "Save and check in now"
 </script>
@@ -110,7 +112,8 @@ if (props.prefill) startWalkin(props.prefill);   // arriving from "Save and chec
                     <div class="fld full"><label>{{ t('ap_patient') }}</label><PatientPicker v-model="patient" /><div v-if="form.errors.patient_id" class="err">{{ form.errors.patient_id }}</div></div>
                     <div class="fld"><label>{{ t('qu_doctor') }}</label>
                         <select v-model="form.doctor_id" class="inp"><option v-for="d in doctors" :key="d.id" :value="d.id">{{ nm(d) }}<template v-if="d.specialty"> · {{ tt(d.specialty, d.specialty_ar) }}</template></option></select>
-                        <div v-if="form.errors.doctor_id" class="err">{{ form.errors.doctor_id }}</div></div>
+                        <div v-if="form.errors.doctor_id" class="err">{{ form.errors.doctor_id }}</div>
+                        <div v-if="away" class="hint" role="status" data-away>{{ t('qu_on_leave') }}</div></div>
                     <div class="fld"><label>{{ t('qu_service') }}</label>
                         <select v-model="form.service_id" class="inp"><option value="">{{ t('ap_service_none') }}</option><option v-for="s in services" :key="s.id" :value="s.id">{{ nm(s) }}</option></select><FieldError of="service_id" /></div>
                 </div>

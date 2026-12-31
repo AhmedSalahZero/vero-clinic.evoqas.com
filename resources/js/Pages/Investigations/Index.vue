@@ -11,7 +11,7 @@ import PatientPicker from '@/Components/PatientPicker.vue';
 import { useT } from '@/composables/useT';
 
 // The worklist of the laboratory (kind = lab) and of radiology (kind = rad): the same screen, two menu entries.
-const props = defineProps({ kind: String, rows: Object, filters: Object, steps: Array, counts: Object, tiles: Object, tests: Array, can_write: Boolean, can_edit_tests: Boolean, base: String });
+const props = defineProps({ kind: String, rows: Object, filters: Object, steps: Array, counts: Object, tiles: Object, tests: Array, can_write: Boolean, can_start: { type: Boolean, default: true }, can_edit_tests: Boolean, base: String });
 const { t, nm, pn } = useT();
 
 const isLab = props.kind === 'lab';
@@ -41,7 +41,7 @@ const turnaround = () => (props.tiles.turnaround_hours === null ? '—' : t('lx_
     <Head :title="t(isLab ? 'lx_lab_title' : 'lx_rad_title')" />
     <PageHeader :title="t(isLab ? 'lx_lab_title' : 'lx_rad_title')" :subtitle="t(isLab ? 'lx_lab_sub' : 'lx_rad_sub')">
         <Link v-if="can_edit_tests" href="/lab/tests" class="btn line"><Icon name="sliders" size="sm" />{{ t('lx_manage_tests') }}</Link>
-        <button type="button" class="btn" data-act="new-request" @click="adding = !adding"><Icon name="plus" size="sm" />{{ t('lx_new') }}</button>
+        <button v-if="can_start" type="button" class="btn" data-act="new-request" @click="adding = !adding"><Icon name="plus" size="sm" />{{ t('lx_new') }}</button>
     </PageHeader>
 
     <div class="tiles">
@@ -51,7 +51,7 @@ const turnaround = () => (props.tiles.turnaround_hours === null ? '—' : t('lx_
         <Tile :label="t('lx_t_turn')" :value="turnaround()" icon="activity" color="green" />
     </div>
 
-    <section v-if="adding" class="card" style="--acc:var(--blue);margin-bottom:16px" data-panel="new-request">
+    <section v-if="adding && can_start" class="card" style="--acc:var(--blue);margin-bottom:16px" data-panel="new-request">
         <div class="ch"><h3>{{ t('lx_new_title') }}</h3></div>
         <div class="form">
             <div class="fld" style="grid-column:1/-1"><label>{{ t('lx_col_patient') }}</label><PatientPicker v-model="patient" :search-url="`${base}/patients`" /><FieldError of="patient_id" /></div>

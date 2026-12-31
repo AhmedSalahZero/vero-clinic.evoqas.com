@@ -465,6 +465,7 @@ class ClaimsTest extends TestCase
     {
         $this->signIn(UserRole::Owner);
         $claim = $this->approvedClaim([$this->laser()]);
+        $claim->forceFill(['submitted_on' => '2026-10-15'])->save();
         AccountingPeriod::create(['company_id' => $this->company->id, 'year' => 2026, 'month' => 10, 'status' => 'closed']);
 
         $this->insurerPays($claim, ['received_on' => '2026-10-20'])->assertSessionHasErrors('received_on');
@@ -818,5 +819,18 @@ class ClaimsTest extends TestCase
         foreach (['claims', 'claim_invoices', 'claim_payments', 'claim_payment_lines', 'claim_writeoffs'] as $table) {
             $this->assertSame(0, DB::table($table)->where('company_id', $this->company->id)->count(), $table);
         }
+    }
+
+    public function test_a_payment_cannot_be_dated_before_the_claim_was_sent(): void
+    {
+        $this->signIn(UserRole::Owner);
+        $claim = $this->approvedClaim([$this->laser()]);
+        $claim->forceFill(['submitted_on' => '2026-10-28'])->save();
+
+        $this->insurerPays($claim, ['received_on' => '2026-10-10', 'gross' => 100])->assertSessionHasErrors(['received_on' => __('ui.bl_claim_paid_before_sent', ['date' => '2026-10-28'])]);
+        $this->assertSame(0, ClaimPayment::count());
+
+        $this->insurerPays($claim, ['received_on' => '2026-10-28', 'gross' => 100])->assertSessionHasNoErrors();        // the same day is fine
+        $this->assertSame('2026-10-28', ClaimPayment::firstOrFail()->received_on->toDateString());
     }
 }

@@ -46,22 +46,24 @@ class ExpenseController extends Controller
         if (\App\Support\ListExport::wanted($request)) {
             $t  = \App\Support\ListExport::t($request);
             $ar = \App\Support\ListExport::locale($request) === 'ar';
+            $of = Branches::column($ar, $t('fa_shared'));
             $rows = $expenses->limit(\App\Support\ListExport::LIMIT)->get()->map(fn (Expense $e) => [
                 $e->number, $e->expense_date->toDateString(), $e->description, $ar && $e->category?->name_ar ? $e->category->name_ar : (string) $e->category?->name,
-                $t('px_from_'.$e->paid_from).($e->shift ? ' '.$e->shift->number : ''), \App\Support\ListExport::n($e->total), $e->status === 'voided' ? $t('px_voided') : '',
+                $t('px_from_'.$e->paid_from).($e->shift ? ' '.$e->shift->number : ''), \App\Support\ListExport::n($e->total), $e->status === 'voided' ? $t('px_voided') : '', ...$of($e->branch_id),
             ])->all();
 
-            return \App\Support\ListExport::send($request, 'expenses', $t('px_exp_title'), [$t('px_col_no'), $t('au_col_date'), $t('px_col_what'), $t('px_col_category'), $t('px_col_paid_from'), $t('px_col_total'), $t('px_col_status')], $rows, [], [20, 14, 40, 22, 28, 14, 12]);
+            return \App\Support\ListExport::send($request, 'expenses', $t('px_exp_title'), [$t('px_col_no'), $t('au_col_date'), $t('px_col_what'), $t('px_col_category'), $t('px_col_paid_from'), $t('px_col_total'), $t('px_col_status'), ...($of(null) ? [$t('px_f_branch')] : [])], $rows, [], [20, 14, 40, 22, 28, 14, 12, 18]);
         }
 
         $expenses = $expenses->paginate($request->boolean('print') ? \App\Support\ListExport::LIMIT : 25)->withQueryString()
             ->through(fn (Expense $e) => [
                 'id' => $e->id, 'number' => $e->number, 'date' => $e->expense_date->toDateString(), 'description' => $e->description, 'category' => $e->category?->only(['name', 'name_ar']),
-                'net' => (float) $e->net, 'vat' => (float) $e->vat, 'total' => (float) $e->total, 'paid_from' => $e->paid_from, 'shift' => $e->shift?->number, 'drawer_closed' => $e->shift !== null && ! $e->shift->isOpen(), 'status' => $e->status, 'has_receipt' => $e->receipt_path !== null,
+                'net' => (float) $e->net, 'vat' => (float) $e->vat, 'total' => (float) $e->total, 'paid_from' => $e->paid_from, 'shared' => $e->branch_id === null, 'shift' => $e->shift?->number, 'drawer_closed' => $e->shift !== null && ! $e->shift->isOpen(), 'status' => $e->status, 'has_receipt' => $e->receipt_path !== null,
                 'void_reason' => $e->void_reason,
             ]);
 
         $month = today()->startOfMonth();
+        $all   = Branches::current() === 0 && Branches::choices()->count() > 1;
 
         return Inertia::render('Expenses/Index', [
             'expenses'   => $expenses,
@@ -75,8 +77,9 @@ class ExpenseController extends Controller
             'currency'   => $company->currency,
             'today'      => today()->toDateString(),
             'vat'        => ['on' => $company->hasFeature('vat'), 'rate' => (float) $company->setting('vat_rate')],
+            'all_branches' => $all,
             'balances'   => [
-                'cash' => round(CashBalance::ledger($company->id, PayablesService::branchFor($user), '1000'), 2),
+                'cash' => round(CashBalance::ledger($company->id, $all ? null : PayablesService::branchFor($user), '1000'), 2),
                 'bank' => round(CashBalance::ledger($company->id, null, '1010'), 2),
             ],
             'month_total' => (float) Expense::query()->inMyBranch()->where('status', 'posted')->where('expense_date', '>=', $month)->sum('net'),
@@ -96,6 +99,7 @@ class ExpenseController extends Controller
             'paid_from'    => ['required', Rule::in(['cash', 'bank'])],
             'drawer'       => ['nullable', 'string', 'max:20'],
             'branch_id'    => ['nullable', 'integer', ...Branches::rule($user->company_id)],
+            'cash_branch_id' => ['nullable', 'integer', ...Branches::rule($user->company_id)],
             'receipt'      => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp,pdf', \App\Support\UploadRules::pdfImages(), 'max:4096'],
         ]);
 

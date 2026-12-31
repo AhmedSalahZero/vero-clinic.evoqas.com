@@ -4,7 +4,7 @@
 // The buttons around an invoice that the editor tests do not press: Issue, back to draft, delete, approve a discount,
 // refresh from the visit and print. Each is pressed like a person would, and the request sent is checked.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { button, click, ctx, lastCall, mount, reset, tick, ui } from './helpers.js';
+import { button, click, ctx, lastCall, mount, reset, submit, tick, type, ui } from './helpers.js';
 
 vi.mock('@inertiajs/vue3', async () => (await import('./helpers.js')).inertiaMock());
 
@@ -111,5 +111,63 @@ describe('the buttons of an invoice', () => {
         const el = await mount(Show, base());
         await click(button(el, ui.en.inv_print));
         expect(print).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('voiding from the receipt', () => {
+    const receipt = (over = {}) => ({ payment: { id: 9, number: 'RC-2026-11-00001', type: 'advance', status: 'posted', method: 'cash', currency: 'EGP', exchange_rate: 1, amount_foreign: null, amount: 200, cleared: 200, fx: 0, reference: null,
+        paid_at: '2026-11-02 10:00', by: 'Hany', shift: 'SH-1', void_reason: null, can_void: true, ...over }, patient: pat, invoice: null, credit: 200, main_currency: 'EGP', clinic: { name: 'Vero Clinic Group', name_ar: 'مجموعة فيرو' } });
+
+    it('an advance is voided with a reason; a refusal keeps the window and the reason', async () => {
+        const { default: Receipt } = await import('@/Pages/Payments/Receipt.vue');
+        const el = await mount(Receipt, receipt());
+        await click(button(el, ui.en.py_void));
+        const box = () => document.querySelector('.mdl');
+        expect(button(box(), ui.en.py_void_confirm).disabled).toBe(true);
+        await type(box().querySelector('input'), 'Wrong patient');
+        await submit(box());
+        const { data, options } = lastCall('/payments/9/void');
+        expect(data).toEqual({ reason: 'Wrong patient' });
+        options.onStart(); await submit(box());
+        expect(ctx.calls.filter((c) => c.url === '/payments/9/void')).toHaveLength(1);
+        options.onFinish(); await tick();
+        expect(box().querySelector('input').value).toBe('Wrong patient');
+        options.onSuccess(); await tick();
+        expect(box()).toBeNull();
+    });
+
+    it('has no button when it may not be voided', async () => {
+        const { default: Receipt } = await import('@/Pages/Payments/Receipt.vue');
+        expect(button(await mount(Receipt, receipt({ can_void: false })), ui.en.py_void)).toBeUndefined();
+    });
+
+    it('the credit list leads to the receipt of an advance, and only of an advance', async () => {
+        const { default: CreditSources } = await import('@/Components/CreditSources.vue');
+        const row = (over) => ({ date: '2026-11-02', kind: 'advance', number: 'RC-1', amount: 200, reference: null, branch: null, ...over });
+        const el = await mount(CreditSources, { sources: { rows: [row({ id: 9 }), row({ id: null, number: 'RC-2' }), row({ kind: 'used', number: 'RC-3' })], older: 0 } });
+        expect([...el.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['/payments/9']);
+    });
+});
+
+describe('a new invoice from the list', () => {
+    it('a refused one keeps the window and the patient, and a second press while it is sent does nothing', async () => {
+        const { default: Invoices } = await import('@/Pages/Invoices/Index.vue');
+        const el = await mount(Invoices, { invoices: { data: [], links: [], total: 0 }, filters: { q: '', status: '' }, counts: {}, tiles: {}, currency: 'EGP' });
+        await click(button(el, ui.en.inv_new));
+        const box = () => document.querySelector('.mdl');
+        window.axios = { get: vi.fn(async () => ({ data: { patients: [pat] } })) };
+        await type(box().querySelector('input'), 'Sal');
+        await vi.waitFor(() => expect(box().querySelector('[role=option] button')).toBeTruthy());
+        await click(box().querySelector('[role=option] button'));
+        await submit(box());
+        const { data, options } = lastCall('/invoices');
+        expect(data).toEqual({ patient_id: 3 });
+        options.onStart(); await tick();
+        await submit(box());
+        expect(ctx.calls.filter((c) => c.url === '/invoices')).toHaveLength(1);
+        options.onFinish(); await tick();
+        expect(button(box(), ui.en.save).disabled).toBe(false);
+        options.onSuccess(); await tick();
+        expect(box()).toBeNull();
     });
 });

@@ -1,7 +1,7 @@
 // An expense paid from the drawer of a cashier: recorded during the shift and after it, voided, on a desk and on a phone. Start from reset.sh.
 import { execFileSync } from 'node:child_process';
 import { as, check, finish, shot, text } from './kit.mjs';
-import { AR, DEMO, T, one, open, part, save, saved, say, sees, settle } from './steps.mjs';
+import { AR, DEMO, one, open, part, save, saved, say, sees, settle } from './steps.mjs';
 
 const by = (p, name) => p.locator(`[data-test="${name}"]`);
 const cash = () => Number(one("select sum(l.debit-l.credit) from journal_lines l join journal_entries e on e.id=l.journal_entry_id join accounts a on a.id=l.account_id where a.code='1000' and e.branch_id=1"));
@@ -39,7 +39,7 @@ await part('electricity from the drawer, on a desk in English', () => where, asy
     await whole(a, 'px-drawer'); await shot(a, 'drawer-1-choose', { full: false });
     await by(a, 'px-drawer').selectOption(id);
     await a.locator('.mdl select').last().waitFor();
-    const branch = a.locator('.mdl .fld', { hasText: T.px_f_branch }).locator('select');
+    const branch = by(a, 'px-branch');
     if (await branch.count()) { await branch.selectOption('2'); check('another branch drops the choice', (await by(a, 'px-drawer').inputValue()) === ''); await branch.selectOption('1'); await by(a, 'px-drawer').selectOption(id); }
     saved('expense', await save(a, by(a, 'px-save'), { twice: true }));
     check('one expense, on the shift', one(`select count(*) from expenses where shift_id=${id} and total=400`) === '1');
@@ -59,7 +59,7 @@ await part('the cashier sees it and closes 60 short', () => where, async () => {
 await part('a forgotten bill the next time, on a phone in Arabic', () => where, async () => {
     where = m; await open(m, '/expenses'); await fill(m, 'مياه', 200);
     check('60 missing cannot have paid 200', !(await offers(m)).some((o) => o.includes(shift)), (await offers(m)).join(' | '));
-    await by(m, 'px-net').fill('65'); await by(m, 'px-drawer').selectOption(id);
+    await by(m, 'px-net').fill('65'); await by(m, 'px-branch').selectOption('1'); await by(m, 'px-drawer').selectOption(id);
     check('5 over is said', (await by(m, 'px-drawer-over').innerText()).includes(say(AR.px_drawer_over, { short: '60', over: '5' })), await by(m, 'px-drawer-over').innerText());
     await by(m, 'px-drawer').scrollIntoViewIfNeeded(); await whole(m, 'px-drawer'); await shot(m, 'drawer-6-phone', { full: false });
     await by(m, 'px-net').fill('60'); saved('forgotten', await save(m, by(m, 'px-save')));
@@ -73,7 +73,7 @@ await part('voiding after the shift was closed', () => where, async () => {
     check('Void waits for what happened to the money', await by(m, 'px-void-confirm').isDisabled());
     await by(m, 'px-money-returned').click(); await m.waitForTimeout(400); await shot(m, 'drawer-9-void', { full: false }); await by(m, 'px-money-mistake').click();
     saved('voided', await save(m, by(m, 'px-void-confirm'))); check('books: the count stands, 400 is missing again', cash() === before - 460 && short() === 400, `${cash()} ${short()}`);
-    await fill(m, 'كهرباء', 400); await by(m, 'px-drawer').selectOption(id); saved('recorded again', await save(m, by(m, 'px-save')));
+    await fill(m, 'كهرباء', 400); await by(m, 'px-branch').selectOption('1'); await by(m, 'px-drawer').selectOption(id); saved('recorded again', await save(m, by(m, 'px-save')));
     check('books: right again', cash() === before - 460 && short() === 0, `${cash()} ${short()}`);
     where = a; await open(a, '/expenses'); await a.locator('tr', { hasText: '400' }).locator('[data-test="px-void"]').first().click(); await by(a, 'px-money-returned').click(); await by(a, 'px-reason').fill('Paid back'); await a.waitForTimeout(400);
     await shot(a, 'drawer-10-void-desk', { full: false }); saved('money came back', await save(a, by(a, 'px-void-confirm'))); check('books: 400 is back', cash() === before - 60 && short() === 0, `${cash()} ${short()}`);

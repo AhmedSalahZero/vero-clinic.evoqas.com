@@ -165,4 +165,53 @@ class PlatformOrganizationsTest extends TestCase
         $this->assertNotNull(User::where('email', 'dina@smile.test')->firstOrFail()->email_verified_at);
         $this->assertSame(1, SubscriptionRenewal::count());
     }
+
+    public function test_the_currency_of_a_new_organization_is_saved_in_capitals(): void
+    {
+        $this->actingAs($this->makeUser(UserRole::SuperAdmin));
+
+        foreach (['sar' => 'SAR', ' sar ' => 'SAR', '' => 'EGP'] as $typed => $saved) {
+            $name = 'Clinic '.md5($typed);
+            $this->post('/platform/organizations', $this->payload(['name' => $name, 'currency' => $typed, 'owner_email' => md5($typed).'@smile.test']))->assertSessionHasNoErrors();
+            $this->assertSame($saved, Company::where('name', $name)->firstOrFail()->currency, "typed: '{$typed}'");
+        }
+    }
+
+    public function test_a_currency_that_is_not_three_letters_is_refused_on_both_platform_forms(): void
+    {
+        $this->actingAs($this->makeUser(UserRole::SuperAdmin));
+        $company = $this->makeCompany(['currency' => 'EGP', 'max_users' => 5]);
+        $edit    = fn (string $code) => $this->patch("/platform/organizations/{$company->id}", $this->payload(['currency' => $code, 'owner_email' => 'new@smile.test']));
+
+        foreach (['EURO', 'E1R'] as $code) {
+            $this->post('/platform/organizations', $this->payload(['currency' => $code]))->assertSessionHasErrors(['currency' => __('ui.currency_code_hint')]);
+            $edit($code)->assertSessionHasErrors(['currency' => __('ui.currency_code_hint')]);
+        }
+        $this->assertSame(0, Company::where('name', 'Smile Dental Studio')->count());
+
+        // Locked with an old wrong code: the rest of the form still saves.
+        $company->forceFill(['currency' => 'EURO'])->save();
+        \App\Models\JournalEntry::create(['company_id' => $company->id, 'date' => now()->toDateString(), 'memo' => 'First entry']);
+        $edit('EURO')->assertSessionHasNoErrors();
+        $this->assertSame('Smile Dental Studio', $company->fresh()->name);
+    }
+
+    public function test_the_second_page_of_the_list_holds_the_oldest_organization(): void
+    {
+        $first = $this->makeCompany(['name' => 'The very first']);
+        Company::factory()->count(30)->create();
+
+        $this->actingAs($this->makeUser(UserRole::SuperAdmin))->get('/platform/organizations')
+            ->assertInertia(fn (Assert $p) => $p->has('companies.data', 30)->where('companies.next_page_url', fn ($u) => str_contains((string) $u, 'page=2')));
+        $this->get('/platform/organizations?page=2')->assertInertia(fn (Assert $p) => $p->has('companies.data', 1)->where('companies.data.0.id', $first->id));
+    }
+
+    public function test_an_admin_made_on_the_edit_page_starts_in_the_language_of_the_organization(): void
+    {
+        $company = $this->makeCompany(['max_users' => 5, 'settings' => ['default_language' => 'ar']]);
+
+        $this->actingAs($this->makeUser(UserRole::SuperAdmin))->patch("/platform/organizations/{$company->id}", $this->payload())->assertSessionHasNoErrors();
+
+        $this->assertSame('ar', User::where('email', 'dina@smile.test')->firstOrFail()->language);
+    }
 }

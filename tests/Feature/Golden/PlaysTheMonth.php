@@ -232,8 +232,7 @@ trait PlaysTheMonth
 
     protected function doSettings(array $e): void
     {
-        $s = $this->screen('owner', '/settings')['accounting'] ?? [];
-        $this->send($e['who'], 'PATCH', '/settings/accounting', ['vat_rate' => 14, 'wht_sales' => 1, 'wht_purchases' => 1, 'rounding' => $s['rounding'] ?? 'two', 'fiscal_year_start' => 1, 'posting_mode' => 'auto', 'period_lock' => 'monthly', 'extra_currencies' => $e['currencies']]);
+        $this->send($e['who'], 'PATCH', '/settings/accounting', ['vat_rate' => 14, 'wht_sales' => 1, 'wht_purchases' => 1, 'extra_currencies' => $e['currencies']]);
     }
 
     protected function doDoctorTerms(array $e): void
@@ -490,7 +489,7 @@ trait PlaysTheMonth
 
     protected function doExpense(array $e): void
     {
-        $this->send($e['who'], 'POST', '/expenses', ['expense_date' => substr($e['at'], 0, 10), 'category_id' => $this->category($e['category']), 'description' => $e['category'], 'net' => $e['net'], 'vat' => $e['vat'], 'paid_from' => $e['paid_from'], 'drawer' => isset($e['shift']) ? (string) $this->id('shift', $e['shift']) : 'safe', 'branch_id' => $this->places[$e['branch']]->id]);
+        $this->send($e['who'], 'POST', '/expenses', ['expense_date' => substr($e['at'], 0, 10), 'category_id' => $this->category($e['category']), 'description' => $e['category'], 'net' => $e['net'], 'vat' => $e['vat'], 'paid_from' => $e['paid_from'], 'drawer' => isset($e['shift']) ? (string) $this->id('shift', $e['shift']) : 'safe', 'branch_id' => $e['branch'] ? $this->places[$e['branch']]->id : null] + (isset($e['cash_branch']) ? ['cash_branch_id' => $this->places[$e['cash_branch']]->id] : []));
         $this->newest(\App\Models\Expense::class, 'expense', $e['key']);
     }
 
@@ -534,12 +533,23 @@ trait PlaysTheMonth
         $this->send($e['who'], 'POST', '/tax/payments/'.$this->id('tax_payment', $e['key']).'/void', ['reason' => self::WHY]);
     }
 
+    protected function doMoveMoney(array $e): void
+    {
+        $this->send($e['who'], 'POST', '/money', ['kind' => $e['kind'], 'amount' => $e['amount'], 'moved_on' => substr($e['at'], 0, 10), 'place' => $e['place'], 'drawer' => $e['place'] === 'cash' ? 'safe' : null, 'branch_id' => $this->places[$e['branch']]->id]);
+        $this->newest(\App\Models\MoneyMovement::class, 'movement', $e['key']);
+    }
+
+    protected function doVoidMovement(array $e): void
+    {
+        $this->send($e['who'], 'POST', '/money/'.$this->id('movement', $e['key']).'/void', ['reason' => self::WHY]);
+    }
+
     // ── equipment ───────────────────────────────────────────────────────
 
     protected function doAsset(array $e): void
     {
         $this->send($e['who'], 'POST', '/assets', array_filter([
-            'name' => ucfirst($e['key']), 'category' => $e['category'], 'branch_id' => $this->places[$e['branch']]->id, 'purchase_date' => $e['source'] === 'opening' ? '2034-06-01' : substr($e['at'], 0, 10), 'cost' => $e['cost'], 'salvage_value' => $e['salvage'],
+            'name' => ucfirst($e['key']), 'category' => $e['category'], 'branch_id' => $e['branch'] === null ? null : $this->places[$e['branch']]->id, 'purchase_date' => $e['source'] === 'opening' ? '2034-06-01' : substr($e['at'], 0, 10), 'cost' => $e['cost'], 'salvage_value' => $e['salvage'],
             'source' => $e['source'], 'opening_accumulated' => $e['source'] === 'opening' ? $e['accumulated'] : null, 'life_years' => $e['years'], 'start_month' => $e['start'], 'paid_from' => $e['paid_from'], 'funding' => $e['source'] === 'opening' ? null : $e['funding'],
             'down_payment' => $e['down'] ?: null, 'supplier_id' => $e['supplier'] ? $this->id('supplier', $e['supplier']) : null, 'plan' => $e['plan'] ? array_map(fn ($p) => ['mode' => $p[0], 'value' => $p[1], 'due_date' => $p[2]], $e['plan']) : null,
             'lender' => $e['lender'], 'loan_rows' => $e['rows'] ? array_map(fn ($p) => ['due_date' => $p[0], 'principal' => $p[1], 'interest' => $p[2]], $e['rows']) : null,

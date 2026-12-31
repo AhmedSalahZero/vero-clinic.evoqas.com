@@ -10,7 +10,7 @@ import { money } from '@/lib/format';
 import { addMonths, equalLoanRows, equalPlanRows, loanSum, planAmounts } from '@/lib/funding';
 
 // Register an asset (bought now — paid at once, on credit with a payment plan, or through a bank loan — or already owned) or change one.
-const props = defineProps({ a: Object, locked: Boolean, categories: Array, branch_list: Array, suppliers: Array, today: String, this_month: String, currency: String, pinned: { type: Number, default: null } });   // pinned: the only branch this person records for
+const props = defineProps({ a: Object, locked: Boolean, categories: Array, branch_list: Array, suppliers: Array, today: String, this_month: String, currency: String, pinned: { type: Number, default: null }, cash_branch: Number });   // pinned: the only branch this person records for
 const { t, nm } = useT();
 
 const editing = !!props.a;
@@ -20,13 +20,16 @@ const form = useForm({
     name: props.a?.name ?? '', name_ar: props.a?.name_ar ?? '', category: props.a?.category ?? 'medical', serial_no: props.a?.serial_no ?? '', notes: props.a?.notes ?? '', branch_id: props.a ? (props.a.branch_id ?? '') : (props.pinned ?? ''),
     purchase_date: props.a?.purchase_date ?? props.today, cost: props.a?.cost ?? '', salvage_value: props.a?.salvage_value ?? '', source: props.a?.source ?? 'purchase', opening_accumulated: props.a?.opening_accumulated ?? '',
     life_years: props.a ? props.a.life_years : '', start_month: props.a?.start_month ?? nextMonthOf(props.today), paid_from: props.a?.paid_from ?? 'cash',
-    funding: 'paid', down_payment: '', supplier_id: '', lender: '',
+    cash_branch_id: props.cash_branch ?? '', funding: 'paid', down_payment: '', supplier_id: '', lender: '',
 });
 
 // depreciation starts the month AFTER the purchase, until the person chooses another month
 const startTouched = ref(editing);
 watch(() => form.purchase_date, (d) => { if (!startTouched.value && d) form.start_month = nextMonthOf(d); });
 watch(() => form.source, (s) => { if (!startTouched.value) form.start_month = s === 'opening' ? props.this_month : nextMonthOf(form.purchase_date); });
+
+// shared by the branches, but the cash leaves one of them
+const cashOfWhich = computed(() => !editing && props.branch_list.length > 1 && form.branch_id === '' && form.source === 'purchase' && form.paid_from === 'cash' && (form.funding === 'paid' || Number(form.down_payment) > 0));
 
 const plan = reactive([]);                         // rows of the payment plan: { mode: 'percent' | 'amount', value, due_date }
 const loanRows = reactive([]);                     // rows of the loan: { due_date, principal, interest }
@@ -53,7 +56,7 @@ form.transform((d) => {
     const down = d.funding === 'paid' ? 0 : Number(d.down_payment) || 0;
 
     return {
-        ...d, branch_id: d.branch_id || null, cost: d.cost === '' ? null : Number(d.cost), salvage_value: d.salvage_value === '' ? 0 : Number(d.salvage_value),
+        ...d, branch_id: d.branch_id || null, cash_branch_id: cashOfWhich.value ? d.cash_branch_id : null, cost: d.cost === '' ? null : Number(d.cost), salvage_value: d.salvage_value === '' ? 0 : Number(d.salvage_value),
         opening_accumulated: d.source === 'opening' && d.opening_accumulated !== '' ? Number(d.opening_accumulated) : 0, life_years: d.life_years === '' ? null : Number(d.life_years),
         paid_from: d.source === 'purchase' && (d.funding === 'paid' || down > 0) ? d.paid_from : null, start_month: d.start_month || null,
         funding: d.source === 'purchase' ? d.funding : 'paid', down_payment: down, supplier_id: credit && d.supplier_id ? Number(d.supplier_id) : null,
@@ -78,7 +81,7 @@ const err = (k) => form.errors[k];
                 <div class="fld"><label>{{ t('fa_l_name') }}</label><input v-model="form.name" class="inp" name="name" required><div v-if="err('name')" class="err">{{ err('name') }}</div></div>
                 <div class="fld"><label>{{ t('fa_l_name_ar') }}</label><input v-model="form.name_ar" class="inp" name="name_ar" dir="rtl"></div>
                 <div class="fld"><label>{{ t('fa_l_category') }}</label><select v-model="form.category" class="inp" name="category" :disabled="costLocked"><option v-for="c in categories" :key="c" :value="c">{{ t('fa_cat_' + c) }}</option></select></div>
-                <div class="fld"><label>{{ t('fa_l_branch') }}</label><select v-model="form.branch_id" class="inp" name="branch_id"><option v-if="!pinned || (a && a.branch_id === null)" value="">{{ t('fa_shared') }}</option><option v-for="b in (a && a.branch_id === null && pinned ? [] : branch_list)" :key="b.id" :value="b.id">{{ nm(b) }}</option></select></div>
+                <div class="fld"><label>{{ t('fa_l_branch') }}</label><select v-model="form.branch_id" class="inp" name="branch_id"><option v-if="!pinned || (a && a.branch_id === null)" value="">{{ t('fa_shared') }}</option><option v-for="b in (a && a.branch_id === null && pinned ? [] : branch_list)" :key="b.id" :value="b.id">{{ nm(b) }}</option></select><FieldError of="branch_id" /></div>
                 <div class="fld"><label>{{ t('fa_l_serial') }}</label><input v-model="form.serial_no" class="inp" name="serial_no" dir="ltr"></div>
                 <div class="fld"><label>{{ t('fa_l_date') }}</label><input v-model="form.purchase_date" class="inp" name="purchase_date" type="date" dir="ltr" :disabled="costLocked || (termsLocked && !opening)"><div v-if="err('purchase_date')" class="err">{{ err('purchase_date') }}</div></div>
             </div>
@@ -93,7 +96,7 @@ const err = (k) => form.errors[k];
                 <div v-if="opening" class="fld"><label>{{ t('fa_l_opening') }} ({{ currency }})</label><input v-model="form.opening_accumulated" class="inp" name="opening_accumulated" type="number" min="0" step="0.01" dir="ltr" :disabled="termsLocked"><div class="hint">{{ t('fa_h_opening') }}</div></div>
                 <div class="fld"><label>{{ t('fa_l_salvage') }} ({{ currency }})</label><input v-model="form.salvage_value" class="inp" name="salvage_value" type="number" min="0" step="0.01" dir="ltr" :disabled="termsLocked"><div class="hint">{{ t('fa_h_salvage') }}</div><div v-if="err('salvage_value')" class="err">{{ err('salvage_value') }}</div></div>
                 <div class="fld"><label>{{ t('fa_l_life') }}</label><input v-model="form.life_years" class="inp" name="life_years" type="number" min="0.5" max="60" step="0.5" dir="ltr" :disabled="termsLocked"><div v-if="err('life_years')" class="err">{{ err('life_years') }}</div></div>
-                <div class="fld"><label>{{ t('fa_l_start') }}</label><input v-model="form.start_month" class="inp" name="start_month" type="month" dir="ltr" :disabled="termsLocked" @input="startTouched = true"><div class="hint">{{ t('fa_h_start') }}</div></div>
+                <div class="fld"><label>{{ t('fa_l_start') }}</label><input v-model="form.start_month" class="inp" name="start_month" type="month" dir="ltr" :disabled="termsLocked" @input="startTouched = true"><div class="hint">{{ t('fa_h_start') }}</div><FieldError of="start_month" /></div>
                 <div class="fld" style="grid-column:1/-1"><label>{{ t('fa_l_notes') }}</label><textarea v-model="form.notes" class="inp" name="notes" rows="2"></textarea></div>
             </div>
             <div v-if="termsLocked" class="note" style="margin-top:10px" data-locked><Icon name="info" size="sm" /><span>{{ t('fa_locked_note') }}</span></div>
@@ -112,6 +115,8 @@ const err = (k) => form.errors[k];
                 <div v-if="form.funding !== 'paid'" class="fld"><label>{{ t('fa_l_down') }} ({{ currency }})</label><input v-model="form.down_payment" class="inp" name="down_payment" type="number" min="0" step="0.01" dir="ltr"><div class="hint">{{ t('fa_h_down') }}</div><div v-if="err('down_payment')" class="err">{{ err('down_payment') }}</div></div>
                 <div v-if="form.funding === 'paid' || Number(form.down_payment) > 0" class="fld"><label>{{ t('fa_l_paid') }}</label>
                     <select v-model="form.paid_from" class="inp" name="paid_from"><option value="cash">{{ t('fa_paid_cash') }}</option><option value="bank">{{ t('fa_paid_bank') }}</option><option value="owner">{{ t('fa_paid_owner') }}</option></select><div v-if="err('paid_from')" class="err">{{ err('paid_from') }}</div></div>
+                <div v-if="cashOfWhich" class="fld"><label>{{ t('px_f_cash_branch') }}</label>
+                    <select v-model="form.cash_branch_id" class="inp" name="cash_branch_id"><option v-for="b in branch_list" :key="b.id" :value="b.id">{{ nm(b) }}</option></select><div v-if="err('cash_branch_id')" class="err">{{ err('cash_branch_id') }}</div></div>
             </div>
 
             <!-- on credit: a payment plan -->

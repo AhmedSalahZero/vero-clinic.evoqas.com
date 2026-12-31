@@ -544,7 +544,11 @@ class BranchListsTest extends TestCase
         $moves = $this->props($this->managerWithEverything($this->helio), "/invoices/{$first->id}")['billing']['credit_sources'];
         $this->assertEquals([['used', -300, $second->number, 'Maadi'], ['advance', 300, $second->number, 'Maadi'], ['advance', 200, $first->number, 'Maadi']],
             array_map(fn ($m) => [$m['kind'], $m['amount'], $m['reference'], $m['branch']['name']], $moves['rows']));
-        $this->assertSame($moves, $this->props($manager, "/patients/{$patient->id}")['credit']['sources']);
+        $here = $this->props($manager, "/patients/{$patient->id}")['credit']['sources'];
+        $this->assertSame([null, null], array_column($moves['rows'], 'id'));                       // the receipts are of the other branch: no link
+        $this->assertSame(\App\Models\Payment::query()->where('type', 'advance')->latest('id')->pluck('id')->all(), array_column($here['rows'], 'id'));
+        $plain = fn ($sources) => ['rows' => array_map(fn ($m) => array_diff_key($m, ['id' => 1]), $sources['rows'])] + $sources;
+        $this->assertSame($plain($moves), $plain($here));
     }
 
     public function test_the_credit_moves_add_up_to_the_credit(): void

@@ -7,7 +7,7 @@ import { useT } from '@/composables/useT';
 import { money } from '@/lib/format';
 
 const props = defineProps({
-    tab: String, month: String, wht_on: Boolean, currency: String, today: String, vat: Object, wht: Object, filed: Boolean,
+    tab: String, month: String, vat_on: { type: Boolean, default: true }, wht_on: Boolean, currency: String, today: String, vat: Object, wht: Object, filed: Boolean,
     can_file: Boolean, can_pay: Boolean, can_reopen: Boolean, outstanding: Number, payments: Array,
 });
 const { t } = useT();
@@ -26,6 +26,7 @@ const pay = () => pf.post('/tax/payments', { preserveScroll: true, onSuccess: ()
 
 const voiding = ref(null);
 const vf = useForm({ reason: '' });
+const askVoid = (id) => { voiding.value = id; vf.reset(); vf.clearErrors(); };
 const doVoid = () => vf.post(`/tax/payments/${voiding.value}/void`, { preserveScroll: true, onSuccess: () => { voiding.value = null; vf.reset(); } });
 
 const reopening = ref(false);
@@ -42,7 +43,7 @@ const err = () => pf.errors.amount || pf.errors.paid_on || pf.errors.kind;
     </PageHeader>
 
     <div class="chips" style="margin-bottom:12px">
-        <button type="button" class="chip" :class="{ on: tab === 'vat' }" data-test="tx-tab-vat" @click="go({ tab: 'vat' })">{{ t('tx_tab_vat') }}</button>
+        <button v-if="vat_on" type="button" class="chip" :class="{ on: tab === 'vat' }" data-test="tx-tab-vat" @click="go({ tab: 'vat' })">{{ t('tx_tab_vat') }}</button>
         <button v-if="wht_on" type="button" class="chip" :class="{ on: tab === 'wht' }" data-test="tx-tab-wht" @click="go({ tab: 'wht' })">{{ t('tx_tab_wht') }}</button>
     </div>
 
@@ -130,7 +131,7 @@ const err = () => pf.errors.amount || pf.errors.paid_on || pf.errors.kind;
             <td><b dir="ltr">{{ p.number }}</b> <span v-if="p.status === 'voided'" class="bd mute nodot">{{ t('tx_voided') }}</span></td>
             <td dir="ltr">{{ p.date }}</td><td>{{ p.paid_from === 'cash' ? t('tx_from_cash') : t('tx_from_bank') }}</td><td dir="ltr">{{ p.reference }}</td>
             <td class="num" dir="ltr">{{ money(p.amount) }}</td>
-            <td class="num"><button v-if="can_pay && p.status === 'posted'" type="button" class="btn sm line" data-test="tx-void" @click="voiding = p.id">{{ t('tx_void') }}</button></td>
+            <td class="num"><button v-if="can_pay && p.status === 'posted'" type="button" class="btn sm line" data-test="tx-void" @click="askVoid(p.id)">{{ t('tx_void') }}</button></td>
         </tr>
         <tr v-if="!payments.length"><td colspan="6" class="mute" style="text-align:center;padding:24px" data-test="tx-no-payments">{{ t('tx_no_payments') }}</td></tr>
     </tbody></table></div>
@@ -138,7 +139,7 @@ const err = () => pf.errors.amount || pf.errors.paid_on || pf.errors.kind;
     <form v-if="voiding" class="toolbar mt" @submit.prevent="doVoid">
         <input v-model="vf.reason" class="inp" :placeholder="t('tx_void_reason')" :aria-label="t('tx_void_reason')" data-test="tx-void-reason">
         <button class="btn" type="submit" :disabled="vf.reason.trim().length < 3" data-test="tx-void-confirm">{{ t('tx_void_confirm') }}</button>
-        <button class="btn line" type="button" @click="voiding = null">{{ t('tx_cancel') }}</button>
+        <button class="btn line" type="button" @click="askVoid(null)">{{ t('tx_cancel') }}</button>
         <span v-if="vf.errors.reason" class="err">{{ vf.errors.reason }}</span>
     </form>
 </template>

@@ -1,15 +1,15 @@
 {
   "_about": "Agreed business rules for the side menu, written by hand (not copied from the code). For each role: what they MUST see and what they must NEVER see, with every clinic module switched on. If the menu ever drifts from these rules, a test fails.",
-  "super_admin":    { "must_see": ["home", "orgs", "subs", "audit"],                    "never_see": ["patients", "invoices", "journal", "users"] },
-  "owner":          { "must_see": ["home", "patients", "appointments", "queue", "cashier", "pos", "attendance", "opening", "journal", "trial", "users", "roles", "settings", "analysis"], "never_see": ["orgs", "subs", "audit"] },
-  "branch_manager": { "must_see": ["home", "patients", "queue", "cashier", "attendance"], "never_see": ["journal", "users", "orgs"] },
-  "doctor":         { "must_see": ["home", "patients", "appointments", "queue", "lab", "radiology"], "never_see": ["invoices", "journal", "payroll", "users"] },
-  "nurse":          { "must_see": ["home", "patients", "queue", "lab"],                "never_see": ["invoices", "journal", "payroll", "users"] },
-  "receptionist":   { "must_see": ["home", "patients", "appointments", "queue", "invoices", "cashier"], "never_see": ["journal", "ledger", "payroll", "users"] },
-  "cashier":        { "must_see": ["home", "invoices", "cashier", "pos"],              "never_see": ["patients", "journal", "payroll", "users"] },
-  "pharmacist":     { "must_see": ["home", "pos", "items", "purchases"],               "never_see": ["patients", "journal", "payroll", "users"] },
-  "lab_tech":       { "must_see": ["home", "lab", "radiology"],                        "never_see": ["patients", "invoices", "journal", "users"] },
-  "accountant":     { "must_see": ["home", "opening", "journal", "ledger", "trial", "bookscheck", "is", "bs", "periods", "closing", "auditor", "payroll"], "never_see": ["patients", "queue", "users", "orgs"] },
-  "hr_officer":     { "must_see": ["home", "hr", "attendance", "payroll"],             "never_see": ["patients", "journal", "invoices", "users"] },
-  "auditor":        { "must_see": ["home", "journal", "ledger", "trial", "bookscheck", "is", "bs", "periods", "closing", "auditor", "auditlog"], "never_see": ["patients", "invoices", "users", "settings"] }
+  "super_admin":    { "must_see": ["home", "orgs", "subs", "audit"],                    "never_see": ["patients", "invoices", "journal", "users", "money"] },
+  "owner":          { "must_see": ["home", "patients", "appointments", "queue", "cashier", "pos", "attendance", "opening", "journal", "trial", "users", "roles", "settings", "analysis", "money"], "never_see": ["orgs", "subs", "audit"] },
+  "branch_manager": { "must_see": ["home", "patients", "queue", "cashier", "attendance", "money"], "never_see": ["journal", "users", "orgs"] },
+  "doctor":         { "must_see": ["home", "patients", "appointments", "queue", "lab", "radiology"], "never_see": ["invoices", "journal", "payroll", "users", "money"] },
+  "nurse":          { "must_see": ["home", "patients", "queue", "lab"],                "never_see": ["invoices", "journal", "payroll", "users", "money"] },
+  "receptionist":   { "must_see": ["home", "patients", "appointments", "queue", "invoices", "cashier"], "never_see": ["journal", "ledger", "payroll", "users", "money"] },
+  "cashier":        { "must_see": ["home", "invoices", "cashier", "pos"],              "never_see": ["patients", "journal", "payroll", "users", "money"] },
+  "pharmacist":     { "must_see": ["home", "pos", "items", "purchases"],               "never_see": ["patients", "journal", "payroll", "users", "money"] },
+  "lab_tech":       { "must_see": ["home", "lab", "radiology"],                        "never_see": ["patients", "invoices", "journal", "users", "money"] },
+  "accountant":     { "must_see": ["home", "opening", "journal", "ledger", "trial", "bookscheck", "is", "bs", "periods", "closing", "auditor", "payroll", "money"], "never_see": ["patients", "queue", "users", "orgs"] },
+  "hr_officer":     { "must_see": ["home", "hr", "attendance", "payroll"],             "never_see": ["patients", "journal", "invoices", "users", "money"] },
+  "auditor":        { "must_see": ["home", "journal", "ledger", "trial", "bookscheck", "is", "bs", "periods", "closing", "auditor", "auditlog"], "never_see": ["patients", "invoices", "users", "settings", "money"] }
 }

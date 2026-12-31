@@ -25,6 +25,9 @@ class CommissionMathTest extends TestCase
 
             $this->assertEqualsWithDelta($case['ratio'], $got['ratio'], 0.000001, $case['name'].' — share collected');
             $this->assertEqualsWithDelta($case['base'], $got['base'], 0.001, $case['name'].' — base');
+            if (isset($case['counted'])) {
+                $this->assertEqualsWithDelta($case['counted'], $got['counted'], 0.001, $case['name'].' — fees collected');
+            }
             $this->assertEqualsWithDelta($case['commission'], $got['commission'], 0.001, $case['name'].' — commission');
         }
     }

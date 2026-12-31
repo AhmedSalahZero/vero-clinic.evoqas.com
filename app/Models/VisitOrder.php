@@ -10,5 +10,5 @@ class VisitOrder extends Model
 {
     use BelongsToCompany;
 
-    protected $fillable = ['company_id', 'visit_id', 'service_id', 'kind', 'name', 'name_ar'];
+    protected $fillable = ['company_id', 'visit_id', 'service_id', 'kind', 'name', 'name_ar', 'price'];
 }

@@ -811,4 +811,462 @@ class PayrollTest extends TestCase
         $this->assertEqualsWithDelta(1785, -$this->ledger('2210'), 0.001, 'owed to the insurance authority: both shares');
         $this->assertEqualsWithDelta(250, -$this->ledger('2220'), 0.001, 'owed to the tax office');
     }
+
+    // ── the days a person was here ──────────────────────────────────────
+
+    /** Moves "now" to another day; sign in again afterwards. */
+    private function on(string $day): void
+    {
+        \Illuminate\Support\Carbon::setTestNow("{$day} 10:00:00");
+        $this->again();
+    }
+
+    public function test_unpaid_leave_after_the_last_day_is_not_taken_off_the_days_he_worked(): void
+    {
+        $this->on('2026-12-02');
+        $gone   = $this->employee(['name' => 'Mostafa Rizk', 'basic_salary' => 4600, 'status' => 'left', 'end_date' => '2026-11-12']);
+        $across = $this->employee(['name' => 'Across', 'basic_salary' => 4600, 'status' => 'left', 'end_date' => '2026-11-12']);
+        $inside = $this->employee(['name' => 'Inside', 'basic_salary' => 4600, 'status' => 'left', 'end_date' => '2026-11-12']);
+        $this->leaveFor($gone, '2026-11-14', '2026-11-15', ['type' => 'unpaid', 'status' => 'approved', 'days' => 2]);
+        $this->leaveFor($across, '2026-11-11', '2026-11-15', ['type' => 'unpaid', 'status' => 'approved', 'days' => 4]);
+        $this->leaveFor($inside, '2026-11-03', '2026-11-04', ['type' => 'unpaid', 'status' => 'approved', 'days' => 2]);
+        $this->signIn(UserRole::Owner);
+
+        $this->prepare('2026-11')->assertSessionHasNoErrors();
+
+        $run = $this->theRun();
+        $this->assertEquals([0, 1840], [$this->line($run, $gone)->unpaid_days, $this->line($run, $gone)->net], '4600 × 12 ÷ 30');
+        $this->assertEquals([2, 1533.33], [$this->line($run, $across)->unpaid_days, $this->line($run, $across)->net], 'the 11th and the 12th: 1840 − 306.67');
+        $this->assertEquals([2, 1533.33], [$this->line($run, $inside)->unpaid_days, $this->line($run, $inside)->net], 'leave on days he worked is still taken off');
+    }
+
+    public function test_the_time_away_before_coming_back_is_not_paid(): void
+    {
+        $this->on('2026-12-31');
+        $reda = $this->employee(['name' => 'Reda Zaki', 'basic_salary' => 4500, 'status' => 'left', 'end_date' => '2026-11-10']);
+        $same = $this->employee(['name' => 'Same month', 'basic_salary' => 4500, 'status' => 'left', 'end_date' => '2026-12-05']);
+        $this->leaveFor($reda, '2026-12-07', '2026-12-15', ['type' => 'unpaid', 'status' => 'approved', 'days' => 8]);
+        $this->signIn(UserRole::Owner);
+        foreach ([$reda, $same] as $e) {
+            $this->again();
+            $this->post("/employees/{$e->id}/reactivate", ['back_on' => '2026-12-14'])->assertSessionHasNoErrors();
+        }
+
+        $this->prepare('2026-12')->assertSessionHasNoErrors();
+        $run = $this->theRun();
+        $r = $this->line($run, $reda);
+        $this->assertSame([18, 31], [$r->employed_days, $r->month_days]);
+        $this->assertEquals([2612.9, 2], [$r->basic, $r->unpaid_days], '4500 × 18 ÷ 31, and only the 14th and 15th of the leave');
+        $this->assertEquals([23, 3338.71], [$this->line($run, $same)->employed_days, $this->line($run, $same)->net], '5 days and 18 days: 4500 × 23 ÷ 31');
+
+        $this->prepare('2026-11')->assertSessionHasNoErrors();
+        $this->assertEquals([10, 1500], [$this->line($this->theRun(), $reda)->employed_days, $this->line($this->theRun(), $reda)->net], 'the days before he left are still paid');
+    }
+
+    public function test_a_person_away_the_whole_month_is_not_in_it(): void
+    {
+        $this->on('2027-01-10');
+        $reda  = $this->employee(['name' => 'Reda Zaki', 'status' => 'left', 'end_date' => '2026-11-10']);
+        $other = $this->employee(['name' => 'Here all along']);
+        $this->signIn(UserRole::Owner);
+        $this->post("/employees/{$reda->id}/reactivate", ['back_on' => '2027-01-05'])->assertSessionHasNoErrors();
+
+        $this->prepare('2026-12')->assertSessionHasNoErrors();
+
+        $this->assertSame([$other->id], PayrollLine::query()->where('run_id', $this->theRun()->id)->pluck('employee_id')->all());
+    }
+
+    // ── a doctor's fixed monthly amount ─────────────────────────────────
+
+    /** Dr. Hossam: 6,000 a month in his staff file, linked to his login, and these terms on the Doctors page. */
+    private function hossam(array $terms, array $over = []): Employee
+    {
+        $user = $this->makeUser(UserRole::Doctor, $this->company, ['name' => 'Dr. Hossam Refaat']);
+        foreach ($terms as $t) {
+            \App\Models\DoctorContract::create($t + ['company_id' => $this->company->id, 'user_id' => $user->id, 'percent' => null, 'categories' => [], 'in_payroll' => true]);
+        }
+
+        return $this->employee($over + ['name' => 'Dr. Hossam Refaat', 'basic_salary' => 6000, 'user_id' => $user->id, 'branch_id' => $this->branchId()]);
+    }
+
+    public function test_a_doctors_monthly_amount_that_is_ticked_is_in_his_pay_the_books_and_the_payslip(): void
+    {
+        $e = $this->hossam([['starts_on' => '2026-10-01', 'fixed_monthly' => 4800]], ['monthly_income_tax' => 150]);
+        AttendanceMark::create(['company_id' => $this->company->id, 'employee_id' => $e->id, 'work_date' => '2026-10-12', 'status' => 'absent']);
+        $this->signIn(UserRole::Owner);
+        $this->prepare()->assertSessionHasNoErrors();
+        $run = $this->theRun();
+        AttendanceMark::query()->delete();
+        $this->assertEquals([4800, 200, 10600], [$this->line($run, $e)->allowances, $this->line($run, $e)->absence_deduction, $this->line($run, $e)->gross], 'a day absent takes a day of the basic salary only');
+
+        $this->again();
+        $this->post("/payroll/{$run->id}/recalculate")->assertSessionHasNoErrors();
+        $this->postRun($run)->assertSessionHasNoErrors();
+
+        $l = $this->line($run, $e);
+        $this->assertEquals([6000, 4800, 10800, 10650], [$l->basic, $l->allowances, $l->gross, $l->net]);
+        $this->assertSame([['2200', 0.0, 10650.0], ['2220', 0.0, 150.0], ['5200', 10800.0, 0.0]], $this->linesOf($run->refresh()->entry_ids[0]));
+        $this->assertEqualsWithDelta(0, $this->ledger('5100') + $this->ledger('2010'), 0.001, 'nothing in the commissions');
+        $this->assertEqualsWithDelta(0, \App\Services\CommissionService::balance($e->user_id), 0.001);
+        $this->get("/payroll/{$run->id}/slips")->assertInertia(fn (Assert $p) => $p->has('slips.0.items.allowances', 1)->where('slips.0.items.allowances.0.earned', true)
+            ->where('slips.0.items.allowances.0.amount', fn ($v) => abs($v - 4800) < 0.005)->where('slips.0.items.allowances.0.name', trans('ui.pr_monthly_amount', [], 'en'))->where('slips.0.items.allowances.0.name_ar', trans('ui.pr_monthly_amount', [], 'ar')));
+    }
+
+    public function test_a_monthly_amount_that_is_not_ticked_changes_nothing(): void
+    {
+        $e = $this->hossam([['starts_on' => '2026-10-01', 'fixed_monthly' => 4000, 'in_payroll' => false]]);
+        $this->signIn(UserRole::Owner);
+
+        $this->prepare()->assertSessionHasNoErrors();
+
+        $this->assertEquals([0, 6000], [$this->line($this->theRun(), $e)->allowances, $this->line($this->theRun(), $e)->net]);
+        $this->assertSame([], $this->line($this->theRun(), $e)->items['allowances']);
+    }
+
+    public function test_the_monthly_amount_follows_the_terms_of_each_day_and_only_the_days_he_was_here(): void
+    {
+        $this->on('2026-12-02');
+        $two    = $this->hossam([['starts_on' => '2026-10-01', 'fixed_monthly' => 4000], ['starts_on' => '2026-11-16', 'fixed_monthly' => 4800]]);
+        $one    = $this->hossam([['starts_on' => '2026-10-01', 'fixed_monthly' => 4000, 'in_payroll' => false], ['starts_on' => '2026-11-16', 'fixed_monthly' => 4800]]);
+        $joined = $this->hossam([['starts_on' => '2026-01-01', 'fixed_monthly' => 4000]], ['join_date' => '2026-10-18']);
+        $other  = $this->employee(['name' => 'No login', 'basic_salary' => 6000]);
+        $this->signIn(UserRole::Owner);
+
+        $this->prepare('2026-11')->assertSessionHasNoErrors();
+        $run = $this->theRun();
+        $this->assertEquals(4400, $this->line($run, $two)->allowances, '4000 × 15 ÷ 30 + 4800 × 15 ÷ 30');
+        $this->assertEquals(2400, $this->line($run, $one)->allowances, 'only the days of the ticked terms');
+        $this->assertEquals(0, $this->line($run, $other)->allowances);
+
+        $this->prepare('2026-10')->assertSessionHasNoErrors();
+        $l = $this->line($this->theRun(), $joined);
+        $this->assertEquals([2709.68, 1806.45, 4516.13], [$l->basic, $l->allowances, $l->net], '14 of 31 days of 6000 and of 4000');
+    }
+
+    public function test_a_month_in_the_books_does_not_take_a_monthly_amount_added_later(): void
+    {
+        $e = $this->hossam([['starts_on' => '2026-10-01', 'fixed_monthly' => 4000, 'in_payroll' => false]]);
+        $this->signIn(UserRole::Owner);
+        $this->prepare();
+        $run = $this->theRun();
+        $this->postRun($run)->assertSessionHasNoErrors();
+
+        \App\Models\DoctorContract::query()->update(['in_payroll' => true]);
+
+        $this->assertEquals(6000, $this->line($run, $e)->net);
+        $this->assertEqualsWithDelta(6000, $this->ledger('5200'), 0.001);
+        $this->again();
+        $this->post("/payroll/{$run->id}/recalculate")->assertSessionHasErrors('status');
+    }
+
+    // ── a person of no branch ───────────────────────────────────────────
+
+    public function test_a_person_without_a_branch_is_a_cost_of_the_whole_clinic_and_of_no_branch(): void
+    {
+        $heli = Branch::factory()->create(['company_id' => $this->company->id, 'name' => 'Heliopolis', 'code' => 'HELI']);
+        $this->employee(['name' => 'Dr. Tamer Fouad', 'basic_salary' => 7000]);
+        $this->employee(['name' => 'Nurse', 'basic_salary' => 4000, 'branch_id' => $heli->id]);
+        $this->signIn(UserRole::Owner);
+        $this->prepare();
+        $run = $this->theRun();
+        $this->postRun($run)->assertSessionHasNoErrors();
+
+        $byBranch = DB::table('journal_entries')->whereIn('id', $run->refresh()->entry_ids)->get()->keyBy(fn ($e) => $e->branch_id ?? 'none');
+        $this->assertEqualsCanonicalizing(['none', $heli->id], $byBranch->keys()->all());
+        $this->assertSame([['2200', 0.0, 7000.0], ['5200', 7000.0, 0.0]], $this->linesOf($byBranch['none']->id));
+        $cost = fn (?int $branch) => \App\Services\StatementService::income($this->company->id, '2026-10-01', '2026-10-31', $branch)['net_profit'];
+        $this->assertEqualsWithDelta(-11000, $cost(null), 0.001, 'all branches');
+        $this->assertEqualsWithDelta(-4000, $cost($heli->id), 0.001);
+        $this->assertEqualsWithDelta(0, $cost($this->branchId()), 0.001, 'not the branch of the person who pressed');
+
+        $this->fund('bank', 20000);
+        $this->again();
+        $this->post("/payroll/{$run->id}/pay", ['paid_from' => 'bank', 'paid_on' => '2026-11-02'])->assertSessionHasNoErrors();
+        $this->assertEqualsCanonicalizing([$this->branchId(), $heli->id], PayrollPayment::query()->pluck('branch_id')->all(), 'the money still leaves a branch');
+        $this->assertEqualsWithDelta(0, $this->ledger('2200'), 0.001);
+    }
+
+    public function test_the_staff_report_of_one_branch_says_that_a_person_without_a_branch_is_left_out(): void
+    {
+        $heli = Branch::factory()->create(['company_id' => $this->company->id, 'name' => 'Heliopolis', 'code' => 'HELI']);
+        $this->employee(['name' => 'Dr. Tamer Fouad', 'basic_salary' => 7000]);
+        $this->employee(['name' => 'Nurse', 'basic_salary' => 4000, 'branch_id' => $heli->id]);
+        $this->signIn(UserRole::Owner);
+        $this->prepare();
+        $this->postRun($this->theRun())->assertSessionHasNoErrors();
+
+        $url = '/reports/people?from=2026-10-01&to=2026-10-31&branch=';
+        foreach ([[$heli->id, 4000, true], ['all', 11000, false]] as [$branch, $cost, $said]) {
+            $this->again();
+            $report = $this->get($url.$branch)->assertOk()->viewData('page')['props']['report'];
+            $this->assertEquals($cost, collect($report['blocks'][0]['items'])->firstWhere('key', 'payroll_cost')['value']);
+            $this->assertSame($said, $report['one_branch'] ?? false, (string) $branch);
+
+            $file = tempnam(sys_get_temp_dir(), 'rp');
+            file_put_contents($file, $this->get($url.$branch.'&export=xlsx')->assertOk()->getContent());
+            $zip = new \ZipArchive();
+            $this->assertTrue($zip->open($file) === true);
+            $text = implode('', array_map(fn ($i) => $zip->getFromIndex($i), range(0, $zip->numFiles - 1)));
+            unlink($file);
+            $this->assertSame($said, str_contains($text, __('ui.an_people_note')), (string) $branch);
+        }
+    }
+
+    // ── taking a month back ─────────────────────────────────────────────
+
+    private function cancelRun(PayrollRun $run, string $reason = 'Wrong rates')
+    {
+        $this->again();
+
+        return $this->post("/payroll/{$run->id}/cancel", ['reason' => $reason]);
+    }
+
+    /** Debits minus credits on an account between two days. */
+    private function moved(string $code, string $from, string $to): float
+    {
+        return (float) DB::table('journal_lines as l')->join('journal_entries as e', 'e.id', '=', 'l.journal_entry_id')->join('accounts as a', 'a.id', '=', 'l.account_id')
+            ->where('l.company_id', $this->company->id)->where('a.code', $code)->whereBetween('e.date', [$from, $to])->selectRaw('coalesce(sum(l.debit) - sum(l.credit), 0) as b')->value('b');
+    }
+
+    public function test_a_month_cancelled_next_month_and_made_again_counts_once_in_its_own_month(): void
+    {
+        $heli = Branch::factory()->create(['company_id' => $this->company->id, 'name' => 'Heliopolis', 'code' => 'HELI']);
+        $this->sara();
+        $this->employee(['name' => 'Nurse', 'basic_salary' => 4000, 'branch_id' => $heli->id]);
+        $this->signIn(UserRole::Owner);
+        $this->prepare();
+        $first = $this->theRun();
+        $this->postRun($first)->assertSessionHasNoErrors();
+
+        $this->cancelRun($first)->assertSessionHasNoErrors();
+        $this->prepare()->assertSessionHasNoErrors();
+        $this->postRun($this->theRun())->assertSessionHasNoErrors();
+
+        // one month of it: 6600 + 4000 earned, 1125 insurance of the clinic, 5590 + 4000 net, 660 + 1125 insurance, 250 tax, 100 loan
+        foreach (['5200' => 10600, '5210' => 1125, '2200' => -9590, '2210' => -1785, '2220' => -250, '2230' => -100] as $code => $once) {
+            $this->assertEqualsWithDelta($once, $this->moved((string) $code, '2026-10-01', '2026-10-31'), 0.001, "October on {$code}");
+            $this->assertEqualsWithDelta(0, $this->moved((string) $code, '2026-11-01', '2026-11-30'), 0.001, "November on {$code}");
+        }
+        $back = \App\Models\JournalEntry::query()->whereIn('reverses_id', $first->refresh()->entry_ids)->get();
+        $this->assertCount(2, $back);
+        $this->assertSame(['2026-10-31'], $back->map(fn ($e) => $e->date->toDateString())->unique()->all());
+        $this->assertEqualsCanonicalizing([$this->branchId(), $heli->id], $back->pluck('branch_id')->all(), 'each branch gets its own back');
+    }
+
+    public function test_a_month_that_is_closed_cannot_be_taken_back(): void
+    {
+        $this->sara();
+        $this->signIn(UserRole::Owner);
+        $this->prepare();
+        $run = $this->theRun();
+        $this->postRun($run)->assertSessionHasNoErrors();
+        AccountingPeriod::create(['company_id' => $this->company->id, 'year' => 2026, 'month' => 10, 'status' => 'closed']);
+
+        $this->cancelRun($run)->assertSessionHasErrors('reason');
+
+        $this->assertSame('posted', $run->refresh()->status);
+        $this->assertEqualsWithDelta(6600, $this->ledger('5200'), 0.001);
+    }
+
+    public function test_a_cancelled_salary_payment_is_still_dated_the_day_it_is_cancelled(): void
+    {
+        $this->sara();
+        $this->signIn(UserRole::Owner);
+        $this->fund('cash', 20000);
+        $this->prepare();
+        $run = $this->theRun();
+        $this->postRun($run);
+        $this->again();
+        $this->post("/payroll/{$run->id}/pay", ['paid_from' => 'cash', 'paid_on' => '2026-11-01'])->assertSessionHasNoErrors();
+        $p = PayrollPayment::query()->firstOrFail();
+        $this->again();
+        $this->post("/payroll-payments/{$p->id}/void", ['reason' => 'Wrong drawer'])->assertSessionHasNoErrors();
+
+        $this->assertSame('2026-11-02', \App\Models\JournalEntry::query()->where('reverses_id', $p->journal_entry_id)->firstOrFail()->date->toDateString());
+    }
+
+    public function test_a_month_whose_insurance_was_paid_over_cannot_be_taken_back_until_that_payment_is_cancelled(): void
+    {
+        $this->sara();
+        $owner = $this->signIn(UserRole::Owner);
+        $this->fund('bank', 5000);
+        $this->prepare();
+        $run = $this->theRun();
+        $this->postRun($run)->assertSessionHasNoErrors();
+        $paid = \App\Services\MoneyService::record($owner, ['kind' => 'insurance', 'amount' => 1785, 'moved_on' => '2026-11-02', 'place' => 'bank', 'branch_id' => $this->branchId()]);
+
+        $this->cancelRun($run)->assertSessionHasErrors(['reason' => __('ui.mv_already_paid_over')]);
+        $this->assertSame('posted', $run->refresh()->status);
+        $this->assertSame(0, \App\Models\JournalEntry::query()->whereNotNull('reverses_id')->count(), 'nothing is half taken back');
+
+        \App\Services\MoneyService::void($paid, $owner, 'Paid by mistake');
+        $this->cancelRun($run)->assertSessionHasNoErrors();
+        $this->assertSame('cancelled', $run->refresh()->status);
+    }
+
+    public function test_a_month_being_prepared_can_be_dropped_without_touching_the_books(): void
+    {
+        $this->sara();
+        $this->signIn(UserRole::HrOfficer);
+        $this->prepare()->assertSessionHasNoErrors();
+        $run = $this->theRun();
+        $this->prepare()->assertSessionHasErrors(['month' => __('ui.pr_month_draft', ['month' => '2026-10'])]);
+        $this->cancelRun($run)->assertForbidden();
+
+        $this->signIn(UserRole::Accountant);
+        $this->cancelRun($run, '')->assertSessionHasErrors('reason');
+        $this->cancelRun($run, 'Wrong month')->assertSessionHasNoErrors();
+        $this->assertSame(['cancelled', 'Wrong month'], [$run->refresh()->status, $run->cancel_reason]);
+        $this->assertSame(0, DB::table('journal_entries')->where('company_id', $this->company->id)->count());
+        $this->cancelRun($run)->assertSessionHasErrors('reason');                          // twice
+
+        $this->prepare()->assertSessionHasNoErrors();
+        $this->postRun($this->theRun())->assertSessionHasNoErrors();
+        $this->prepare()->assertSessionHasErrors(['month' => __('ui.pr_month_exists', ['month' => '2026-10'])]);
+    }
+
+    public function test_salaries_cannot_be_paid_on_a_day_before_the_payroll(): void
+    {
+        $this->on('2026-10-28');
+        $sara = $this->sara();
+        $this->signIn(UserRole::Owner);
+        $this->fund('bank', 20000);
+        $this->prepare();
+        $run = $this->theRun();
+        $this->postRun($run)->assertSessionHasNoErrors();
+        $pay = function (string $day) use ($run) {
+            $this->again();
+
+            return $this->post("/payroll/{$run->id}/pay", ['paid_from' => 'bank', 'paid_on' => $day]);
+        };
+
+        $pay('2026-10-03')->assertSessionHasErrors(['paid_on' => __('ui.pr_paid_before', ['date' => '2026-10-28'])]);
+        $pay('2026-10-27')->assertSessionHasErrors('paid_on');
+        $this->assertSame(0, PayrollPayment::query()->count());
+        $this->get("/payroll/{$run->id}")->assertInertia(fn (Assert $p) => $p->where('run.entry_date', '2026-10-28'));
+
+        $pay('2026-10-28')->assertSessionHasNoErrors();
+        $this->assertEquals(5590, $this->line($run, $sara)->paid_amount);
+    }
+
+    public function test_an_emptied_pay_rule_is_refused_and_the_rules_stay(): void
+    {
+        $this->signIn(UserRole::Accountant);
+        $before = PayrollService::rules($this->company->refresh());
+
+        foreach (['employee_percent', 'employer_percent', 'divisor', 'hours_per_day', 'overtime_multiplier'] as $box) {
+            $this->again();
+            $this->put('/payroll/rules', array_replace($before, [$box => null]))->assertSessionHasErrors($box);
+        }
+        $this->assertSame($before, PayrollService::rules($this->company->refresh()));
+
+        $this->again();
+        $this->put('/payroll/rules', array_replace($before, ['employee_percent' => 0]))->assertSessionHasNoErrors();
+        $this->assertEquals(0, PayrollService::rules($this->company->refresh())['employee_percent'], 'a typed 0 is a choice');
+    }
+
+    public function test_who_has_no_branch_is_paid_from_the_cash_of_the_branch_that_was_chosen(): void
+    {
+        $heli = Branch::factory()->create(['company_id' => $this->company->id, 'name' => 'Heliopolis', 'code' => 'HELI']);
+        $this->employee(['name' => 'Dr. Tamer Fouad', 'basic_salary' => 7000]);
+        $this->employee(['name' => 'Nurse', 'basic_salary' => 4000, 'branch_id' => $this->branchId()]);
+        $this->signIn(UserRole::Owner);
+        $this->fund('cash', 20000);
+        $this->fund('cash', 9000, $heli->id);
+        $this->prepare();
+        $run = $this->theRun();
+        $this->postRun($run)->assertSessionHasNoErrors();
+        $asked = function () use ($run) {
+            $this->again();
+
+            return array_column(json_decode(json_encode($this->get("/payroll/{$run->id}")->viewData('page')['props']['cash_branches']), true), 'id');
+        };
+        $pay = function (array $over = []) use ($run) {
+            $this->again();
+
+            return $this->post("/payroll/{$run->id}/pay", $over + ['paid_from' => 'cash', 'paid_on' => '2026-11-02']);
+        };
+
+        $this->assertEqualsCanonicalizing([$this->branchId(), $heli->id], $asked());
+        $pay(['cash_branch_id' => 999999])->assertSessionHasErrors('cash_branch_id');
+        $pay(['cash_branch_id' => $heli->id])->assertSessionHasNoErrors();
+
+        $this->assertEquals([$this->branchId() => 4000, $heli->id => 7000], PayrollPayment::query()->pluck('amount', 'branch_id')->all(), 'the nurse is still paid by her own branch');
+        $cash = fn (int $b) => \App\Services\CashBalance::ledger($this->company->id, $b);
+        $this->assertSame([16000.0, 2000.0], [$cash($this->branchId()), $cash($heli->id)]);
+        $this->assertSame([], $asked(), 'nobody without a branch is waiting any more');
+    }
+
+    /** 3,100 a month, last day 10 October, back on the 14th, typed the 20th: paid 2,200, and 600 is missing. October is in the books already. */
+    public function test_a_wrong_return_that_is_put_right_after_the_payroll_says_so_and_keeps_the_leave(): void
+    {
+        $e = $this->employee(['basic_salary' => 3100, 'status' => 'left', 'end_date' => '2026-10-10', 'branch_id' => $this->branchId()]);
+        $this->signIn(UserRole::Owner);
+        $do = function (string $what, array $body) use ($e) {
+            $this->again();
+
+            return $this->post("/employees/{$e->id}/{$what}", $body)->assertSessionHasNoErrors();
+        };
+        $do('reactivate', ['back_on' => '2026-10-20'])->assertSessionHas('success', __('ui.em_rejoined'));
+        $leave = $this->leaveFor($e, '2026-11-15', '2026-11-19', ['status' => 'approved', 'days' => 5]);
+        $this->prepare();
+        $run   = $this->theRun();
+        $made  = __('ui.pr_month_in_draft', ['month' => '2026-10']);
+        $books = __('ui.pr_month_in_books', ['month' => '2026-10']);
+        $do('end', ['end_date' => '2026-10-10'])->assertSessionHas('warning', __('ui.em_return_undone').' '.$made);
+        $do('reactivate', ['back_on' => '2026-10-20'])->assertSessionHas('warning', __('ui.em_rejoined').'. '.$made);
+        $this->postRun($run)->assertSessionHasNoErrors();
+
+        $do('end', ['end_date' => '2026-10-10', 'end_reason' => 'x'])->assertSessionHas('warning', __('ui.em_return_undone').' '.$books);
+        $this->assertDatabaseHas('audit_logs', ['event' => 'employee.left', 'description' => "{$e->code} {$e->name} left on 2026-10-10, the return on 2026-10-20 was taken back"]);
+        $do('reactivate', ['back_on' => '2026-10-14'])->assertSessionHas('warning', __('ui.em_rejoined').'. '.$books);
+        $this->assertSame('approved', $leave->fresh()->status);
+
+        // he really leaves: the leave goes, and October has nothing to do with it
+        $do('end', ['end_date' => '2026-11-02'])->assertSessionHas('success', __('ui.em_left_saved'));
+        $this->assertSame('cancelled', $leave->fresh()->status);
+    }
+
+    public function test_a_branch_that_is_switched_off_is_not_the_one_that_pays(): void
+    {
+        $heli = Branch::factory()->create(['company_id' => $this->company->id, 'name' => 'Heliopolis', 'code' => 'HELI']);
+        Branch::query()->whereKey($this->branchId())->update(['is_active' => false]);
+        $this->employee(['name' => 'Dr. Tamer Fouad', 'basic_salary' => 7000]);
+        $this->signIn(UserRole::Owner);
+        $this->fund('cash', 9000, $heli->id);
+        $this->prepare();
+        $run = $this->theRun();
+        $this->postRun($run)->assertSessionHasNoErrors();
+        $this->again();
+        $page = json_decode(json_encode($this->get("/payroll/{$run->id}")->viewData('page')['props']), true);
+
+        $this->assertSame([[$heli->id], $heli->id], [array_column($page['cash_branches'], 'id'), $page['cash_branch']]);
+    }
+
+    public static function lateReturns(): array
+    {
+        return ['written down late, draft' => [null, false], 'written down late, in the books' => [null, true], 'typed in a later month, draft' => ['2026-11-01', false], 'typed in a later month, in the books' => ['2026-11-01', true]];
+    }
+
+    /** He left on 10 September and came back on 14 October, and the payroll of October was made without him: 18 days are not paid. */
+    #[\PHPUnit\Framework\Attributes\DataProvider('lateReturns')]
+    public function test_a_return_that_a_payroll_left_out_says_which_one(?string $wrong, bool $posted): void
+    {
+        $this->employee(['name' => 'Other', 'basic_salary' => 1000, 'branch_id' => $this->branchId()]);
+        $e = $this->employee(['basic_salary' => 3100, 'status' => 'left', 'end_date' => '2026-09-10', 'branch_id' => $this->branchId()]);
+        $this->signIn(UserRole::Owner);
+        $do = function (string $what, array $body) use ($e) {
+            $this->again();
+
+            return $this->post("/employees/{$e->id}/{$what}", $body)->assertSessionHasNoErrors();
+        };
+        $wrong ? $do('reactivate', ['back_on' => $wrong]) : null;
+        $this->prepare();
+        $run = $this->theRun();
+        $posted ? $this->postRun($run)->assertSessionHasNoErrors() : null;
+        $this->assertSame(0, PayrollLine::query()->where('run_id', $run->id)->where('employee_id', $e->id)->count());
+        $wrong ? $do('end', ['end_date' => '2026-09-10'])->assertSessionHas('success', __('ui.em_return_undone')) : null;
+
+        $do('reactivate', ['back_on' => '2026-10-14'])->assertSessionHas('warning', __('ui.em_rejoined').'. '.__($posted ? 'ui.pr_month_in_books' : 'ui.pr_month_in_draft', ['month' => '2026-10']));
+    }
 }

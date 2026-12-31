@@ -12,11 +12,14 @@ use App\Models\User;
 use App\Rules\Day;
 use App\Services\AttendanceService;
 use App\Services\Audit;
+use App\Services\CommissionService;
 use App\Services\LeaveService;
+use App\Services\PayrollService;
 use App\Support\Branches;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
@@ -129,7 +132,7 @@ class EmployeeController extends Controller
 
         Audit::record('employee.created', "Added employee {$employee->code} {$employee->name}", $employee, ['code' => $employee->code, 'salary' => $employee->basic_salary]);
 
-        return redirect()->route('employees.show', $employee)->with('success', __('ui.em_added', ['code' => $employee->code]));
+        return $this->saved($employee, __('ui.em_added', ['code' => $employee->code]));
     }
 
     public function update(Request $request, Employee $employee): RedirectResponse
@@ -137,6 +140,7 @@ class EmployeeController extends Controller
         $this->mustEdit();
         $data   = $this->validated($request, $employee);
         $before = $employee->basic_salary;
+        $login  = $employee->user;
         $taxBefore = $employee->monthly_income_tax;
         $items = [Arr::pull($data, 'allowances') ?? [], Arr::pull($data, 'deductions') ?? []];
 
@@ -154,7 +158,12 @@ class EmployeeController extends Controller
         }
         Audit::record('employee.updated', "Changed employee {$employee->code} {$employee->name}", $employee, $props);
 
-        return redirect()->route('employees.show', $employee)->with('success', __('ui.em_saved'));
+        // his pay terms add a monthly amount through this file, and it is not linked to them any more
+        if ($login && $employee->isActive() && $employee->user_id !== $login->id && CommissionService::monthlyInSalary($login->id)) {
+            return redirect()->route('employees.show', $employee)->with('warning', __('ui.em_monthly_stops', ['name' => $login->name]));
+        }
+
+        return $this->saved($employee, __('ui.em_saved'));
     }
 
     /** The person has left the clinic: the last day and the reason are kept; waiting and coming leave is cancelled. */
@@ -163,33 +172,58 @@ class EmployeeController extends Controller
         $this->mustEdit();
         abort_unless($employee->isActive(), 422, __('ui.em_already_left'));
 
+        // not before he joined, or before the day he last came back; or the last day he had before that, when that return was typed wrong
+        $from  = max([$employee->join_date->toDateString(), ...array_map(fn ($a) => Carbon::parse($a['to'])->addDay()->toDateString(), $employee->away ?? [])]);
+        $typed = $request->input('end_date');
+        $undo  = is_string($typed) && $typed === $employee->leftBefore();
+        $wrong = $undo ? Carbon::parse(collect($employee->away)->sortBy('from')->last()['to'])->addDay()->toDateString() : null;      // the day he was said to be back
+
         $data = $request->validate([
-            'end_date' => ['required', 'date', new Day, 'after_or_equal:'.$employee->join_date->toDateString(), 'before_or_equal:'.today()->toDateString()],
+            'end_date' => ['required', 'date', new Day, ...($undo ? [] : ['after_or_equal:'.$from]), 'before_or_equal:'.today()->toDateString()],
             'end_reason' => ['nullable', 'string', 'max:255'],
         ]);
 
-        DB::transaction(function () use ($employee, $data) {
-            $employee->update(['status' => 'left', 'end_date' => $data['end_date'], 'end_reason' => $data['end_reason'] ?? null]);
+        DB::transaction(function () use ($employee, $data, $undo) {
+            // the wrong return goes, and "Back at work" records the right day
+            $away = $undo ? collect($employee->away)->sortBy('from')->slice(0, -1)->values()->all() : $employee->away;
+            $employee->update(['status' => 'left', 'end_date' => $data['end_date'], 'end_reason' => $data['end_reason'] ?? null, 'away' => $away ?: null]);
 
-            foreach ($employee->leaves()->whereIn('status', ['pending', 'approved'])->whereDate('ends_on', '>=', today()->toDateString())->get() as $leave) {
+            // he is coming back on another day, so his leave stays
+            foreach ($undo ? [] : $employee->leaves()->whereIn('status', ['pending', 'approved'])->whereDate('ends_on', '>=', today()->toDateString())->get() as $leave) {
                 LeaveService::cancel($leave, auth()->user());
             }
         });
 
-        Audit::record('employee.left', "{$employee->code} {$employee->name} left on {$data['end_date']}", $employee, ['end_date' => $data['end_date'], 'reason' => $data['end_reason'] ?? null]);
+        Audit::record('employee.left', "{$employee->code} {$employee->name} left on {$data['end_date']}".($undo ? ", the return on {$wrong} was taken back" : ''), $employee,
+            ['end_date' => $data['end_date'], 'reason' => $data['end_reason'] ?? null] + ($undo ? ['return_taken_back' => $wrong] : []));
 
-        return back()->with('success', __('ui.em_left_saved'));
+        return $this->afterDays(__($undo ? 'ui.em_return_undone' : 'ui.em_left_saved'), $employee, $wrong ?? Carbon::parse($data['end_date'])->addDay()->toDateString());
     }
 
-    public function reactivate(Employee $employee): RedirectResponse
+    /** The person works here again from a day. The days between are kept: they are not paid and not his in the attendance. */
+    public function reactivate(Request $request, Employee $employee): RedirectResponse
     {
         $this->mustEdit();
         abort_if($employee->isActive(), 422, __('ui.em_not_left'));
 
-        $employee->update(['status' => 'active', 'end_date' => null, 'end_reason' => null]);
-        Audit::record('employee.rejoined', "{$employee->code} {$employee->name} is back", $employee);
+        $last = ($employee->end_date ?? $employee->join_date)->toDateString();
+        $bad  = __('ui.em_back_on_bad', ['date' => $last]);
+        $data = $request->validate(['back_on' => ['required', 'date', new Day, 'after:'.$last, 'before_or_equal:'.today()->toDateString()]],
+            ['back_on.after' => $bad, 'back_on.before_or_equal' => $bad], ['back_on' => __('ui.em_back_on')]);
 
-        return back()->with('success', __('ui.em_rejoined'));
+        $away = ['from' => Carbon::parse($last)->addDay()->toDateString(), 'to' => Carbon::parse($data['back_on'])->subDay()->toDateString()];
+        $employee->update(['status' => 'active', 'end_date' => null, 'end_reason' => null] + ($away['from'] <= $away['to'] ? ['away' => [...($employee->away ?? []), $away]] : []));
+        Audit::record('employee.rejoined', "{$employee->code} {$employee->name} is back", $employee, ['back_on' => $data['back_on'], 'last_day' => $last]);
+
+        return $this->afterDays(__('ui.em_rejoined'), $employee, $data['back_on']);
+    }
+
+    /** What to say when his days with the clinic changed from this day on, and a payroll of those days was already made. */
+    private function afterDays(string $message, Employee $employee, string $from): RedirectResponse
+    {
+        $made = PayrollService::alreadyMade($employee, $from, today()->toDateString(), $employee->isActive());
+
+        return back()->with($made ? 'warning' : 'success', implode(' ', [$made ? rtrim($message, '.').'.' : $message, ...$made]));
     }
 
     // ── documents ───────────────────────────────────────────────────────
@@ -292,9 +326,20 @@ class EmployeeController extends Controller
         $data['insured'] = (bool) ($data['insured'] ?? false);
         $data['monthly_income_tax'] = (float) ($data['monthly_income_tax'] ?? 0);
 
-        $data['branch_id'] = $data['branch_id'] ?? ($employee?->branch_id ?? (Branches::current() ?: Branch::query()->orderBy('id')->value('id')));
+        // "—" is an answer in a clinic with branches: he works in all of them
+        $none = array_key_exists('branch_id', $data) && $data['branch_id'] === null && Branches::pinned() === null && Branch::query()->count() > 1;
+        $data['branch_id'] = $none ? null : ($data['branch_id'] ?? ($employee?->branch_id ?? (Branches::current() ?: Branch::query()->orderBy('id')->value('id'))));
 
         return $data;
+    }
+
+    /** Back to the file, with a word when an allowance pays a doctor what his terms already add to this salary. */
+    private function saved(Employee $employee, string $message): RedirectResponse
+    {
+        $twice = CommissionService::paidTwice($employee);
+
+        return redirect()->route('employees.show', $employee)
+            ->with($twice ? 'warning' : 'success', $twice ? __('ui.em_monthly_twice', ['amount' => number_format((float) $twice->amount, 2)]) : $message);
     }
 
     /** Replace a person's usual allowances and fixed deductions with what the form sent. */
@@ -323,10 +368,13 @@ class EmployeeController extends Controller
         $companyId = auth()->user()->company_id;
         $taken     = Employee::query()->whereNotNull('user_id')->when($employee, fn ($q) => $q->whereKeyNot($employee->id))->pluck('user_id');
 
+        $branches  = Branch::query()->when(Branches::pinned(), fn ($q, $b) => $q->whereKey($b))->orderBy('id')->get(['id', 'name', 'name_ar']);
+
         return Inertia::render('Employees/Form', [
             'e'       => $employee ? $this->detail($employee) + ['basic_salary' => $employee->basic_salary] : null,
             'departments' => Employee::DEPARTMENTS,
-            'branch_list' => Branch::query()->when(Branches::pinned(), fn ($q, $b) => $q->whereKey($b))->orderBy('id')->get(['id', 'name', 'name_ar'])->all(),
+            'branch_list' => $branches->all(),
+            'default_branch' => Branches::current() ?: ($branches->count() === 1 ? $branches->first()->id : null),
             'logins'  => User::query()->where('company_id', $companyId)->where(fn ($q) => $this->logins($q, $employee))->where('role', '!=', 'super_admin')->whereNotIn('id', $taken)->orderBy('name')->get(['id', 'name', 'email', 'role'])->all(),
             'default_annual' => (int) auth()->user()->company->setting('annual_leave_days', 21),
             'currency' => auth()->user()->company->currency,
@@ -348,7 +396,7 @@ class EmployeeController extends Controller
         return $this->row($e, $this->seesSalary()) + [
             'phone' => $e->phone, 'national_id' => $this->mayEdit() ? $e->national_id : null, 'branch_id' => $e->branch_id, 'user_id' => $e->user_id,
             'login' => $e->relationLoaded('user') && $e->user ? ['name' => $e->user->name, 'email' => $e->user->email] : null,
-            'end_date' => $e->end_date?->toDateString(), 'end_reason' => $e->end_reason, 'annual_leave_days' => $e->annual_leave_days, 'notes' => $e->notes,
+            'end_date' => $e->end_date?->toDateString(), 'end_reason' => $e->end_reason, 'left_before' => $e->leftBefore(), 'annual_leave_days' => $e->annual_leave_days, 'notes' => $e->notes,
         ] + ($this->seesSalary() ? [
             'insured' => (bool) $e->insured, 'insurance_salary' => $e->insurance_salary, 'monthly_income_tax' => $e->monthly_income_tax,
             'allowances' => $e->payItems()->where('kind', 'allowance')->get()->map(fn ($i) => ['name' => $i->name, 'name_ar' => $i->name_ar, 'amount' => $i->amount])->values()->all(),

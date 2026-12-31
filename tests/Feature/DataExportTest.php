@@ -182,7 +182,7 @@ class DataExportTest extends TestCase
 
         ['zip' => $zip] = $this->open($this->get('/data-export/download?groups[]=people'));
         $head = $this->csv($zip, 'people/patients.csv')[0];
-        foreach (['allergies', 'blood_group', 'chronic_conditions', 'surgeries', 'family_history'] as $clinical) {
+        foreach (['allergies', 'no_known_allergies', 'blood_group', 'chronic_conditions', 'surgeries', 'family_history'] as $clinical) {
             $this->assertNotContains($clinical, $head);
         }
         $this->assertNotContains('chief_complaint', $this->csv($zip, 'people/visits.csv')[0]);
@@ -193,10 +193,16 @@ class DataExportTest extends TestCase
 
         ['zip' => $zip] = $this->open($this->get('/data-export/download?groups[]=people&groups[]=medical&confirm=1'));
         $this->assertContains('allergies', $this->csv($zip, 'people/patients.csv')[0]);
+        $this->assertContains('no_known_allergies', $this->csv($zip, 'people/patients.csv')[0]);
         $this->assertStringContainsString('Penicillin', $zip->getFromName('people/patients.csv'));
         $this->assertContains('chief_complaint', $this->csv($zip, 'people/visits.csv')[0]);
         $this->assertStringContainsString('INCLUDES medical records', $zip->getFromName('README.txt'));
         $zip->close();
+    }
+
+    public function test_the_money_that_moved_without_a_bill_is_with_the_accounts(): void
+    {
+        $this->assertContains('money_movements', \App\Services\DataExportService::available()['accounting']);
     }
 
     // ── what is asked for, and the record of it ─────────────────────────

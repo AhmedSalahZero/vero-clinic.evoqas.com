@@ -2,7 +2,9 @@
 import { Link } from '@inertiajs/vue3';
 import { money } from '@/lib/format';
 
-defineProps({ rows: Array, compare: Boolean, trace: Boolean, prefix: { type: String, default: 'st' }, priorLabel: String, amountLabel: String, itemLabel: String });
+const props = defineProps({ rows: Array, compare: Boolean, trace: Boolean, days: { type: Object, default: null }, prefix: { type: String, default: 'st' }, priorLabel: String, amountLabel: String, itemLabel: String });
+// the account opens on the days and the branch of the figure that was pressed
+const href = (code) => { const q = new URLSearchParams(props.days ?? {}).toString(); return `/auditor/ledger/${code}${q ? `?${q}` : ''}`; };
 </script>
 
 <template>
@@ -13,7 +15,7 @@ defineProps({ rows: Array, compare: Boolean, trace: Boolean, prefix: { type: Str
                 <tr v-if="r.k === 'head'" class="st-head" :data-test="prefix + '-head'"><td :colspan="compare ? 3 : 2">{{ r.label }}</td></tr>
                 <tr v-else :class="'st-' + r.k" :data-test="prefix + '-' + r.k">
                     <td :class="{ 'st-ind': r.k === 'line' }">
-                        <Link v-if="trace && r.code" :href="`/auditor/ledger/${r.code}`" class="st-link">{{ r.label }}</Link><template v-else>{{ r.label }}</template>
+                        <Link v-if="trace && r.code" :href="href(r.code)" class="st-link">{{ r.label }}</Link><template v-else>{{ r.label }}</template>
                     </td>
                     <td class="num" dir="ltr" :class="{ neg: r.amount < 0 }">{{ r.k === 'pct' ? r.amount + '%' : money(r.amount) }}</td>
                     <td v-if="compare" class="num mute" dir="ltr">{{ r.prior === null || r.prior === undefined ? '' : r.k === 'pct' ? r.prior + '%' : money(r.prior) }}</td>

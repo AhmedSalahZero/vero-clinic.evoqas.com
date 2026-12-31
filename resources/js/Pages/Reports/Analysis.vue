@@ -49,6 +49,7 @@ const print = () => window.print();
         </div>
         <div class="hint" style="margin-top:8px" data-vs>{{ t('an_vs', { from: report.prev.from, to: report.prev.to }) }}</div>
     </div>
+    <p v-if="report.one_branch" class="mute" style="margin-bottom:12px" data-no-branch-note>{{ t('an_people_note') }}</p>
 
     <div class="print-only" style="margin-bottom:10px"><b>{{ t('an_tab_' + report.tab) }}</b> · <span dir="ltr">{{ report.from }} → {{ report.to }}</span></div>
 

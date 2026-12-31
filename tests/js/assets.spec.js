@@ -3,7 +3,8 @@
 // Location: tests/js/assets.spec.js
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { click, ctx, lastCall, mount, pick, reset, submit, type, ui } from './helpers.js';
+import { reactive } from 'vue';
+import { click, ctx, lastCall, mount, pick, reset, submit, tick, type, ui } from './helpers.js';
 import { addMonths, allocate, equalLoanRows, equalRows, loanSum, planAmounts } from '@/lib/funding';
 
 vi.mock('@inertiajs/vue3', async () => (await import('./helpers.js')).inertiaMock());
@@ -85,10 +86,41 @@ describe('the register', () => {
         await click(el.querySelector('[data-act="cancel-run"]'));
         expect(lastCall('/assets/depreciation/9/cancel')).toMatchObject({ method: 'post', data: { reason: 'Wrong month' } });
     });
+
+    it('the reason typed for a run is gone when the box is opened again', async () => {
+        const el = await mount(Index, indexProps({ tab: 'depreciation' }));
+        const ask = el.querySelector('[data-act="ask-cancel"]');
+        await click(ask); await type(el.querySelector('[data-cancel-form] input'), 'Wrong month');
+        await click(ask); await click(ask);
+        expect(el.querySelector('[data-cancel-form] input').value).toBe('');
+        expect(el.querySelector('[data-act="cancel-run"]').disabled).toBe(true);
+    });
 });
 
 describe('the asset form', () => {
     const base = { a: null, locked: false, categories: ['medical', 'furniture'], branch_list: [{ id: 1, name: 'Maadi', name_ar: 'المعادي' }], suppliers: [{ id: 8, name: 'MedSupply', name_ar: null }], today: '2026-11-05', this_month: '2026-11', currency: 'EGP' };
+
+    it('asks which branch pays the cash of a shared asset, and only then', async () => {
+        const el = await mount(Form, { ...base, branch_list: [...base.branch_list, { id: 2, name: 'Dokki', name_ar: null }], cash_branch: 1 });
+        const box = () => el.querySelector('[name="cash_branch_id"]');
+        expect(box().value).toBe('1');
+        await pick(box(), '2');
+        await submit(el.querySelector('form'));
+        expect(lastCall('/assets').data).toMatchObject({ branch_id: null, paid_from: 'cash', cash_branch_id: 2 });
+
+        await pick(el.querySelector('[name="branch_id"]'), '1');
+        expect(box()).toBeFalsy();
+        await submit(el.querySelector('form'));
+        expect(lastCall('/assets').data).toMatchObject({ branch_id: 1, cash_branch_id: null });
+        await pick(el.querySelector('[name="branch_id"]'), '');
+        await click(el.querySelector('[data-funding="credit"]'));
+        expect(box()).toBeFalsy();                                   // nothing is paid now
+        await type(el.querySelector('[name="down_payment"]'), '100');
+        expect(box()).toBeTruthy();
+        await pick(el.querySelector('[name="paid_from"]'), 'owner');
+        expect(box()).toBeFalsy();
+        expect((await mount(Form, { ...base, cash_branch: 1 })).querySelector('[name="cash_branch_id"]')).toBeFalsy();     // one branch
+    });
 
     it('a purchase is sent with its cost, life in years, the start month (the month AFTER the purchase) and what it was paid from', async () => {
         const el = await mount(Form, base);
@@ -128,6 +160,19 @@ describe('the asset form', () => {
         expect(lastCall('/assets/3')).toMatchObject({ method: 'patch', data: { name: 'Renamed' } });
     });
 
+    it('the branch and the start month show why they were refused, and Shared can be chosen', async () => {
+        ctx.errors = { branch_id: 'Pick your branch.', start_month: ui.en.fa_start_before };
+        const two = { ...base, branch_list: [...base.branch_list, { id: 2, name: 'Dokki', name_ar: null }] };
+        const el = await mount(Form, { ...two, a: { ...asset(), name_ar: null, serial_no: null, notes: null, salvage_value: 0, opening_accumulated: 0, source: 'opening', branch_id: 2, paid_from: null } });
+        const branch = el.querySelector('[name="branch_id"]');
+        expect(branch.closest('.fld').textContent).toContain('Pick your branch.');
+        expect(el.querySelector('[name="start_month"]').closest('.fld').textContent).toContain(ui.en.fa_start_before);
+        expect([...branch.options].map((o) => o.textContent)).toEqual([ui.en.fa_shared, 'Maadi', 'Dokki']);
+        branch.value = ''; branch.dispatchEvent(new Event('change', { bubbles: true }));
+        await submit(el.querySelector('form'));
+        expect(lastCall('/assets/3').data.branch_id).toBeNull();
+    });
+
     it('shows what the server refused', async () => {
         ctx.errors = { cost: 'The cost must be more than nothing.' };
         expect((await mount(Form, base)).textContent).toContain('The cost must be more than nothing.');
@@ -154,12 +199,66 @@ describe('one asset', () => {
         expect(lastCall('/assets/3/dispose')).toMatchObject({ method: 'post', data: { method: 'sold', date: '2026-11-05', proceeds: 90000, proceeds_to: 'bank' } });
     });
 
+    it('a shared asset: whose cash takes the money of the sale, and whose cash pays its loan', async () => {
+        const cash_branches = [{ id: 1, name: 'Maadi', name_ar: null }, { id: 2, name: 'Dokki', name_ar: null }];
+        const loan = { id: 1, code: 'LN-0001', lender: 'Bank', principal: 1000, outstanding: 500, status: 'active', cash_branches, cash_branch: 2, installments: [
+            { id: 7, sequence: 1, due_date: '2026-11-01', principal: 500, interest: 0, total: 500, status: 'paid', paid_on: '2026-11-01', paid_from: 'cash', can_void: false },
+            { id: 8, sequence: 2, due_date: '2026-12-01', principal: 500, interest: 0, total: 500, status: 'due', paid_on: null, paid_from: null, can_void: true }] };
+        const el = await mount(Show, props({ cash_branches, cash_branch: 1, funding: { kind: 'loan', down_payment: 0, bill: null, loan } }));
+        const into = () => el.querySelector('[name="cash_branch_id"]'), of = () => el.querySelector('[name="loan_cash_branch_id"]');
+        expect([into(), of()]).toEqual([null, null]);
+        await type(el.querySelector('[name="proceeds"]'), '900');
+        expect(into().value).toBe('1');
+        await pick(into(), '2');
+        await click(el.querySelector('[data-act="dispose"]'));
+        expect(lastCall('/assets/3/dispose').data).toMatchObject({ proceeds_to: 'cash', cash_branch_id: 2 });
+        await pick(el.querySelector('[name="proceeds_to"]'), 'bank');
+        expect(into()).toBeFalsy();
+        await click(el.querySelector('[data-act="dispose"]'));
+        expect(lastCall('/assets/3/dispose').data.cash_branch_id).toBeUndefined();
+
+        await pick(el.querySelector('[data-loan] [name="paid_from"]'), 'cash');
+        expect(of().value).toBe('2');                                                             // the branch that took the loan
+        await pick(of(), '1');
+        await click(el.querySelector('[data-act="pay-installment"]'));
+        expect(lastCall('/loan-installments/8/pay').data).toMatchObject({ paid_from: 'cash', cash_branch_id: 1 });
+        expect(el.querySelector('[data-act="void-installment"]')).toBeFalsy();                    // another branch paid it
+
+        // the branch that took the loan is closed: the only open one is offered, though the sale has nothing to ask
+        const one = await mount(Show, props({ cash_branches: [], cash_branch: 1, funding: { kind: 'loan', down_payment: 0, bill: null, loan: { ...loan, cash_branches: [cash_branches[0]], cash_branch: 1 } } }));
+        await pick(one.querySelector('[data-loan] [name="paid_from"]'), 'cash');
+        expect([...one.querySelector('[name="loan_cash_branch_id"]').options].map((o) => o.textContent)).toEqual(['Maadi']);
+
+        const done = { ...loan, status: 'closed', installments: [loan.installments[0]] };
+        expect((await mount(Show, props({ cash_branches, cash_branch: 1, funding: { kind: 'loan', down_payment: 0, bill: null, loan: done } }))).querySelector('[data-loan] [name="paid_from"]')).toBeFalsy();     // nothing to pay
+    });
+
     it('scrapping sends no money, and selling for nothing sends no destination', async () => {
         const el = await mount(Show, props());
         await click(el.querySelector('[data-method="scrapped"]'));
         expect(el.querySelector('[name="proceeds"]')).toBeFalsy();
         await click(el.querySelector('[data-act="dispose"]'));
         expect(lastCall('/assets/3/dispose').data).toMatchObject({ method: 'scrapped', proceeds: 0, proceeds_to: null });
+    });
+
+    it('an empty price is sent as empty and a typed 0 as 0, and the refusal stands under the price', async () => {
+        ctx.errors = { proceeds: 'The price is required.' };
+        const el = await mount(Show, props());
+        await click(el.querySelector('[data-act="dispose"]'));
+        expect(lastCall('/assets/3/dispose').data).toMatchObject({ method: 'sold', proceeds: null, proceeds_to: null });
+        expect(el.querySelector('[name="proceeds"]').closest('.fld').textContent).toContain('The price is required.');
+        await type(el.querySelector('[name="proceeds"]'), '0');
+        await click(el.querySelector('[data-act="dispose"]'));
+        expect(lastCall('/assets/3/dispose').data).toMatchObject({ method: 'sold', proceeds: 0, proceeds_to: null });
+    });
+
+    it('once it is sold the page stops offering to sell, change or remove it, without loading again', async () => {
+        const p = reactive(props({ locked: false }));
+        const el = await mount(Show, p);
+        expect(el.querySelector('[data-card="dispose"]')).toBeTruthy(); expect(el.querySelector('[data-act="edit"]')).toBeTruthy(); expect(el.querySelector('[data-card="remove"]')).toBeTruthy();
+        Object.assign(p.a, { status: 'disposed', disposed_on: '2026-11-05', disposal_method: 'sold', disposal_proceeds: 90000 }); await tick();
+        expect(el.querySelector('[data-card="dispose"]')).toBeFalsy(); expect(el.querySelector('[data-act="edit"]')).toBeFalsy(); expect(el.querySelector('[data-card="remove"]')).toBeFalsy();
+        expect(el.querySelector('[data-disposed]').textContent).toContain('2026-11-05');
     });
 
     it('removing a mistake is offered only before depreciation, and needs a reason', async () => {
@@ -427,6 +526,16 @@ describe('how an asset was paid for, on its page', () => {
         await type(el.querySelector('[data-void-form] input'), 'Wrong account');
         await click(el.querySelector('[data-act="void-confirm"]'));
         expect(lastCall('/loan-installments/21/void')).toMatchObject({ method: 'post', data: { reason: 'Wrong account' } });
+    });
+
+    it('the reason typed for one repayment does not wait in the box of the next', async () => {
+        const two = loan(true); Object.assign(two.installments[1], { status: 'paid', paid_on: '2027-01-01', paid_from: 'bank' });
+        const el = await mount(Show, show({ kind: 'loan', down_payment: 5000, bill: null, loan: two }));
+        const ask = el.querySelectorAll('[data-act="void-installment"]');
+        await click(ask[0]); await type(el.querySelector('[data-void-form] input'), 'Wrong account');
+        await click(ask[1]);
+        expect(el.querySelector('[data-void-form] input').value).toBe('');
+        expect(el.querySelector('[data-act="void-confirm"]').disabled).toBe(true);
     });
 
     it('a fully repaid loan says so', async () => {

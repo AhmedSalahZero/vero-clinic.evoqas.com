@@ -5,7 +5,12 @@ namespace App\Http\Controllers\App;
 use App\Http\Controllers\Controller;
 use App\Models\Insurer;
 use App\Models\InsurerContract;
+use App\Models\Invoice;
+use App\Models\Patient;
+use App\Models\PatientPayer;
 use App\Services\Audit;
+use App\Support\Branches;
+use App\Support\OneAtATime;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -24,8 +29,12 @@ class InsurerController extends Controller
 
         $insurers = Insurer::query()->withCount(['patients', 'contracts'])->with('contracts')->orderByDesc('is_active')->orderBy('name')->get();
 
+        // what each one still owes, the same figure as the aging tab of the claims
+        $left = 'insurer_share - insurer_credited_amount - insurer_paid_amount - insurer_written_off_amount';
+        $owed = Invoice::query()->inMyBranch()->where('status', 'issued')->whereNotNull('insurer_id')->whereRaw("({$left}) > 0.004")->selectRaw("insurer_id, sum({$left}) as owed")->groupBy('insurer_id')->pluck('owed', 'insurer_id');
+
         return Inertia::render('Insurers/Index', [
-            'insurers' => $insurers->map(function (Insurer $i) use ($today) {
+            'insurers' => $insurers->map(function (Insurer $i) use ($today, $owed) {
                 $contract = $i->contracts->first(fn (InsurerContract $c) => $c->is_active && $c->starts_on->lte($today) && ($c->ends_on === null || $c->ends_on->gte($today)));
 
                 return [
@@ -33,11 +42,12 @@ class InsurerController extends Controller
                     'credit_terms_days' => $i->credit_terms_days, 'credit_limit' => $i->credit_limit === null ? null : (float) $i->credit_limit,
                     'patients' => $i->patients_count, 'contracts' => $i->contracts_count,
                     'copay' => $contract ? (float) $contract->copay_percent : null, 'contract' => $contract?->name,
-                    'outstanding' => 0.0,   // open claims: added with the claims step
+                    'outstanding' => round((float) ($owed[$i->id] ?? 0), 2),
                 ];
             })->values(),
             'currency' => auth()->user()->company->currency,
             'today'    => $today->toDateString(),
+            'one_branch' => Branches::pinned() !== null,      // the credit limit is for the whole clinic, the figure is for one branch only
         ]);
     }
 
@@ -64,9 +74,18 @@ class InsurerController extends Controller
 
     public function update(Request $request, Insurer $insurer): RedirectResponse
     {
-        $insurer->fill($this->validated($request, $insurer));
-        $changed = array_keys($insurer->getDirty());
-        $insurer->save();
+        $data    = $this->validated($request, $insurer);
+        $changed = OneAtATime::run($insurer->company_id, function () use ($insurer, $data) {
+            $changed = array_keys($insurer->fill($data)->getDirty());
+            $insurer->save();
+
+            // the patients of the insurer and their payer periods follow its kind; a period he paid himself does not
+            foreach ([Patient::query(), PatientPayer::query()] as $linked) {
+                $linked->where('insurer_id', $insurer->id)->whereNotIn('payer_type', ['cash', $insurer->type])->update(['payer_type' => $insurer->type]);
+            }
+
+            return $changed;
+        });
 
         if ($changed) {
             Audit::record('insurer.updated', "Updated insurer {$insurer->name} (".implode(', ', $changed).')', $insurer, ['changed' => $changed]);

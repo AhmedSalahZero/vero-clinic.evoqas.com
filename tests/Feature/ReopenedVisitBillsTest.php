@@ -376,4 +376,178 @@ class ReopenedVisitBillsTest extends TestCase
         $this->assertSame('open', $this->visit->fresh()->status);
         $this->assertNotNull($this->visit->fresh()->reopened_services);
     }
+
+    // ── the price the visit shows ──────────────────────────────────────
+
+    public function test_a_bill_takes_the_price_the_visit_shows_and_not_the_new_price_list(): void
+    {
+        $this->lists(1, 2);
+        $this->dressing->update(['price' => 140]);
+        $this->finish();
+
+        // 450 + 2 x 120 = 690, as the visit says
+        $this->assertSame([690.0], $this->totals());
+        $bill = Invoice::query()->firstOrFail();
+        $this->press("/invoices/{$bill->id}/refresh");
+        $this->press("/invoices/{$bill->id}/refresh");
+        $this->assertSame([690.0], $this->totals());
+
+        $this->press("/invoices/{$bill->id}/issue");
+        $entry = $bill->refresh()->entries()->firstOrFail();
+        $this->assertSame([['1100', 690.0, 0.0], ['4010', 0.0, 450.0]], array_slice($this->linesOf($entry->id), 0, 2));
+        $this->assertSame(0.0, round(array_sum(array_map(fn ($l) => $l[1] - $l[2], $this->linesOf($entry->id))), 2));
+    }
+
+    public function test_what_is_added_on_an_opened_visit_is_billed_at_the_price_the_visit_shows(): void
+    {
+        foreach ([false, true] as $issued) {
+            if ($issued) {
+                Invoice::query()->get()->each(fn (Invoice $i) => $i->forceFill(['status' => 'cancelled'])->save());
+                $this->dressing->update(['price' => 120]);
+                $this->visit = $this->openVisit($this->makeUser(UserRole::Doctor, $this->company));
+            }
+            $this->lists(1, 0);
+            $this->finish();
+            $this->bill = Invoice::query()->latest('id')->firstOrFail();
+            $issued && $this->press("/invoices/{$this->bill->id}/issue");
+            $this->reopen();
+            $this->lists(1, 2);
+            $this->dressing->update(['price' => 140]);
+            $this->finish();
+
+            $this->assertSame($issued ? [450.0, 240.0] : [690.0], Invoice::query()->where('status', '!=', 'cancelled')->orderBy('id')->get()->map(fn ($i) => (float) $i->total)->all());
+        }
+    }
+
+    public function test_the_price_of_the_contract_still_wins_over_the_price_of_the_visit(): void
+    {
+        $contract = $this->insurer();
+        \App\Models\ContractService::create(['company_id' => $this->company->id, 'contract_id' => $contract->id, 'service_id' => $this->consult->id, 'price' => 405, 'covered' => true, 'needs_approval' => false]);
+        $this->visit = $this->openVisit($this->makeUser(UserRole::Doctor, $this->company), $this->insuredPatient($contract));
+        $this->lists(1, 2);
+        $this->dressing->update(['price' => 140]);
+        $this->finish();
+
+        // the consultation at the contract price, the dressing is not on the contract: 405 + 2 x 120 = 645, of which 20% is 129
+        $bill = Invoice::query()->firstOrFail();
+        $this->assertEquals([645, 129, 516], [$bill->total, $bill->patient_share, $bill->insurer_share]);
+    }
+
+    public function test_one_service_listed_twice_at_two_prices_keeps_both(): void
+    {
+        foreach ([120, 140] as $i => $price) {
+            \App\Models\VisitService::create(['company_id' => $this->company->id, 'visit_id' => $this->visit->id, 'service_id' => $this->dressing->id, 'name' => 'Dressing', 'quantity' => 1, 'unit_price' => $price, 'sort' => $i]);
+        }
+        $this->finish();
+        $bill = Invoice::query()->firstOrFail();
+        $this->assertEquals(260, $bill->total);
+
+        $row = ['service_id' => $this->dressing->id, 'quantity' => 1];
+        $this->putJson("/invoices/{$bill->id}", ['lines' => [$row, ['quantity' => 2] + $row], 'touched' => ["s{$this->dressing->id}#2.quantity"], 'discount_type' => 'percent', 'discount_value' => 0])->assertOk();
+        $this->assertEquals(400, $bill->fresh()->total);                                               // 120 + 2 x 140
+    }
+
+    // ── the lab starts a test while the desk has the bill open ─────────
+
+    /** What the page of the cashier sends after she changed something: the lines she was given, and which of them she touched. */
+    private function deskSaves(Invoice $bill, array $page, array $touched, array $over = []): void
+    {
+        $lines = array_map(fn ($l) => ['service_id' => $l['service_id'], 'quantity' => $l['quantity'], 'covered' => $l['covered'], 'approval_number' => $l['approval_number']], $page);
+        $this->putJson("/invoices/{$bill->id}", $over + ['lines' => $lines, 'touched' => $touched, 'discount_type' => 'percent', 'discount_value' => 0, 'notes' => 'Call him'])->assertOk();
+    }
+
+    private function page(Invoice $bill): array
+    {
+        $lines = [];
+        $this->get("/invoices/{$bill->id}")->assertOk()->assertInertia(function ($p) use (&$lines) {
+            $lines = $p->toArray()['props']['lines'];
+
+            return $p;
+        });
+
+        return $lines;
+    }
+
+    public function test_a_test_the_lab_starts_while_the_desk_has_the_visit_bill_open_stays_on_it(): void
+    {
+        $cbc = $this->labTest();
+        $this->putJson("/visits/{$this->visit->id}/orders", ['service_ids' => [$cbc->id]])->assertOk();
+        $this->lists(1, 1);
+        $this->finish();
+        $bill = Invoice::query()->firstOrFail();
+        $old = $this->page($bill);
+        $this->assertEquals(570, $bill->total);
+
+        $this->press('/investigations/'.Investigation::query()->firstOrFail()->id.'/start');
+        $this->assertEquals(750, $bill->fresh()->total);
+
+        $this->deskSaves($bill, $old, []);                                                              // only a note
+        $this->assertEquals(750, $bill->fresh()->total);
+
+        $old[1]['quantity'] = 2;                                                                       // another line: 450 + 2 x 120 + 180
+        $this->deskSaves($bill, $old, ["s{$this->dressing->id}.quantity"]);
+        $this->assertEquals(870, $bill->fresh()->total);
+
+        // taken off on purpose, on a page that shows it
+        $now = array_values(array_filter($this->page($bill), fn ($l) => $l['service_id'] !== $cbc->id));
+        $this->deskSaves($bill, $now, array_map(fn ($box) => "s{$cbc->id}.{$box}", ['quantity', 'covered', 'approval_number']));
+        $this->assertEquals(690, $bill->fresh()->total);
+
+        $this->putJson("/invoices/{$bill->id}", ['lines' => [['service_id' => $this->consult->id, 'quantity' => 1]], 'discount_type' => 'percent', 'discount_value' => 0])->assertOk();
+        $this->assertEquals(450, $bill->fresh()->total);                                               // a page opened before the update replaces
+    }
+
+    public function test_a_test_the_lab_starts_while_the_desk_has_the_walk_in_bill_open_stays_on_it(): void
+    {
+        $patient = $this->patient();
+        [$first, $second] = [$this->walkIn($this->labTest(), $patient), $this->walkIn($this->labTest('TSH'), $patient)];
+        $this->press("/investigations/{$first->id}/start");
+        $bill = Invoice::query()->firstOrFail();
+        $old = $this->page($bill);
+        $this->press("/investigations/{$second->id}/start");
+        $this->assertEquals(360, $bill->fresh()->total);
+
+        $this->deskSaves($bill, $old, []);
+        $this->assertEquals(360, $bill->fresh()->total);
+    }
+
+    public function test_an_approval_number_typed_while_the_lab_raises_the_same_line_is_saved_with_the_new_quantity(): void
+    {
+        $cbc = $this->labTest();
+        $contract = $this->insurer();
+        \App\Models\ContractService::create(['company_id' => $this->company->id, 'contract_id' => $contract->id, 'service_id' => $cbc->id, 'price' => null, 'covered' => true, 'needs_approval' => true]);
+        $patient = $this->insuredPatient($contract);
+        [$first, $second] = [$this->walkIn($cbc, $patient), $this->walkIn($cbc, $patient)];
+        $this->press("/investigations/{$first->id}/start");
+        $bill = Invoice::query()->firstOrFail();
+        $old = $this->page($bill);
+        $this->assertEquals(180, $bill->total);
+        $this->press("/investigations/{$second->id}/start");
+
+        $old[0]['approval_number'] = 'AP-7';
+        $this->deskSaves($bill, $old, ["s{$cbc->id}.approval_number"]);
+        $line = $bill->lines()->firstOrFail();
+        $this->assertSame([2, 'AP-7', 360.0], [$line->quantity, $line->approval_number, (float) $bill->fresh()->total]);
+    }
+
+    /** Added and ordered at 180 on a visit whose bill is issued. Two days later the price is 200 and the lab takes the sample. */
+    public function test_a_test_started_after_the_bill_was_issued_takes_the_price_the_visit_shows(): void
+    {
+        $cbc = $this->labTest();
+        $this->billed(1, 0, true);
+        $this->reopen();
+        $this->typeTest($cbc, 1);
+        $this->putJson("/visits/{$this->visit->id}/orders", ['service_ids' => [$cbc->id]])->assertOk();
+        $this->finish();
+        $this->assertSame([450.0], $this->totals());
+
+        \Illuminate\Support\Carbon::setTestNow('2026-11-04 10:00:00');
+        $cbc->update(['price' => 200]);
+        $this->startTest();
+        $this->assertSame([450.0, 180.0], $this->totals());
+
+        // a walk-in for the same test on that day has no visit: the price list, on a bill of its own patient
+        $this->press('/investigations/'.$this->walkIn($cbc)->id.'/start');
+        $this->assertSame([450.0, 180.0, 200.0], $this->totals());
+    }
 }

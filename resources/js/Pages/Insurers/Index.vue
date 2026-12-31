@@ -6,7 +6,7 @@ import Icon from '@/Components/Icon.vue';
 import { useT } from '@/composables/useT';
 import { money } from '@/lib/format';
 
-defineProps({ insurers: Array, currency: String, today: String });
+defineProps({ insurers: Array, currency: String, today: String, one_branch: Boolean });
 const { t, nm } = useT();
 
 const ACC = ['blue', 'teal', 'green', 'violet', 'amber', 'pink'];
@@ -33,7 +33,7 @@ const used = (i) => (i.credit_limit ? Math.min(100, Math.round((i.outstanding / 
                 <dt>{{ t('ins_outstanding') }}</dt><dd dir="ltr"><b>{{ money(i.outstanding) }} {{ currency }}</b></dd>
                 <dt>{{ t('ins_patients') }}</dt><dd>{{ i.patients }}</dd>
             </dl>
-            <template v-if="i.credit_limit"><div class="pbar mt"><i :style="{ width: used(i) + '%' }"></i></div><div class="xs mute mt2">{{ t('ins_credit_used') }}</div></template>
+            <template v-if="i.credit_limit && !one_branch"><div class="pbar mt"><i :style="{ width: used(i) + '%' }"></i></div><div class="xs mute mt2">{{ t('ins_credit_used') }}</div></template>
             <Link :href="`/insurers/${i.id}`" class="btn line sm mt" style="width:100%">{{ t('ins_open') }}</Link>
         </Card>
     </div>

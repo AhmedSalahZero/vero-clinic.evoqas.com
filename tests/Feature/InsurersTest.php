@@ -371,4 +371,110 @@ class InsurersTest extends TestCase
             $this->assertSame($name, collect(\App\Services\ChartOfAccounts::STANDARD)->firstWhere(0, $code)[1]);
         }
     }
+
+    // ── what an insurer still owes ─────────────────────────────────────
+
+    /** An issued bill of this insurer, by its share and what was taken off it. */
+    private function owes(Insurer $insurer, float $share, array $over = []): \App\Models\Invoice
+    {
+        return \App\Models\Invoice::withoutGlobalScopes()->forceCreate(array_merge(['company_id' => $insurer->company_id, 'insurer_id' => $insurer->id, 'status' => 'issued', 'invoice_date' => '2026-10-20', 'currency' => 'EGP', 'exchange_rate' => 1,
+            'total' => $share, 'patient_share' => 0, 'insurer_share' => $share, 'patient_id' => \App\Models\Patient::factory()->create(['company_id' => $insurer->company_id])->id], $over));
+    }
+
+    private function listed(): \Illuminate\Support\Collection
+    {
+        $rows = null;
+        $this->get('/insurers')->assertOk()->assertInertia(function (Assert $p) use (&$rows) {
+            $rows = $p->toArray()['props'];
+
+            return $p;
+        });
+
+        return collect($rows['insurers'])->keyBy('name');
+    }
+
+    public function test_the_list_shows_what_each_insurer_still_owes_as_the_aging_tab_does(): void
+    {
+        $company = $this->company();
+        $owner = $this->makeUser(UserRole::Owner, $company);
+        $nada = Insurer::factory()->create(['company_id' => $company->id, 'name' => 'Al Nada', 'credit_limit' => 1000]);
+        $quiet = Insurer::factory()->create(['company_id' => $company->id, 'name' => 'Quiet']);
+        $this->owes($nada, 612);
+        $this->owes($nada, 350);
+        $this->owes($nada, 500, ['status' => 'draft']);
+        $this->owes($nada, 500, ['status' => 'cancelled']);
+        $this->owes($nada, 400, ['insurer_paid_amount' => 300, 'insurer_written_off_amount' => 100]);
+        $this->owes(Insurer::factory()->create(['company_id' => \App\Models\Company::factory()->create()->id]), 77);
+
+        $this->actingAs($owner);
+        $this->assertEquals([962, 0], [$this->listed()['Al Nada']['outstanding'], $this->listed()['Quiet']['outstanding']]);
+        $this->get('/claims?tab=aging')->assertInertia(fn (Assert $p) => $p->where('aging.total', 962));
+
+        // an opening balance counts, and what was credited does not: 962 + 6,000 + (200 - 50)
+        $this->owes($nada, 6000, ['is_opening' => true, 'patient_id' => null]);
+        $this->owes($nada, 200, ['insurer_credited_amount' => 50]);
+        $this->assertEquals(7112, $this->listed()['Al Nada']['outstanding']);
+    }
+
+    public function test_somebody_of_one_branch_sees_what_his_branch_is_owed_and_no_bar_of_the_whole_limit(): void
+    {
+        $company = $this->company();
+        [$a, $b] = [\App\Models\Branch::create(['company_id' => $company->id, 'name' => 'A', 'code' => 'AA', 'is_active' => true]), \App\Models\Branch::create(['company_id' => $company->id, 'name' => 'B', 'code' => 'BB', 'is_active' => true])];
+        $nada = Insurer::factory()->create(['company_id' => $company->id, 'name' => 'Al Nada', 'credit_limit' => 1000]);
+        $this->owes($nada, 612, ['branch_id' => $a->id]);
+        $this->owes($nada, 350, ['branch_id' => $b->id]);
+
+        $this->actingAs($this->makeUser(UserRole::BranchManager, $company, ['branch_id' => $a->id]));
+        $this->assertEquals(612, $this->listed()['Al Nada']['outstanding']);
+        $this->get('/insurers')->assertInertia(fn (Assert $p) => $p->where('one_branch', true));
+
+        $this->actingAs($this->makeUser(UserRole::Owner, $company));
+        $this->get('/insurers')->assertInertia(fn (Assert $p) => $p->where('one_branch', false));
+    }
+
+    public function test_the_list_of_insurers_asks_the_database_the_same_number_of_times_however_long_it_is(): void
+    {
+        $company = $this->company();
+        $this->actingAs($this->makeUser(UserRole::Owner, $company));
+        $count = function (): int {
+            $n = 0;
+            \Illuminate\Support\Facades\DB::listen(function () use (&$n) { $n++; });
+            $this->get('/insurers')->assertOk();
+
+            return $n;
+        };
+        $this->owes(Insurer::factory()->create(['company_id' => $company->id]), 10);
+        $count();
+        $one = $count();
+        foreach (range(1, 6) as $i) {
+            $this->owes(Insurer::factory()->create(['company_id' => $company->id]), 10);
+        }
+        $this->assertLessThanOrEqual($one, $count());
+    }
+
+    public function test_the_patients_of_an_insurer_follow_its_kind(): void
+    {
+        $company = $this->company();
+        $this->actingAs($this->makeUser(UserRole::Owner, $company));
+        [$nile, $other] = [Insurer::factory()->create(['company_id' => $company->id, 'name' => 'Nile', 'type' => 'insurance']), Insurer::factory()->create(['company_id' => $company->id, 'name' => 'Other', 'type' => 'insurance'])];
+        $linked = function (Insurer $insurer, string $kind) use ($company): array {
+            $p = \App\Models\Patient::factory()->create(['company_id' => $company->id, 'payer_type' => $kind, 'insurer_id' => $insurer->id, 'insurer_name' => 'x']);
+            $cash = \App\Models\PatientPayer::create(['company_id' => $company->id, 'patient_id' => $p->id, 'payer_type' => 'cash', 'starts_on' => '2026-01-01', 'ends_on' => '2026-05-31']);
+            $mine = \App\Models\PatientPayer::create(['company_id' => $company->id, 'patient_id' => $p->id, 'payer_type' => $kind, 'insurer_id' => $insurer->id, 'insurer_name' => 'x', 'member_number' => 'M-1', 'starts_on' => '2026-06-01']);
+
+            return [$p, $cash, $mine];
+        };
+        [$p, $cash, $mine] = $linked($nile, 'insurance');
+        [$q, , $theirs] = $linked($other, 'insurance');
+
+        $this->patch("/insurers/{$nile->id}", $this->insurerData(['name' => 'Nile', 'type' => 'corporate']))->assertSessionHasNoErrors();
+        $this->assertSame(['corporate', 'cash', 'corporate', 'M-1', '2026-06-01'], [$p->fresh()->payer_type, $cash->fresh()->payer_type, $mine->fresh()->payer_type, $mine->fresh()->member_number, $mine->fresh()->starts_on->toDateString()]);
+        $this->assertSame(['insurance', 'insurance'], [$q->fresh()->payer_type, $theirs->fresh()->payer_type]);
+
+        // saving without a change also puts right what was left wrong before
+        $p->forceFill(['payer_type' => 'insurance'])->save();
+        \Illuminate\Support\Facades\Cache::flush();
+        $this->patch("/insurers/{$nile->id}", $this->insurerData(['name' => 'Nile', 'type' => 'corporate']))->assertSessionHasNoErrors();
+        $this->assertSame('corporate', $p->fresh()->payer_type);
+    }
 }

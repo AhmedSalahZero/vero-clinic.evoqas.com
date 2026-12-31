@@ -9,6 +9,7 @@ use App\Models\Patient;
 use App\Models\Service;
 use App\Models\User;
 use App\Models\Visit;
+use App\Models\VisitOrder;
 use App\Models\VisitService;
 use App\Support\OneAtATime;
 
@@ -66,7 +67,8 @@ class InvestigationBilling
 
         $typed || VisitService::create([
             'company_id' => $visit->company_id, 'visit_id' => $visit->id, 'service_id' => $service->id, 'visit_order_id' => $inv->visit_order_id,
-            'name' => $service->name, 'name_ar' => $service->name_ar, 'quantity' => 1, 'unit_price' => $service->price,
+            'name' => $service->name, 'name_ar' => $service->name_ar, 'quantity' => 1,
+            'unit_price' => VisitOrder::query()->whereKey($inv->visit_order_id)->value('price') ?? $service->price,                     // what it cost when the doctor ordered it
             'sort' => ((int) VisitService::withoutGlobalScopes()->where('visit_id', $visit->id)->max('sort')) + 1,
         ]);
 
@@ -130,6 +132,6 @@ class InvestigationBilling
             }
         }
 
-        return InvoiceBuilder::change($invoice, [$service->id => 1]);
+        return InvoiceBuilder::change($invoice, [$service->id => 1], $inv->visit_id);
     }
 }

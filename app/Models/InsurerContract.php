@@ -51,15 +51,15 @@ class InsurerContract extends Model
 
     /**
      * What this contract says about one service: the price to charge, whether it is covered, and whether it needs
-     * the insurer's approval first. Falls back to the standard price and the contract's rule for unlisted services.
+     * the insurer's approval first. Falls back to the standard price (the service's own, unless another is given) and the contract's rule for unlisted services.
      *
      * @return array{price: float, covered: bool, needs_approval: bool, listed: bool}
      */
-    public function termsFor(Service $service, ?ContractService $line = null): array
+    public function termsFor(Service $service, ?ContractService $line = null, ?float $standard = null): array
     {
         $line ??= $this->lines()->where('service_id', $service->id)->first();
 
-        return Coverage::terms((float) $service->price, $line ? [
+        return Coverage::terms($standard ?? (float) $service->price, $line ? [
             'price' => $line->price === null ? null : (float) $line->price, 'covered' => (bool) $line->covered, 'needs_approval' => (bool) $line->needs_approval,
         ] : null, (bool) $this->unlisted_covered);
     }

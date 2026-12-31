@@ -16,9 +16,10 @@ const month = ref(props.suggest);
 const prepare = () => router.post('/payroll', { month: month.value }, { preserveScroll: true });
 
 const r = reactive({ ...props.rules });
+const num = (v) => (v === '' ? null : Number(v));
 const saveRules = () => router.put('/payroll/rules', {
-    employee_percent: Number(r.employee_percent), employer_percent: Number(r.employer_percent), divisor: Number(r.divisor),
-    hours_per_day: Number(r.hours_per_day), overtime_multiplier: Number(r.overtime_multiplier), deduct_late: !!r.deduct_late,
+    employee_percent: num(r.employee_percent), employer_percent: num(r.employer_percent), divisor: num(r.divisor),
+    hours_per_day: num(r.hours_per_day), overtime_multiplier: num(r.overtime_multiplier), deduct_late: !!r.deduct_late,
 }, { preserveScroll: true });
 const BADGE = { draft: 'warn', posted: 'ok', cancelled: 'mute' };
 </script>

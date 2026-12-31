@@ -181,3 +181,15 @@ describe('Arabic', () => {
         expect(/[٠-٩]/.test(waitText(el))).toBe(false);
     });
 });
+
+describe('a doctor on leave', () => {
+    it('the walk-in window starts on a doctor who is here, and says so when the other one is chosen', async () => {
+        const doctors = [{ ...doctor, on_leave: true }, { ...doctor, id: 2, name: 'Dr. Omar', on_leave: false }];
+        await mount(Queue, props([], utc('2026-11-02 12:40:00'), { doctors, prefill: pat(7, 'Salma', 'سلمى') }));
+        const box = document.querySelector('.mdl');
+        const list = [...box.querySelectorAll('select')].find((s) => s.options.length === 2);
+        expect(list.value).toBe('2'); expect(box.querySelector('[data-away]')).toBeNull();
+        await pick(list, '1');
+        expect(box.querySelector('[data-away]').textContent).toBe(ui.en.qu_on_leave);
+    });
+});

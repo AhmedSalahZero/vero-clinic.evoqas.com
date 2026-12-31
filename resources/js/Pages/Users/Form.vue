@@ -11,6 +11,7 @@ import { useT } from '@/composables/useT';
 import { percentOf } from '@/lib/format';
 const props = defineProps({
     user: Object, roles: Array, branch_list: Array, groups: Array, role_defaults: Object, limit: Object, needs_password: Boolean,
+    default_language: { type: String, default: 'en' },
     can_see_patients_roles: { type: Array, default: () => ['owner', 'branch_manager'] },
     doctor: { type: Object, default: null }, leaves: { type: Array, default: () => [] }, slot_choices: { type: Array, default: () => [10, 15, 20, 30, 45, 60] },
 });
@@ -27,7 +28,7 @@ const form = useForm({
     name: props.user?.name ?? '',
     email: props.user?.email ?? '',
     phone: props.user?.phone ?? '',
-    language: props.user?.language ?? 'en',
+    language: props.user?.language ?? props.default_language,
     role: props.user?.role ?? 'receptionist',
     sees_patients: props.user?.sees_patients ?? false,
     branch_id: props.user?.branch_id ?? null,
@@ -60,7 +61,7 @@ const dayError = (i) => form.errors[`doctor.schedule.${i}.to`];
 
 // ── leave (only for a doctor that is already saved) ──
 const lf = useForm({ starts_on: '', ends_on: '', reason: '' });
-const canAddLeave = computed(() => !!props.user && props.user.role === 'doctor');
+const canAddLeave = computed(() => !!props.user && (props.user.role === 'doctor' || props.user.sees_patients));
 const addLeave = () => lf.post(`/users/${props.user.id}/leaves`, { preserveScroll: true, onSuccess: () => lf.reset() });
 const removeLeave = (l) => router.delete(`/users/${props.user.id}/leaves/${l.id}`, { preserveScroll: true });
 const roleLabel = computed(() => { const r = props.roles.find((x) => x.value === form.role); return r ? label(r) : form.role; });
@@ -117,7 +118,7 @@ const submit = () => {
                     <div class="fld"><label>{{ t('language') }}</label>
                         <select v-model="form.language" class="inp"><option value="en">English</option><option value="ar">العربية</option></select></div>
                     <div class="fld"><label>{{ t('branch_col') }}</label>
-                        <select v-model="form.branch_id" class="inp"><option :value="null">{{ t('all_branches') }}</option><option v-for="b in branch_list" :key="b.id" :value="b.id">{{ nm(b) }}</option></select>
+                        <select v-model="form.branch_id" class="inp"><option :value="null">{{ t('all_branches') }}</option><option v-for="b in branch_list" :key="b.id" :value="b.id">{{ nm(b) }}<template v-if="b.is_active === false"> · {{ t('inactive') }}</template></option></select>
                         <div class="hint">{{ t('branch_pin_hint') }}</div>
                         <div v-if="form.errors.branch_id" class="err">{{ form.errors.branch_id }}</div></div>
                 </div>
@@ -188,7 +189,7 @@ const submit = () => {
             <Card v-if="isDoctor" :title="t('ds_leave_card')" :sub="t('ds_leave_sub')" acc="amber">
                 <template v-if="canAddLeave">
                     <div v-for="l in leaves" :key="l.id" class="row" style="padding:8px 0;border-top:1px solid var(--line)">
-                        <div style="flex:1"><span dir="ltr">{{ l.starts_on }} → {{ l.ends_on }}</span><span v-if="l.reason" class="mute"> · {{ l.reason }}</span></div>
+                        <div style="flex:1"><span dir="ltr">{{ l.starts_on }} → {{ l.ends_on }}</span><span v-if="l.reason" class="mute"> · {{ l.reason }}</span> <span v-if="l.booked" class="bd warn nodot" data-booked>{{ t('ds_leave_booked_row', { n: l.booked }) }}</span></div>
                         <button type="button" class="btn ghost xs" @click="removeLeave(l)"><Icon name="trash" size="sm" />{{ t('ds_leave_remove') }}</button>
                     </div>
                     <div v-if="!leaves.length" class="small mute" style="margin-bottom:12px">{{ t('ds_leave_none') }}</div>

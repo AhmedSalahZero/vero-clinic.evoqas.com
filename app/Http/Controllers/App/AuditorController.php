@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\Audit;
 use App\Services\BooksCheck;
 use App\Services\JournalService;
+use App\Support\Branches;
 use App\Support\JournalSources;
 use App\Support\LedgerMath;
 use App\Support\ListExport;
@@ -174,8 +175,13 @@ class AuditorController extends Controller
         $from    = $this->date($request, 'from', today()->startOfYear()->toDateString());
         $to      = $this->date($request, 'to', today()->toDateString());
         $cid     = $this->companyId();
+        $branch  = $request->query('branch') ? Branch::query()->findOrFail((int) $request->query('branch'), ['id', 'name', 'name_ar']) : null;
+        if ($branch) {
+            Branches::assertAllows($branch->id);
+        }
 
-        $lines = fn () => DB::table('journal_lines as l')->join('journal_entries as e', 'e.id', '=', 'l.journal_entry_id')->where('l.company_id', $cid)->where('l.account_id', $account->id);
+        $lines = fn () => DB::table('journal_lines as l')->join('journal_entries as e', 'e.id', '=', 'l.journal_entry_id')->where('l.company_id', $cid)->where('l.account_id', $account->id)
+            ->when($branch, fn ($q) => $q->where('e.branch_id', $branch->id));
 
         $opening = round((float) $lines()->where('e.date', '<', $from)->selectRaw('coalesce(sum(l.debit) - sum(l.credit), 0) as b')->value('b'), 2);
         $rows    = $lines()->whereBetween('e.date', [$from, $to])->orderBy('e.date')->orderBy('e.id')->orderBy('l.id')->limit(self::STATEMENT_LIMIT + 1)
@@ -197,11 +203,11 @@ class AuditorController extends Controller
 
             return ListExport::send($request, 'account-'.$code, $account->code.' · '.($ar && $account->name_ar ? $account->name_ar : $account->name), [$t('au_col_date'), $t('au_col_no'), $t('au_col_note'), $t('au_col_debit'), $t('au_col_credit'), $t('au_col_balance')],
                 array_merge([['', '', $t('au_col_opening'), '', '', ListExport::n($opening)]], array_map(fn ($r) => [Carbon::parse($r['date'])->toDateString(), $r['number'], $r['memo'], ListExport::n($r['debit']), ListExport::n($r['credit']), ListExport::n($r['balance'])], $run['rows'])),
-                ["{$from} → {$to}"], [14, 22, 50, 16, 16, 16]);
+                array_merge(["{$from} → {$to}"], $branch ? [$t('st_branch').': '.($ar && $branch->name_ar ? $branch->name_ar : $branch->name)] : []), [14, 22, 50, 16, 16, 16]);
         }
 
         return Inertia::render('Auditor/Statement', $this->base() + [
-            'account' => $account->only(['code', 'name', 'name_ar', 'type']), 'filters' => ['from' => $from, 'to' => $to],
+            'account' => $account->only(['code', 'name', 'name_ar', 'type']), 'filters' => ['from' => $from, 'to' => $to, 'branch' => $branch?->id], 'branch' => $branch?->only(['name', 'name_ar']),
             'opening' => $opening, 'rows' => $run['rows'], 'closing' => $run['closing'], 'truncated' => $truncated, 'limit' => self::STATEMENT_LIMIT,
         ]);
     }

@@ -26,7 +26,7 @@ const showProps = (over = {}) => ({
     pending: { rows: [{ invoice_id: 11, number: 'INV-2026-11-00004', patient_id: 5, invoice_date: '2026-11-01', base: 500, base_change: 500, cumulative: 200, commission: 200 }], total: 200, base_total: 500 },
     statements: [{ id: 9, number: 'CM-2026-11-00001', status: 'accrued', period_end: '2026-11-02', total: 1000, doctor: { id: 3, name: 'x' } }],
     payments: [{ id: 21, number: 'DP-2026-11-00001', amount: 400, paid_from: 'cash', paid_on: '2026-11-02', reference: null, status: 'posted', void_reason: null }],
-    balance: 600, services, categories: ['cons', 'proc', 'dent', 'derm', 'lab', 'rad', 'vac'], default_categories: ['cons', 'proc', 'dent', 'derm'], today: '2026-11-05', currency: 'EGP', can_manage: true, ...over,
+    balance: 600, services, categories: ['cons', 'proc', 'dent', 'derm', 'lab', 'rad', 'vac'], default_categories: ['cons', 'proc', 'dent', 'derm'], today: '2026-11-05', currency: 'EGP', can_manage: true, can_terms: true, ...over,
 });
 
 describe.each(['en', 'ar'])('the overview in %s', (lang) => {
@@ -50,6 +50,20 @@ describe('the overview', () => {
         const row = el.querySelector('[data-terms]').textContent;
         expect(row).toContain(ui.en.dc_terms_percent.replace(':p', '40'));
         expect(row).toContain(ui.en.dc_terms_fees.replace(':n', '1'));
+    });
+
+    it('what is still to be taken off a doctor is red too', async () => {
+        const p = indexProps(); p.doctors = [{ ...p.doctors[0], balance: 0, waiting: -400 }];
+        const el = await mount(Index, p);
+        expect(el.querySelector('[data-doctor] .neg').textContent).toContain('400');
+    });
+
+    it('a monthly amount says "with the salary" only when it is added to it', async () => {
+        const el = await mount(Index, indexProps({ tab: 'ct', doctors: [doctor({ contract: { ...contract, fixed_monthly: 4000, in_payroll: true } }), doctor({ id: 4, contract: { ...contract, fixed_monthly: 4000, in_payroll: false } })] }));
+        const rows = el.querySelectorAll('[data-terms]');
+        expect(rows[0].textContent).toContain(ui.en.dc_terms_fixed.replace(':amount', '4,000'));
+        expect(rows[1].textContent).toContain(ui.en.dc_terms_fixed_only.replace(':amount', '4,000'));
+        expect(rows[1].textContent).not.toContain(ui.en.dc_terms_fixed.replace(':amount', '4,000'));
     });
 
     it('a doctor with no terms says so', async () => {
@@ -113,6 +127,22 @@ describe('one doctor', () => {
         expect(lastCall('/doctors/3/pay').data.amount).toBe(600);
     });
 
+    it('a doctor without a branch: the cash of which branch is asked, not for the bank and not for a doctor of one branch', async () => {
+        const branches = [{ id: 1, name: 'Maadi', name_ar: null }, { id: 2, name: 'Heliopolis', name_ar: null }];
+        const el = await mount(Show, { ...showProps(), cash_branches: branches, cash_branch: 1 });
+        const box = () => el.querySelector('[name="cash_branch_id"]');
+        expect(box().value).toBe('1');
+        await pick(box(), '2');
+        await click(el.querySelector('[data-act="pay"]'));
+        expect(lastCall('/doctors/3/pay').data).toMatchObject({ paid_from: 'cash', cash_branch_id: 2 });
+        await pick(el.querySelector('select[name="paid_from"]'), 'bank');
+        expect(box()).toBeFalsy();
+        await click(el.querySelector('[data-act="pay"]'));
+        expect(lastCall('/doctors/3/pay').data.cash_branch_id).toBeUndefined();
+
+        expect((await mount(Show, { ...showProps(), cash_branch: 1 })).querySelector('[name="cash_branch_id"]')).toBeFalsy();
+    });
+
     it('when we owe nothing there is no payment form', async () => {
         const el = await mount(Show, showProps({ balance: 0 }));
         expect(el.querySelector('[data-act="pay"]')).toBeFalsy();
@@ -127,6 +157,56 @@ describe('one doctor', () => {
         await type(el.querySelector('[data-void-form] input'), 'Wrong doctor');
         await click(el.querySelector('[data-act="void-confirm"]'));
         expect(lastCall('/doctor-payments/21/void')).toMatchObject({ method: 'post', data: { reason: 'Wrong doctor' } });
+    });
+
+    it('the reason typed for one payment is not in the box of the next one, and the reference is shown', async () => {
+        const payment = (id, reference) => ({ id, number: `DP-${id}`, amount: 400, paid_from: 'bank', paid_on: '2026-11-02', reference, status: 'posted', void_reason: null });
+        const el = await mount(Show, showProps({ payments: [payment(21, 'TRF 88121'), payment(22, null)] }));
+        const rows = el.querySelectorAll('[data-payment]');
+        expect(rows[0].textContent).toContain(`${ui.en.dc_bank_label} · TRF 88121`);
+        expect(rows[1].querySelector('td').textContent.trim().endsWith(ui.en.dc_bank_label)).toBe(true);
+        await click(el.querySelectorAll('[data-act="void"]')[0]);
+        await type(el.querySelector('[data-void-form] input'), 'Paid twice');
+        await click(el.querySelectorAll('[data-act="void"]')[1]);
+        expect(el.querySelector('[data-void-form] input').value).toBe('');
+        expect(el.querySelector('[data-act="void-confirm"]').disabled).toBe(true);
+    });
+
+    it('the earlier terms name the monthly amount, alone and with a percentage', async () => {
+        const only = { ...contract, percent: null, fees_count: 0, fees: [] };
+        const el = await mount(Show, showProps({ history: [{ ...only, id: 3, starts_on: '2026-12-01', fixed_monthly: 4800, in_payroll: true }, { ...only, id: 2, starts_on: '2026-10-01', fixed_monthly: 4000 }, { ...contract, id: 1, fixed_monthly: 500 }] }));
+        const rows = [...el.querySelectorAll('[data-history]')].map((r) => r.lastElementChild.textContent.trim());
+        expect(rows).toEqual([
+            ui.en.dc_terms_fixed.replace(':amount', '4,800'), ui.en.dc_terms_fixed_only.replace(':amount', '4,000'),
+            [ui.en.dc_terms_percent.replace(':p', '40'), ui.en.dc_terms_fees.replace(':n', '1'), ui.en.dc_terms_fixed_only.replace(':amount', '500')].join(' · '),
+        ]);
+    });
+
+    it('the owner or the accountant ticks the monthly amount into the salary; the tick of the terms in force is kept', async () => {
+        const staff = { can_payroll: true, payroll: { linked: true, allowances: [{ name: 'Transport', name_ar: null, amount: 300 }] } };
+        const el = await mount(Show, showProps({ ...staff, contract: { ...contract, fixed_monthly: 4000, in_payroll: true } }));
+        expect(el.querySelector('[name="in_payroll"]').checked).toBe(true);
+        expect(el.querySelector('[data-allowances]').textContent).toContain('Transport');
+        await type(el.querySelector('[name="fixed_monthly"]'), '4800');
+        await click(el.querySelector('[data-act="save-terms"]'));
+        expect(lastCall('/doctors/3/contract').data).toMatchObject({ fixed_monthly: 4800, in_payroll: true });
+        await click(el.querySelector('[name="in_payroll"]'));
+        await click(el.querySelector('[data-act="save-terms"]'));
+        expect(lastCall('/doctors/3/contract').data.in_payroll).toBe(false);
+
+        const loose = await mount(Show, showProps({ can_payroll: true, payroll: { linked: false, allowances: [] } }));
+        expect(loose.querySelector('[name="in_payroll"]').disabled).toBe(true);
+        expect(loose.querySelector('[data-card="terms"]').textContent).toContain(ui.en.dc_in_payroll_no_file);
+    });
+
+    it('a branch manager gets no tick, says nothing about it, and cannot change terms that are in a salary', async () => {
+        const el = await mount(Show, showProps({ can_payroll: false, payroll: null }));
+        expect(el.querySelector('[name="in_payroll"]')).toBeFalsy();
+        await click(el.querySelector('[data-act="save-terms"]'));
+        expect(lastCall('/doctors/3/contract').data).not.toHaveProperty('in_payroll');
+        const locked = await mount(Show, showProps({ can_payroll: false, payroll: null, contract: { ...contract, fixed_monthly: 4000, in_payroll: true } }));
+        expect(locked.querySelector('[data-act="save-terms"]').disabled).toBe(true);
+        expect(locked.querySelector('[data-card="terms"]').textContent).toContain(ui.en.dc_in_payroll_who);
     });
 
     it('a cancelled payment is marked and has no cancel button', async () => {
@@ -159,12 +239,22 @@ describe('one doctor', () => {
         await type(rows[0].querySelector('input'), '120');
         await click(el.querySelector('[data-act="save-terms"]'));
         expect(lastCall('/doctors/3/contract').data.fees).toEqual([{ service_id: 1, fee: 120 }]);
+        await pick(rows[1].querySelector('select'), '7');                                               // a service and no fee: the server says what is missing
+        await click(el.querySelector('[data-act="save-terms"]'));
+        expect(lastCall('/doctors/3/contract').data.fees[1]).toEqual({ service_id: 7, fee: null });
         await click(el.querySelectorAll('[data-act="drop-fee"]')[0]);
         expect(el.querySelectorAll('[data-fee-row]').length).toBe(1);
     });
 
+    it('somebody who is only owed from before is paid and gets no new terms', async () => {
+        const el = await mount(Show, showProps({ can_terms: false }));
+        expect(el.querySelector('[data-act="pay"]')).toBeTruthy();
+        expect(el.querySelector('[data-act="save-terms"]')).toBeFalsy();
+        expect(el.querySelector('[data-card="terms"]').textContent).toContain(ui.en.dc_f_percent);
+    });
+
     it('a person who may only look sees no forms and no buttons', async () => {
-        const el = await mount(Show, showProps({ can_manage: false }));
+        const el = await mount(Show, showProps({ can_manage: false, can_terms: false }));
         for (const a of ['pay', 'save-terms', 'run-one', 'void']) expect(el.querySelector(`[data-act="${a}"]`)).toBeFalsy();
     });
 
@@ -188,6 +278,13 @@ describe('the printed statement', () => {
         expect(el.querySelectorAll('[data-line]').length).toBe(2);
         expect(el.querySelector('[data-total]').textContent).toBe('280');
         expect(el.textContent).toContain(ui.en.dc_stmt_period.replace(':from', '2026-11-03').replace(':to', '2026-11-30'));
+    });
+
+    it('an old line that kept no fees collected shows a dash, a line that lost everything shows 0', async () => {
+        const row = (over) => ({ id: 1, invoice_id: 11, number: 'INV-1', date: '2026-11-01', patient: { id: 5, code: 'P-1', name: 'Mona', name_ar: null }, base: 0, commission: 500, ...over });
+        const el = await mount(Statement, props({ lines: [row(), row({ id: 2, commission: -500 })] }));
+        const cells = [...el.querySelectorAll('[data-line]')].map((r) => r.children[2].textContent);
+        expect(cells).toEqual(['—', '0']);
     });
 
     it('the first statement of a doctor reads "everything up to"', async () => {

@@ -1,5 +1,5 @@
 <script setup>
-import { computed, reactive } from 'vue';
+import { computed, nextTick, reactive, watch } from 'vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import PageHeader from '@/Components/PageHeader.vue';
 import Card from '@/Components/Card.vue';
@@ -7,6 +7,7 @@ import FieldError from '@/Components/FieldError.vue';
 import Icon from '@/Components/Icon.vue';
 import Person from '@/Components/Person.vue';
 import { useT } from '@/composables/useT';
+import { listChanges } from '@/lib/listChanges';
 import { resultFlag } from '@/lib/resultFlags';
 
 // One lab request (type the results) or one scan (write the report). Same screen for both.
@@ -19,32 +20,70 @@ const finished = computed(() => props.inv.status === props.steps[2]);
 const stepIndex = computed(() => props.steps.indexOf(props.inv.status));
 const errors = computed(() => page.props.errors ?? {});
 
-const form = reactive({
+const fresh = () => ({
     values: Object.fromEntries(props.inv.results.map((r) => [r.id, r.value ?? ''])),
     comment: props.inv.comment ?? '', findings: props.inv.findings ?? '', impression: props.inv.impression ?? '',
     external: !!props.inv.external, supplier_id: props.inv.supplier?.id ?? '', external_cost: props.inv.external_cost ?? '', external_ref: props.inv.external_ref ?? '',
 });
+const form = reactive(fresh());
+
+/* Two people may have the same request open: only what was changed here is written, and `was` says what it held before. The outside lab is one group.
+   A box somebody else changed too is refused once: their text is shown, then the next save is made knowing it. */
+const TEXTS = ['comment', 'findings', 'impression'];
+const OUTSIDE = ['external', 'supplier_id', 'external_cost', 'external_ref'];
+const rows = (d) => ({ ...Object.fromEntries(Object.entries(d.values).map(([id, v]) => [`values.${id}`, v])), ...Object.fromEntries(TEXTS.map((k) => [k, d[k]])), outside: OUTSIDE.map((k) => d[k]) });
+const put = (d, key) => {
+    if (key === 'outside') OUTSIDE.forEach((k) => (form[k] = d[k]));
+    else if (key.startsWith('values.')) form.values[key.slice(7)] = d.values[key.slice(7)];
+    else form[key] = d[key];
+};
+const list = listChanges(rows(form));
+const theirs = reactive({});
+let sent = {};
+const same = (a, b) => JSON.stringify([a ?? ''].flat().map((v) => String(v ?? '').trim())) === JSON.stringify([b ?? ''].flat().map((v) => String(v ?? '').trim()));       // the server drops the spaces at the ends
+const was = () => {
+    const base = list.accepted(); const now = rows(form); const keys = list.touched(now);
+    sent = Object.fromEntries(keys.map((k) => [k, now[k]]));
+    return { values: Object.fromEntries(keys.filter((k) => k.startsWith('values.')).map((k) => [k.slice(7), base[k]])), ...Object.fromEntries(keys.filter((k) => TEXTS.includes(k)).map((k) => [k, base[k]])), ...(keys.includes('outside') ? { outside: true } : {}) };
+};
+// what the others saved meanwhile comes into the boxes that were not touched here
+watch(() => props.inv, () => {
+    const now = fresh(); const next = rows(now); const base = list.accepted(); const mine = rows(form);
+    Object.keys(next).filter((k) => JSON.stringify(mine[k] ?? '') === JSON.stringify(base[k] ?? '')).forEach((k) => { put(now, k); base[k] = next[k]; });
+    list.saved(base);
+});
+const answered = {
+    preserveScroll: true,
+    onSuccess: () => { list.saved({ ...list.accepted(), ...sent }); Object.keys(theirs).forEach((k) => delete theirs[k]); },
+    onError: async (refused) => {
+        await nextTick();                                              // the page shows what the server holds now
+        const now = fresh(); const next = rows(now); const base = list.accepted();
+        Object.keys(sent).filter((k) => same(next[k], sent[k])).forEach((k) => { base[k] = next[k]; });       // kept with the refusal: what is there now is ours
+        (refused.clash ?? '').split(',').filter((k) => k in next).forEach((k) => { base[k] = next[k]; if (TEXTS.includes(k)) theirs[k] = next[k] || '—'; });
+        list.saved(base);
+    },
+};
 
 const payload = () => ({
     values: { ...form.values }, comment: form.comment, findings: form.findings, impression: form.impression,
     external: form.external, supplier_id: form.external && form.supplier_id ? Number(form.supplier_id) : null,
-    external_cost: form.external && form.external_cost !== '' ? Number(form.external_cost) : null, external_ref: form.external ? form.external_ref : null,
+    external_cost: form.external && form.external_cost !== '' ? Number(form.external_cost) : null, external_ref: form.external ? form.external_ref : null, was: was(),
 });
 
 const url = (suffix = '') => `/investigations/${props.inv.id}${suffix}`;
-const save = () => router.put(url(), payload(), { preserveScroll: true });
-const release = () => router.post(url('/release'), payload(), { preserveScroll: true });
+const save = () => router.put(url(), payload(), answered);
+const release = () => router.post(url('/release'), payload(), answered);
 const start = () => router.post(url('/start'), {}, { preserveScroll: true });
 const reopen = () => router.post(url('/reopen'), {}, { preserveScroll: true });
 const remove = () => { if (window.confirm(t('lx_remove_confirm'))) router.delete(url()); };
 const attach = (e) => { const file = e.target.files?.[0]; if (file) router.post(url('/files'), { file }, { forceFormData: true, preserveScroll: true }); e.target.value = ''; };
-const dropFile = (f) => router.delete(url(`/files/${f.id}`), { preserveScroll: true });
+const dropFile = (f) => window.confirm(t('pt_doc_confirm', { name: f.name })) && router.delete(url(`/files/${f.id}`), { preserveScroll: true });
 
 // the mark shown next to a result: live while typing, from the server once finished
 const markOf = (r) => (props.can_write ? resultFlag(form.values[r.id], r.ref_low, r.ref_high) : r.flag);
 const MARK = { high: ['bad', 'lx_flag_high'], low: ['warn', 'lx_flag_low'], normal: ['ok', 'lx_flag_normal'] };
 const before = (r) => props.previous?.values?.[r.name] ?? null;
-const billed = computed(() => props.inv.bill);
+const billed = computed(() => (props.inv.bill && !props.inv.bill.cancelled ? props.inv.bill : null));        // a cancelled bill asks for the cost again
 const BADGE = { requested: 'warn', sample: 'info', scanned: 'info', released: 'ok', reported: 'ok' };
 </script>
 
@@ -80,7 +119,7 @@ const BADGE = { requested: 'warn', sample: 'info', scanned: 'info', released: 'o
                             <tr v-for="r in inv.results" :key="r.id">
                                 <td class="b">{{ nm(r) }}</td>
                                 <td><input v-if="can_write" v-model="form.values[r.id]" class="inp sm" style="min-width:90px" :name="`value-${r.id}`" :placeholder="t('lx_result_ph')" :aria-label="t('lx_result_ph')" dir="ltr" autocomplete="off">
-                                    <b v-else dir="ltr">{{ r.value ?? '—' }}</b></td>
+                                    <b v-else dir="ltr">{{ r.value ?? '—' }}</b><FieldError :of="`values.${r.id}`" /></td>
                                 <td dir="ltr">{{ r.unit || '' }}</td>
                                 <td dir="ltr">{{ r.range }}</td>
                                 <td><span v-if="markOf(r)" class="bd" :class="MARK[markOf(r)][0]" :data-flag="markOf(r)">{{ t(MARK[markOf(r)][1]) }}</span></td>
@@ -98,16 +137,19 @@ const BADGE = { requested: 'warn', sample: 'info', scanned: 'info', released: 'o
                 <div class="form" style="grid-template-columns:1fr">
                     <div class="fld"><label>{{ t('lx_findings') }}</label>
                         <textarea v-if="can_write" v-model="form.findings" class="inp" name="findings" rows="7" :placeholder="t('lx_findings_ph')" :aria-label="t('lx_findings_ph')"></textarea>
-                        <div v-else style="white-space:pre-wrap">{{ inv.findings }}</div></div>
+                        <div v-if="theirs.findings" class="note" role="status" data-theirs="findings"><Icon name="info" size="sm" /><div style="flex:1;min-width:0">{{ t('lx_wrote_meanwhile') }}<div class="b" dir="auto" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:4px">{{ theirs.findings }}</div></div><button type="button" class="ib" :aria-label="t('close')" @click="delete theirs.findings"><Icon name="x" size="sm" /></button></div>
+                        <div v-if="!can_write" style="white-space:pre-wrap">{{ inv.findings }}</div></div>
                     <div class="fld"><label>{{ t('lx_impression') }}</label>
                         <textarea v-if="can_write" v-model="form.impression" class="inp" name="impression" rows="4" :placeholder="t('lx_impression_ph')" :aria-label="t('lx_impression_ph')"></textarea>
-                        <div v-else style="white-space:pre-wrap">{{ inv.impression }}</div><FieldError of="impression" /></div>
+                        <div v-if="theirs.impression" class="note" role="status" data-theirs="impression"><Icon name="info" size="sm" /><div style="flex:1;min-width:0">{{ t('lx_wrote_meanwhile') }}<div class="b" dir="auto" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:4px">{{ theirs.impression }}</div></div><button type="button" class="ib" :aria-label="t('close')" @click="delete theirs.impression"><Icon name="x" size="sm" /></button></div>
+                        <div v-if="!can_write" style="white-space:pre-wrap">{{ inv.impression }}</div><FieldError of="impression" /></div>
                 </div>
             </Card>
 
             <Card v-if="can_write || inv.comment" :title="t('lx_comment')" acc="blue">
                 <textarea v-if="can_write" v-model="form.comment" class="inp" name="comment" :aria-label="t('lx_comment')" rows="3"></textarea>
-                <div v-else style="white-space:pre-wrap">{{ inv.comment }}</div>
+                        <div v-if="theirs.comment" class="note" role="status" data-theirs="comment"><Icon name="info" size="sm" /><div style="flex:1;min-width:0">{{ t('lx_wrote_meanwhile') }}<div class="b" dir="auto" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:4px">{{ theirs.comment }}</div></div><button type="button" class="ib" :aria-label="t('close')" @click="delete theirs.comment"><Icon name="x" size="sm" /></button></div>
+                <div v-if="!can_write" style="white-space:pre-wrap">{{ inv.comment }}</div>
             </Card>
 
             <Card :title="t('lx_files')" acc="blue">
@@ -162,6 +204,7 @@ const BADGE = { requested: 'warn', sample: 'info', scanned: 'info', released: 'o
                     <dt>{{ t('lx_outside_cost') }}</dt><dd dir="ltr">{{ inv.external_cost ?? '—' }}</dd>
                     <template v-if="inv.external_ref"><dt>{{ t('lx_outside_ref') }}</dt><dd dir="ltr">{{ inv.external_ref }}</dd></template>
                 </dl>
+                <div v-if="inv.bill?.cancelled && can_write" class="note" style="margin-top:10px" data-bill-cancelled><Icon name="info" size="sm" /><span>{{ t('lx_outside_cancelled', { number: inv.bill.number }) }}</span></div>
                 <div v-if="billed" class="hint" style="margin-top:10px">{{ t('lx_outside_billed', { number: billed.number }) }}</div>
             </Card>
 

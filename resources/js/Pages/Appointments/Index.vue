@@ -17,7 +17,13 @@ const props = defineProps({
 });
 const { t, tt, nm, pn, isAr } = useT();
 
-const HOUR_PX = 64;
+// An hour is 64 px. Short appointments in a row need more, or their cards cover each other: 25 px from one start to the next. A no-show keeps its card but asks for no room.
+const hourPx = computed(() => {
+    const starts = {};
+    for (const a of props.appointments.filter((x) => x.status !== 'noshow')) (starts[a.doctor_id] ??= []).push(mins(a.time));
+    const steps = Object.values(starts).flatMap((s) => s.sort((x, y) => x - y).slice(1).map((m, k) => m - s[k])).filter((n) => n >= 5 && n < 20);
+    return steps.length ? (25 * 60) / Math.min(...steps) : 64;
+});
 const hourList = computed(() => Array.from({ length: Math.max(1, props.hours.to - props.hours.from) }, (_, k) => props.hours.from + k));
 const pad = (n) => String(n).padStart(2, '0');
 const mins = (hhmm) => { const [h, m] = hhmm.split(':').map(Number); return h * 60 + m; };
@@ -36,8 +42,22 @@ const isToday = computed(() => props.date === props.today);
 const initials = (name) => (name || '?').replace(/^(Dr\.|د\.)\s*/, '').split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
 const apps = (d, h) => props.appointments.filter((a) => a.doctor_id === d.id && Number(a.time.slice(0, 2)) === h);
 const isOff = (d, h) => !d.windows.some(([a, b]) => mins(a) < (h + 1) * 60 && mins(b) > h * 60);
+// the part of a working hour that is not worked: a short break, or a day that starts at half past
+const gaps = (d, h) => {
+    const out = [];
+    let at = h * 60;
+    for (const [a, b] of d.windows.map((w) => w.map(mins)).filter(([a, b]) => a < (h + 1) * 60 && b > h * 60)) {
+        if (a > at) out.push([at, a]);
+        at = b;
+    }
+    if (at < (h + 1) * 60) out.push([at, (h + 1) * 60]);
+    return out.map(([a, b]) => ({ top: `${((a - h * 60) / 60) * hourPx.value}px`, height: `${((b - a) / 60) * hourPx.value}px` }));
+};
 const color = (a, d) => (a.status === 'noshow' ? 'var(--red)' : a.status === 'done' ? 'var(--green)' : a.status === 'inconsult' ? 'var(--violet)' : `var(--${d.color})`);
-const style = (a, d) => ({ '--c': color(a, d), top: `${(Number(a.time.slice(3)) / 60) * HOUR_PX + 1}px`, height: `${Math.max(22, (a.duration / 60) * HOUR_PX - 3)}px` });
+const style = (a, d) => {
+    const height = Math.max(22, (a.duration / 60) * hourPx.value - 3);
+    return { '--c': color(a, d), top: `${(Number(a.time.slice(3)) / 60) * hourPx.value + 1}px`, height: `${height}px`, ...(height < 30 ? { paddingBlock: 0 } : {}) };   // one line of text needs the whole of a short card
+};
 const docOf = (id) => props.doctors.find((d) => d.id === id);
 
 // The red "now" line, only on today.
@@ -47,7 +67,7 @@ let clockTimer;
 onMounted(() => { tick(); clockTimer = setInterval(tick, 60000); });
 onBeforeUnmount(() => clearInterval(clockTimer));
 const nowHour = computed(() => (isToday.value ? Math.floor(nowMin.value / 60) : -1));
-const nowTop = computed(() => `${((nowMin.value % 60) / 60) * HOUR_PX}px`);
+const nowTop = computed(() => `${((nowMin.value % 60) / 60) * hourPx.value}px`);
 
 // ── booking and changing ──
 const booking = ref(null);   // the object the modal starts from, or null when closed
@@ -57,10 +77,10 @@ const openBook = (extra = {}) => { booking.value = blank(extra); };
 const bookable = computed(() => props.doctors.filter((d) => d.bookable !== false));
 const slotClick = (d, h) => {
     if (isOff(d, h) || d.bookable === false) return;
-    const first = d.windows.map(([a]) => mins(a)).filter((m) => m >= h * 60 && m < (h + 1) * 60).sort((x, y) => x - y)[0];
-    openBook({ doctor_id: d.id, time: clock(first ?? h * 60) });
+    const first = Math.min(...d.windows.filter(([, b]) => mins(b) > h * 60).map(([a]) => Math.max(mins(a), h * 60)));
+    openBook({ doctor_id: d.id, time: clock(first) });
 };
-const editAppointment = (a) => { details.value = null; booking.value = { id: a.id, patient: a.patient, doctor_id: a.doctor_id, date: a.date, time: a.time, duration: a.duration, service_id: a.service_id, branch_id: a.branch_id, notes: a.notes, reminder: a.reminder }; };
+const editAppointment = (a) => { details.value = null; booking.value = { id: a.id, patient: a.patient, doctor_id: a.doctor_id, date: a.date, time: a.time, duration: a.duration, service_id: a.service_id, service: a.service, branch_id: a.branch_id, branch: a.branch, notes: a.notes, reminder: a.reminder }; };
 const rebook = (n) => openBook({ patient: n.patient, doctor_id: n.doctor_id });
 const offer = (w) => openBook({ patient: w.patient, doctor_id: w.doctor_id, doctor: w.doctor, waiting_id: w.id });
 
@@ -124,8 +144,9 @@ const weekBadge = (n) => (n === 0 ? 'mute' : n > 9 ? 'warn' : 'info');
             </div>
         </div>
         <template v-for="h in hourList" :key="h">
-            <div class="tm" dir="ltr">{{ pad(h) }}:00</div>
-            <div v-for="d in doctors" :key="d.id" class="cl" :class="{ off: isOff(d, h) || d.bookable === false }" @click="slotClick(d, h)">
+            <div class="tm" dir="ltr" :style="{ height: `${hourPx}px` }">{{ pad(h) }}:00</div>
+            <div v-for="d in doctors" :key="d.id" class="cl" :class="{ off: isOff(d, h) || d.bookable === false }" :style="{ height: `${hourPx}px` }" @click="slotClick(d, h)">
+                <template v-if="!isOff(d, h) && d.bookable !== false"><i v-for="(g, k) in gaps(d, h)" :key="k" class="gap" :style="g"></i></template>
                 <div v-if="h === nowHour" class="now-line" :style="{ top: nowTop }"></div>
                 <button v-for="a in apps(d, h)" :key="a.id" type="button" class="ap" :style="style(a, d)" :title="`${a.time} · ${pn(a.patient)}`" @click.stop="open(a)">
                     <b>{{ a.time }} {{ pn(a.patient) }}</b>
@@ -232,7 +253,7 @@ const weekBadge = (n) => (n === 0 ? 'mute' : n > 9 ? 'warn' : 'info');
             <div class="mc"><div class="form">
                 <div class="fld full"><label>{{ t('ap_patient') }}</label><PatientPicker v-model="wpatient" /><div v-if="wf.errors.patient_id" class="err">{{ wf.errors.patient_id }}</div></div>
                 <div class="fld"><label>{{ t('ap_doctor') }}</label>
-                    <select v-model="wf.doctor_id" class="inp"><option value="">{{ t('ap_waiting_any') }}</option><option v-for="d in bookable" :key="d.id" :value="d.id">{{ nm(d) }}</option></select></div>
+                    <select v-model="wf.doctor_id" class="inp"><option value="">{{ t('ap_waiting_any') }}</option><option v-for="d in bookable" :key="d.id" :value="d.id">{{ nm(d) }}</option></select><div v-if="wf.errors.doctor_id" class="err">{{ wf.errors.doctor_id }}</div></div>
                 <div class="fld"><label>{{ t('ap_waiting_note') }}</label><input v-model="wf.note" class="inp"></div>
             </div></div>
             <div class="mf">

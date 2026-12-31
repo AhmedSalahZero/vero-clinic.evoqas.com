@@ -4,6 +4,7 @@
 // The pop-ups of a claim: sending, the insurer's answer, the insurer's payment (with the withholding tax worked out
 // live), write-offs, voiding and adding invoices. Figures are worked by hand in the comments.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { today } from '@/lib/format.js';
 import { button, click, ctx, lastCall, mount, reset, submit, tick, type, ui } from './helpers.js';
 
 vi.mock('@inertiajs/vue3', async () => (await import('./helpers.js')).inertiaMock());
@@ -81,6 +82,13 @@ describe('the insurer pays', () => {
         await click(button(el, ui.en.cl_pay));
         expect(inputs()[0].value).toBe('912');
         expect(inputs()[1].value).toBe('8');
+        await click(button(box(), ui.en.cl_m_cheque));
+        await type(box().querySelector('input[type=date]'), '2026-11-03');
+        await submit(box());
+        lastCall('/claims/1/pay').options.onSuccess(); await tick();
+        await click(button(el, ui.en.cl_pay));
+        await submit(box());
+        expect(lastCall('/claims/1/pay').data).toMatchObject({ method: 'transfer', received_on: today(), reference: null });
     });
 
     it('shows the server\'s complaint at the top of the screen', async () => {
@@ -194,5 +202,17 @@ describe('Arabic', () => {
         await type(inputs()[0], '456');
         expect(netShown()).toBe('452 EGP');
         expect(/[٠-٩]/.test(box().textContent)).toBe(false);
+    });
+});
+
+describe('the buttons of a line', () => {
+    it('are under the number of the invoice and of the payment, not in a last column', async () => {
+        const paid = { id: 5, number: 'CP-1', status: 'posted', method: 'transfer', gross: 100, withheld: 0, net: 100, received_on: '2026-11-03', reference: null };
+        const el = await mount(Claim, base({ lines: [line(1, 'INV-1', { can_release: true })], payments: [paid], can: can({ edit: true }) }));
+        const [invoices, payments] = el.querySelectorAll('table.tbl.dense');
+        for (const [table, words, columns] of [[invoices, [ui.en.cl_remove, ui.en.cl_release, ui.en.cl_writeoff], 6], [payments, [ui.en.cl_void], 5]]) {
+            expect(table.querySelectorAll('thead th')).toHaveLength(columns);
+            for (const w of words) expect(button(table.querySelector('tbody td'), w), w).toBeTruthy();
+        }
     });
 });

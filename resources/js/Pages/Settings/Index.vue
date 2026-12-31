@@ -21,7 +21,7 @@ const org = useForm({
 const acc = useForm({ ...props.settings, extra_currencies: [...(props.settings.extra_currencies ?? [])], currency: props.company.currency });
 // the additional currencies are typed as "USD, EUR"
 const currenciesText = ref((props.settings.extra_currencies ?? []).join(', '));
-const parseCurrencies = () => { acc.extra_currencies = [...new Set(currenciesText.value.split(/[\s,;،]+/).map((c) => c.trim().toUpperCase()).filter((c) => /^[A-Z]{3}$/.test(c)))]; };
+const parseCurrencies = () => { acc.extra_currencies = [...new Set(currenciesText.value.split(/[\s,;،]+/).map((c) => c.trim().toUpperCase()).filter(Boolean))]; };
 
 const saveOrg = () => org.patch('/settings/organization', { preserveScroll: true });
 const saveAcc = () => acc.patch('/settings/accounting', { preserveScroll: true });
@@ -40,8 +40,6 @@ const saveBranch = () => {
     editing.value ? bf.patch(`/settings/branches/${editing.value.id}`, done) : bf.post('/settings/branches', done);
 };
 const toggleBranch = (b) => router.patch(`/settings/branches/${b.id}/toggle-active`, { on: !b.is_active }, { preserveScroll: true });
-
-const months = Array.from({ length: 12 }, (_, i) => i + 1);
 </script>
 
 <template>
@@ -96,26 +94,20 @@ const months = Array.from({ length: 12 }, (_, i) => i + 1);
     <Card v-if="tab === 'accounting'" :title="t('tab_accounting')">
         <form class="form" @submit.prevent="saveAcc" novalidate>
             <div class="fld"><label>{{ t('currency') }}</label>
-                <input v-model="acc.currency" class="inp" dir="ltr" maxlength="8" :disabled="currency_locked">
+                <input v-model="acc.currency" class="inp" dir="ltr" maxlength="3" :disabled="currency_locked">
                 <div v-if="currency_locked" class="xs mute">{{ t('currency_locked') }}</div><FieldError of="currency" /></div>
-            <div class="fld"><label>{{ t('rounding') }}</label>
-                <select v-model="acc.rounding" class="inp"><option value="two">{{ t('round_two') }}</option><option value="whole">{{ t('round_whole') }}</option></select><FieldError of="rounding" /></div>
             <div class="fld"><label>{{ t('vat_rate') }} (%)</label><input v-model="acc.vat_rate" class="inp" type="number" min="0" max="100" step="0.01" dir="ltr">
                 <div v-if="!features.vat" class="xs mute">{{ t('vat_off_hint') }}</div><div v-if="acc.errors.vat_rate" class="err">{{ acc.errors.vat_rate }}</div></div>
-            <div class="fld"><label>{{ t('wht_sales') }} (%)</label><input v-model="acc.wht_sales" class="inp" type="number" min="0" max="100" step="0.01" dir="ltr"><FieldError of="wht_sales" /></div>
+            <div class="fld"><label>{{ t('wht_sales') }} (%)</label><input v-model="acc.wht_sales" class="inp" type="number" min="0" max="100" step="0.01" dir="ltr">
+                <div v-if="!features.wht" class="xs mute">{{ t('wht_off_hint') }}</div><FieldError of="wht_sales" /></div>
             <div class="fld"><label>{{ t('wht_purchases') }} (%)</label><input v-model="acc.wht_purchases" class="inp" type="number" min="0" max="100" step="0.01" dir="ltr">
                 <div v-if="!features.wht" class="xs mute">{{ t('wht_off_hint') }}</div><FieldError of="wht_purchases" /></div>
-            <div class="fld"><label>{{ t('fiscal_year_start') }}</label>
-                <select v-model="acc.fiscal_year_start" class="inp"><option v-for="m in months" :key="m" :value="m">{{ t('month_' + m) }}</option></select><FieldError of="fiscal_year_start" /></div>
-            <div class="fld"><label>{{ t('posting_mode') }}</label>
-                <select v-model="acc.posting_mode" class="inp"><option value="auto">{{ t('post_auto') }}</option><option value="manual">{{ t('post_manual') }}</option></select><FieldError of="posting_mode" /></div>
             <div class="fld"><label>{{ t('st_discount_staff') }} (%)</label><input v-model="acc.discount_limit_staff" class="inp" type="number" min="0" max="100" step="0.5" dir="ltr"><div class="hint">{{ t('st_discount_hint') }}</div><FieldError of="discount_limit_staff" /></div>
             <div class="fld"><label>{{ t('st_discount_manager') }} (%)</label><input v-model="acc.discount_limit_manager" class="inp" type="number" min="0" max="100" step="0.5" dir="ltr"><FieldError of="discount_limit_manager" /></div>
             <div class="fld"><label>{{ t('st_refund_limit') }}</label><input v-model="acc.refund_limit_staff" class="inp" type="number" min="0" step="1" dir="ltr"><div class="hint">{{ t('st_refund_hint') }}</div><FieldError of="refund_limit_staff" /></div>
             <div class="fld full"><label>{{ t('st_packages_pay') }}</label><div class="row" style="gap:10px"><button type="button" class="sw" :class="{ on: acc.packages_need_payment }" role="switch" :aria-checked="!!acc.packages_need_payment" :aria-label="t('st_packages_pay')" @click="acc.packages_need_payment = !acc.packages_need_payment"></button><span class="hint">{{ t('st_packages_pay_hint') }}</span></div></div>
             <div class="fld full"><label>{{ t('st_extra_currencies') }}</label><input v-model="currenciesText" class="inp" dir="ltr" placeholder="USD, EUR" @input="parseCurrencies"><div class="hint">{{ t('st_extra_currencies_hint', { main: company.currency }) }}</div><FieldError of="extra_currencies" /></div>
-            <div class="fld"><label>{{ t('period_lock') }}</label>
-                <select v-model="acc.period_lock" class="inp"><option value="monthly">{{ t('lock_monthly') }}</option><option value="quarterly">{{ t('lock_quarterly') }}</option></select><FieldError of="period_lock" /></div>
+            <div class="fld full"><div class="hint">{{ t('books_rules_hint') }}</div></div>
             <div class="fld" style="grid-column:1/-1;align-items:flex-start"><button class="btn" type="submit" :disabled="acc.processing">{{ t('save') }}</button></div>
         </form>
     </Card>

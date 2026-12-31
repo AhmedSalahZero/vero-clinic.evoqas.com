@@ -5,7 +5,7 @@
 // regular price worked out live so the saving is clear before the price is saved.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { today } from '@/lib/format.js';
-import { button, click, lastCall, mount, pick, reset, submit, tick, type, ui } from './helpers.js';
+import { button, click, ctx, lastCall, mount, pick, reset, submit, tick, type, ui } from './helpers.js';
 
 vi.mock('@inertiajs/vue3', async () => (await import('./helpers.js')).inertiaMock());
 
@@ -75,6 +75,39 @@ describe('selling a package', () => {
     });
 });
 
+describe('a sale and a session sent again', () => {
+    it('a refused sale keeps the window and what was typed, and a second press while it is sent does nothing', async () => {
+        const el = await mount(Packages, props());
+        await click(button(el, ui.en.pk_sell));
+        window.axios = { get: vi.fn(async () => ({ data: { patients: [salma] } })) };
+        await type(box().querySelector('input.inp'), 'Sal'); await vi.advanceTimersByTimeAsync(600); await tick();
+        await click([...box().querySelectorAll('button')].find((b) => b.textContent.includes('Salma')));
+        await pick(box().querySelector('select'), '1');
+        await submit(box());
+        const { options } = lastCall('/packages/sell');
+        options.onStart(); await tick();
+        expect(button(box(), ui.en.pk_sell_go).disabled).toBe(true);
+        await submit(box());
+        expect(ctx.calls.filter((c) => c.url === '/packages/sell')).toHaveLength(1);
+        options.onFinish(); await tick();
+        expect(box().querySelector('select').value).toBe('1');
+        options.onSuccess(); await tick();
+        expect(box()).toBeNull();
+    });
+
+    it('the session window opens clean after a saved session', async () => {
+        const el = await mount(Packages, props());
+        await click(button(el, ui.en.pk_record));
+        await pick(box().querySelector('select'), '1');
+        await type([...box().querySelectorAll('input.inp')].find((i) => i.type !== 'date'), 'Left leg');
+        await submit(box());
+        lastCall('/packages/9/sessions').options.onSuccess(); await tick();
+        await click(button(el, ui.en.pk_record));
+        await submit(box());
+        expect(lastCall('/packages/9/sessions').data).toEqual({ performed_on: today(), doctor_id: '', notes: '' });
+    });
+});
+
 describe('recording a session', () => {
     it('opens with today\'s date and sends the doctor and notes', async () => {
         const el = await mount(Packages, props());
@@ -135,6 +168,17 @@ describe('what is for sale', () => {
         await submit(box());
         expect(lastCall('/package-templates/1').method).toBe('put');
         expect(lastCall('/package-templates/1').data).toMatchObject({ price: 4200 });
+    });
+
+    it('the note is typed in the form, kept when it is opened again, and shown under the name', async () => {
+        const noted = { ...templates[0], notes: 'Winter only' };
+        const el = await mount(Packages, props({ tab: 'catalog', templates: [noted] }));
+        expect(el.querySelector('table').textContent).toContain('Winter only');
+        await click(button(el, ui.en.pk_cat_edit));
+        expect(box().querySelector('#pk-notes').value).toBe('Winter only');
+        await type(box().querySelector('#pk-notes'), 'All year');
+        await submit(box());
+        expect(lastCall('/package-templates/1').data).toMatchObject({ notes: 'All year' });
     });
 
     it('only a manager sees the buttons to add and edit', async () => {

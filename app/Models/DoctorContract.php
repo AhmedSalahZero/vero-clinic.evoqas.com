@@ -15,9 +15,9 @@ class DoctorContract extends Model
     /** The categories that count when nothing else is chosen: what the doctor does himself (not lab, imaging, vaccines or packages). */
     public const DEFAULT_CATEGORIES = ['cons', 'proc', 'dent', 'derm'];
 
-    protected $fillable = ['company_id', 'user_id', 'starts_on', 'percent', 'categories', 'fixed_monthly', 'notes', 'created_by'];
+    protected $fillable = ['company_id', 'user_id', 'starts_on', 'percent', 'categories', 'fixed_monthly', 'in_payroll', 'notes', 'created_by'];
 
-    protected $casts = ['starts_on' => 'date', 'percent' => 'float', 'categories' => 'array', 'fixed_monthly' => 'float'];
+    protected $casts = ['starts_on' => 'date', 'percent' => 'float', 'categories' => 'array', 'fixed_monthly' => 'float', 'in_payroll' => 'boolean'];
 
     public function doctor(): BelongsTo
     {

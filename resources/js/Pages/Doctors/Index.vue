@@ -22,7 +22,7 @@ const terms = (c) => {
     const out = [];
     if (c.percent !== null) out.push(t('dc_terms_percent', { p: c.percent }));
     if (c.fees_count) out.push(t('dc_terms_fees', { n: c.fees_count }));
-    if (c.fixed_monthly) out.push(t('dc_terms_fixed', { amount: money(c.fixed_monthly) }));
+    if (c.fixed_monthly) out.push(t(c.in_payroll ? 'dc_terms_fixed' : 'dc_terms_fixed_only', { amount: money(c.fixed_monthly) }));
     return out.length ? out : [t('dc_no_terms')];
 };
 const spec = (d) => (d.specialty ? nm(d, 'specialty') : '');
@@ -56,7 +56,7 @@ const spec = (d) => (d.specialty ? nm(d, 'specialty') : '');
                         <td class="num" dir="ltr">{{ money(d.earned) }}</td>
                         <td class="num" dir="ltr">{{ money(d.paid) }}</td>
                         <td class="num" dir="ltr"><b :class="{ neg: d.balance < 0 }">{{ money(d.balance) }}</b></td>
-                        <td class="num" dir="ltr">{{ money(d.waiting) }}</td>
+                        <td class="num" dir="ltr"><span :class="{ neg: d.waiting < 0 }">{{ money(d.waiting) }}</span></td>
                         <td class="num"><Link :href="`/doctors/${d.id}`" class="btn soft sm">{{ t('dc_open') }}</Link></td>
                     </tr>
                     <tr v-if="!doctors.length"><td colspan="6" class="mute" style="text-align:center;padding:32px">{{ t('dc_no_terms') }}</td></tr>

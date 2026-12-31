@@ -8,7 +8,7 @@ import Modal from '@/Components/Modal.vue';
 import PatientPicker from '@/Components/PatientPicker.vue';
 import { useT } from '@/composables/useT';
 import { money } from '@/lib/format';
-import { summarize, overWrittenOff, hasAnything, payload } from '@/lib/openingBalance';
+import { summarize, overWrittenOff, hasAnything, payload, usedCash, usedRows } from '@/lib/openingBalance';
 
 // The one-time "what the clinic already has" form. Plain words only — no accounting terms on this screen.
 const props = defineProps({ prefill: { type: Object, default: null }, insurers: { type: Array, default: () => [] }, suppliers: { type: Array, default: () => [] }, branch_list: Array, currency: String, today: String, patients: { type: Object, default: () => ({}) }, opening: { type: Object, default: null } });
@@ -39,6 +39,8 @@ const errors = computed(() => page.props.errors ?? {});
 const sum = computed(() => summarize(form));
 const ready = computed(() => hasAnything(form) && !form.equipment.some(overWrittenOff));
 const saving = ref(false);
+const cashSent = ref([]);     // the branches in the order they were sent: a branch left empty is not among them
+const cashError = (row) => errors.value[`cash.${cashSent.value.indexOf(row.branch_id)}.amount`];
 
 const addEquipment = () => form.equipment.push({ name: '', group: 'medical', cost: '', accumulated: '' });
 const removeEquipment = (i) => form.equipment.splice(i, 1);
@@ -49,6 +51,8 @@ const removeRow = (list, i) => form[list].splice(i, 1);
 const save = () => {
     if (!ready.value || saving.value) return;
     saving.value = true;
+    Object.assign(form, usedRows(form));
+    cashSent.value = usedCash(form.cash).map((c) => c.branch_id);
     router.post('/opening-balances', payload(asOf.value, form), { preserveScroll: true, onFinish: () => (saving.value = false) });
 };
 
@@ -101,7 +105,7 @@ const pname = (id) => { const p = props.patients?.[id]; return p ? (isAr() && p.
                     <dt>{{ t('ob_sum_owes') }}</dt><dd dir="ltr">{{ money(opening.liabilities) }} {{ currency }}</dd>
                     <dt>{{ t('ob_sum_equity') }}</dt><dd dir="ltr"><b>{{ money(opening.equity) }} {{ currency }}</b></dd>
                 </dl>
-                <div v-if="opening.blocked" class="note mt" role="status"><Icon name="lock" size="sm" /><span>{{ t('ob_cannot_clear') }}</span></div>
+                <div v-if="opening.blocked" class="note mt" role="status"><Icon name="lock" size="sm" /><span>{{ opening.blocked }}</span></div>
                 <button v-else class="btn line" type="button" style="width:100%;margin-top:16px" @click="clearing = true">{{ t('ob_clear') }}</button>
             </Card>
         </div>
@@ -124,7 +128,7 @@ const pname = (id) => { const p = props.patients?.[id]; return p ? (isAr() && p.
                     <div v-for="(row, i) in form.cash" :key="row.branch_id" class="fld">
                         <label>{{ bname(branch_list[i]) }} ({{ currency }})</label>
                         <input v-model="row.amount" class="inp" type="number" min="0" step="0.01" dir="ltr" data-test="ob-cash">
-                        <div v-if="errors['cash.' + i + '.amount']" class="err">{{ errors['cash.' + i + '.amount'] }}</div>
+                        <div v-if="cashError(row)" class="err">{{ cashError(row) }}</div>
                     </div>
                 </div>
             </Card>

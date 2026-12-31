@@ -240,4 +240,38 @@ class CashierTest extends TestCase
         $this->post("/alerts/{$theirs->id}/acknowledge")->assertNotFound();
         $this->assertNull($theirs->fresh()->acknowledged_at);
     }
+
+    // ── cash that left the drawer to the bank or elsewhere ─────────────
+
+    private function moved(?CashierShift $shift, float $amount, string $status = 'posted'): \App\Models\MoneyMovement
+    {
+        static $n = 0;
+
+        return \App\Models\MoneyMovement::withoutGlobalScopes()->create(['company_id' => $shift?->company_id ?? $this->company->id, 'branch_id' => $shift?->branch_id, 'number' => 'CB-'.(++$n), 'series_ym' => 202611, 'seq' => $n,
+            'kind' => 'to_bank', 'moved_on' => '2026-11-02', 'amount' => $amount, 'place' => 'cash', 'shift_id' => $shift?->id, 'status' => $status]);
+    }
+
+    public function test_cash_taken_out_of_the_drawer_is_shown_to_the_cashier_and_lowers_what_is_expected(): void
+    {
+        $shift = $this->aShiftWithCash();
+        $this->get('/cashier')->assertInertia(fn (Assert $p) => $p->where('shift.totals.moved', 0)->where('shift.totals.expected', 2450));
+
+        $this->moved($shift, 1950);
+        $this->moved($shift, 300, 'voided');
+        $this->moved(null, 100);
+        $this->get('/cashier')->assertInertia(fn (Assert $p) => $p->where('shift.totals.moved', 1950)->where('shift.totals.expected', 500)->where('shift.totals.cash_out', 1950));
+    }
+
+    public function test_a_drawer_whose_cash_went_to_the_bank_closes_without_a_shortage_although_the_safe_holds_cash(): void
+    {
+        $this->signIn(UserRole::Owner);
+        $shift = $this->openShift(10000);
+        \App\Services\JournalService::post($this->company->id, today(), 'Safe', [['account' => '1000', 'debit' => 20000, 'credit' => 0], ['account' => '3000', 'debit' => 0, 'credit' => 20000]], null, $shift->branch_id);
+        \App\Services\MoneyService::record(auth()->user(), ['kind' => 'to_bank', 'amount' => 9500, 'moved_on' => '2026-11-02', 'drawer' => (string) $shift->id]);
+
+        $this->close($shift, ['counted_cash' => 500])->assertSessionHasNoErrors();
+        $this->assertEquals([500, 500, 0], [$shift->fresh()->expected_cash, $shift->fresh()->counted_cash, $shift->fresh()->variance]);
+        $this->assertEquals([0, 20500, 9500], [$this->ledger('5910'), $this->ledger('1000'), $this->ledger('1010')]);
+        $this->assertSame(0, Alert::count());
+    }
 }

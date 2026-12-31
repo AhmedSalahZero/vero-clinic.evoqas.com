@@ -109,6 +109,27 @@ describe('expenses', () => {
         const c = lastCall('/expenses/5/void');
         expect(c.data).toEqual({ reason: 'Entered twice' });
     });
+    it('the reason typed for one expense does not wait in the window of the next', async () => {
+        const el = await mount(Expenses, props({ expenses: { ...pager, total: 2, from: 1, to: 2, data: [row(), row({ id: 6, number: 'EX-2' })] } }));
+        await click(qa(el, 'px-void')[0]); await type(q(document, 'px-reason'), 'Entered twice');
+        await click(button(document.querySelector('.mdl'), ui.en.back));
+        await click(qa(el, 'px-void')[1]);
+        expect(document.querySelector('.mdl').textContent).toContain('EX-2');
+        expect(q(document, 'px-reason').value).toBe('');
+        expect(q(document, 'px-void-confirm').disabled).toBe(true);
+    });
+    it('the cash tile says it is of all branches when it is', async () => {
+        const one = await mount(Expenses, props({ all_branches: false }));
+        expect(one.textContent).toContain(ui.en.px_cash_here); expect(one.textContent).not.toContain(ui.en.mv_cash_all);
+        reset();
+        expect((await mount(Expenses, props({ all_branches: true }))).textContent).toContain(ui.en.mv_cash_all);
+    });
+    it('the VAT under the amount is in Arabic on the Arabic page', async () => {
+        ctx.locale = 'ar';
+        const el = await mount(Expenses, props({ expenses: { ...pager, total: 1, from: 1, to: 1, data: [row()] } }));
+        expect(q(el, 'px-expense').textContent).toContain(`${ui.ar.px_sum_vat} 28`);
+        expect(q(el, 'px-expense').textContent).not.toContain('VAT');
+    });
     it('a new category is offered to those who may add one, and not to others', async () => {
         const a = await mount(Expenses, props());
         expect(q(a, 'px-cat-open')).not.toBeNull();
@@ -156,6 +177,19 @@ describe('the bill form', () => {
     const props = (over = {}) => ({ suppliers: [{ id: 1, name: 'MedSupply', name_ar: null }], categories: [{ id: 1, name: 'Rent', name_ar: null }], branch_list: [{ id: 1, name: 'Main', name_ar: null }], branch: 1, currency: 'EGP', today: '2026-11-02', vat: { on: true, rate: 14 }, wht: { on: true, rate: 1 }, ...over });
     const fill = async (el) => { await type(q(el, 'px-supplier'), '1'); q(el, 'px-supplier').dispatchEvent(new Event('change', { bubbles: true })); const line = q(el, 'px-line'); const inputs = line.querySelectorAll('input'); await type(inputs[0], 'Rent'); await type(inputs[1], '1000'); await pick(q(el, 'px-line-category'), '1'); };
 
+    it('asks for the branch only when there are several, and sends the one that was picked', async () => {
+        expect(q(await mount(BillForm, props()), 'px-branch')).toBeNull();
+        reset();
+        ctx.errors = { branch_id: 'Pick your branch.' };
+        const el = await mount(BillForm, props({ branch_list: [{ id: 1, name: 'Main', name_ar: null }, { id: 2, name: 'Dokki', name_ar: null }] }));
+        const sel = q(el, 'px-branch');
+        expect(sel.value).toBe('1');
+        expect(sel.closest('.fld').textContent).toContain('Pick your branch.');
+        sel.value = '2'; sel.dispatchEvent(new Event('change', { bubbles: true })); await tick();
+        await fill(el);
+        await submit(el.querySelector('form'));
+        expect(lastCall('/bills').data.branch_id).toBe(2);
+    });
     it('the summary follows the lines, the VAT and the withholding exactly as the sheet says', async () => {
         const el = await mount(BillForm, props());
         await fill(el);
@@ -253,6 +287,17 @@ describe('a bill and paying it', () => {
         await submit(q(el, 'px-reason').closest('form'));
         expect(lastCall('/bill-payments/11/void').data).toEqual({ reason: 'Wrong amount' });
     });
+    it('shows the note, and nothing when there is none', async () => {
+        expect(q(await mount(BillShow, props({ bill: bill({ notes: 'Ask for the delivery note' }) })), 'px-bill-notes').textContent).toContain('Ask for the delivery note');
+        reset();
+        expect(q(await mount(BillShow, props()), 'px-bill-notes')).toBeNull();
+    });
+    it('a refusal from an earlier window is not shown in the next one', async () => {
+        ctx.errors = { reason: 'The reason is too short.' };
+        const el = await mount(BillShow, props());
+        await click(q(el, 'px-cancel-open'));
+        expect(document.querySelector('.mdl').textContent).not.toContain('too short');
+    });
     it('cancelling the bill sends the reason to the bill', async () => {
         const el = await mount(BillShow, props());
         await click(q(el, 'px-cancel-open'));
@@ -343,6 +388,29 @@ describe('a supplier\'s statement', () => {
         expect(qa(el, 'px-stmt-row')).toHaveLength(2);
         expect(q(el, 'px-stmt-owed').textContent).toContain('730');
     });
+    it('shows the phone and the tax number, with a dash for what is missing', async () => {
+        const page = (over) => ({ supplier: { id: 1, name: 'MedSupply', name_ar: null, phone: null, tax_number: null, owed: 0, ...over }, rows: [], owed: 0, currency: 'EGP' });
+        const full = q(await mount(SupplierPage, page({ phone: '0100', tax_number: '555-111' })), 'px-supplier-card').textContent;
+        expect(full).toContain('0100'); expect(full).toContain('555-111'); expect(full).not.toContain('—');
+        reset();
+        expect(q(await mount(SupplierPage, page()), 'px-supplier-card').textContent.match(/—/g)).toHaveLength(2);
+    });
+    it('Edit opens with what is saved now, and sends the change', async () => {
+        const p = reactive({ supplier: { id: 1, name: 'MedSupply', name_ar: null, phone: '0100', tax_number: null, owed: 0 }, rows: [], owed: 0, currency: 'EGP' });
+        const el = await mount(SupplierPage, p);
+        await click(q(el, 'px-supplier-edit'));
+        expect(q(document, 'px-s-name').value).toBe('MedSupply'); expect(q(document, 'px-s-phone').value).toBe('0100');
+        await type(q(document, 'px-s-tax'), '555-111');
+        await submit(q(document, 'px-s-name').closest('form'));
+        const c = lastCall('/suppliers/1');
+        expect(c).toMatchObject({ method: 'patch', data: { name: 'MedSupply', name_ar: '', phone: '0100', tax_number: '555-111' } });
+        p.supplier = { ...p.supplier, tax_number: '555-111' }; c.options.onSuccess(); await tick();
+        expect(q(document, 'px-s-name')).toBeNull();
+        await click(q(el, 'px-supplier-edit'));
+        expect(q(document, 'px-s-tax').value).toBe('555-111');
+        await type(q(document, 'px-s-name'), ' ');
+        expect(q(document, 'px-s-save').disabled).toBe(true);
+    });
 });
 
 describe('wording', () => {
@@ -357,5 +425,70 @@ describe('wording', () => {
         for (const k of ['drawer_open', 'drawer_closed', 'void_mistake', 'void_returned', 'void_mistake_note', 'void_returned_note']) { expect(ui.en['px_' + k]).toBeTruthy(); expect(ui.ar['px_' + k]).toBeTruthy(); }
         for (const k of ['cash', 'bank']) { expect(ui.en['px_from_' + k]).toBeTruthy(); expect(ui.ar['px_from_' + k]).toBeTruthy(); }
         for (const k of ['expense', 'bill', 'bill_payment']) { expect(ui.en['au_kind_' + k]).toBeTruthy(); expect(ui.ar['au_kind_' + k]).toBeTruthy(); }
+    });
+});
+
+describe('a cost of the whole clinic', () => {
+    const branch_list = [{ id: 1, name: 'Maadi', name_ar: 'المعادي' }, { id: 2, name: 'Nasr', name_ar: 'نصر' }];
+    const drawer = { id: 5, branch_id: 2, number: 'SH-5', cashier: 'Hany', open: true, left: 7000, opened: '2026-11-02' };
+    const expenses = (over = {}) => ({ expenses: pager, filters: { q: '', status: '', category: '', from: '', to: '' }, categories: [{ id: 1, name: 'Marketing', name_ar: 'التسويق' }], accounts: [], branch_list, branch: 1, all_branches: true,
+        currency: 'EGP', today: '2026-11-02', vat: { on: false, rate: 14 }, balances: { cash: 900, bank: 100 }, month_total: 0, can_manage_categories: false, drawers: [drawer], ...over });
+    const options = (sel) => [...sel.options].map((o) => o.textContent);
+    const fill = async (el) => { await click(q(el, 'px-new')); await pick(q(document, 'px-category'), 1); await type(q(document, 'px-what'), 'Ad'); await type(q(document, 'px-net'), '6000'); };
+    const send = () => submit(q(document, 'px-net').closest('form'));
+
+    it.each(['en', 'ar'])('is where the expense form starts, and the cash of a branch is asked for (%s)', async (lang) => {
+        ctx.locale = lang;
+        await fill(await mount(Expenses, expenses()));
+        expect(q(document, 'px-branch').value).toBe('');
+        expect(options(q(document, 'px-branch'))[0]).toBe(ui[lang].fa_shared);
+        expect(q(document, 'px-cash-branch').closest('.fld').textContent).toContain(ui[lang].px_f_cash_branch);
+        expect(q(document, 'px-drawer')).toBeNull();                        // Maadi has no drawer open
+        await pick(q(document, 'px-cash-branch'), 2);
+        await pick(q(document, 'px-drawer'), 5);
+        await send();
+        expect(lastCall('/expenses').data).toMatchObject({ branch_id: '', cash_branch_id: 2, drawer: 5, paid_from: 'cash' });
+    });
+    it('from the bank asks for no branch', async () => {
+        await fill(await mount(Expenses, expenses()));
+        await click(q(document, 'px-from-bank'));
+        expect(q(document, 'px-cash-branch')).toBeNull();
+    });
+    it('is not where the form starts when a branch is picked at the top, and nothing is asked in a clinic with one branch', async () => {
+        await fill(await mount(Expenses, expenses({ all_branches: false, branch: 2 })));
+        expect([q(document, 'px-branch').value, q(document, 'px-cash-branch')]).toEqual(['2', null]);
+        reset();
+        await fill(await mount(Expenses, expenses({ all_branches: false, branch_list: branch_list.slice(0, 1), drawers: [] })));
+        expect([q(document, 'px-branch'), q(document, 'px-cash-branch')]).toEqual([null, null]);
+        await send();
+        expect(lastCall('/expenses').data.branch_id).toBe(1);
+    });
+    it('says so in the list', async () => {
+        const row = (id, shared) => ({ id, number: `EX-${id}`, date: '2026-11-02', description: 'Ad', category: { name: 'Marketing' }, net: 1, vat: 0, total: 1, paid_from: 'cash', shift: null, shared, status: 'posted' });
+        const el = await mount(Expenses, expenses({ expenses: { ...pager, total: 2, from: 1, to: 2, data: [row(1, true), row(2, false)] } }));
+        expect(qa(el, 'px-expense').map((r) => !!q(r, 'px-shared'))).toEqual([true, false]);
+    });
+
+    const bill = (over = {}) => mount(BillForm, { suppliers: [], categories: [], branch_list, branch: 1, all_branches: true, currency: 'EGP', today: '2026-11-02', vat: { on: false, rate: 14 }, wht: { on: false, rate: 1 }, ...over });
+    it('is where the bill form starts, unless a branch is picked at the top', async () => {
+        const el = await bill();
+        expect([q(el, 'px-branch').value, options(q(el, 'px-branch'))]).toEqual(['', [ui.en.fa_shared, 'Maadi', 'Nasr']]);
+        reset();
+        expect(q(await bill({ all_branches: false, branch: 2 }), 'px-branch').value).toBe('2');
+    });
+    it('is paid with the cash of the branch that is chosen', async () => {
+        const props = (over) => ({ bill: { id: 3, number: 'BL-1', date: '2026-11-01', supplier: { id: 1, name: 'Nile' }, shared: true, net: 6000, vat: 0, wht: 0, payable: 6000, paid: 0, balance: 6000, status: 'unpaid', lines: [], payments: [] },
+            currency: 'EGP', today: '2026-11-02', branch: 1, balances: { cash: 900, bank: 100 }, can_pay: true, ...over });
+        const el = await mount(BillShow, props({ pay_branches: [{ ...branch_list[0], cash: 900 }, { ...branch_list[1], cash: 7000 }] }));
+        expect(q(el, 'px-shared').textContent).toBe(ui.en.fa_shared);
+        await click(q(el, 'px-pay-open'));
+        expect(q(document, 'px-available').textContent).toContain('900');
+        await pick(q(document, 'px-pay-branch'), 2);
+        expect(q(document, 'px-available').textContent).toContain('7,000');
+        await submit(q(document, 'px-pay-amount').closest('form'));
+        expect(lastCall('/bills/3/pay').data).toMatchObject({ amount: 6000, branch_id: 2 });
+        reset();
+        await click(q(await mount(BillShow, props()), 'px-pay-open'));       // a bill of a branch
+        expect(q(document, 'px-pay-branch')).toBeNull();
     });
 });

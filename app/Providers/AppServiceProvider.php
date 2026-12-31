@@ -2,12 +2,9 @@
 
 namespace App\Providers;
 
-use App\Listeners\RecordSuccessfulLogin;
 use App\Services\UserLoginFrequencyService;
 use App\Support\EmailStyles;
 use App\Support\PasswordRules;
-use Illuminate\Auth\Events\Login;
-use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\Facades\Vite;
@@ -23,8 +20,6 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
-        Event::listen(Login::class, RecordSuccessfulLogin::class);
-
         Vite::prefetch(concurrency: 3);
 
         if (app()->isProduction()) {

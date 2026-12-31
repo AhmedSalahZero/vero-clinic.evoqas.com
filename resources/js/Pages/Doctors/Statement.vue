@@ -48,7 +48,7 @@ const period = () => (props.s.period_start ? t('dc_stmt_period', { from: props.s
                 <tr v-for="l in s.lines" :key="l.id" data-line>
                     <td dir="ltr"><component :is="can_invoices && l.can_open !== false ? Link : 'span'" :href="can_invoices && l.can_open !== false ? `/invoices/${l.invoice_id}` : undefined" class="b">{{ l.number || l.invoice_id }}</component><div class="xs" style="color:#52627C">{{ l.date }}</div></td>
                     <td>{{ pn(l.patient) }}</td>
-                    <td class="num" dir="ltr">{{ money(l.base) }}</td>
+                    <td class="num" dir="ltr">{{ !l.base && l.commission > 0 ? '—' : money(l.base) }}</td>
                     <td class="num" dir="ltr"><b>{{ money(l.commission) }}</b></td>
                 </tr>
                 <tr class="tot"><td colspan="3"><b>{{ t('dc_total') }} ({{ currency }})</b></td><td class="num" dir="ltr"><b data-total>{{ money(s.total) }}</b></td></tr>

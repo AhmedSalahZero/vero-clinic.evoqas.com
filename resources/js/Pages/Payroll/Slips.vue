@@ -30,7 +30,7 @@ const totalDeductions = (s) => s.employee_insurance + s.income_tax + s.fixed_ded
             <thead><tr><th>{{ t('pr_slip_earnings') }}</th><th class="num">{{ currency }}</th></tr></thead>
             <tbody>
                 <tr><td>{{ t('pr_slip_basic') }}</td><td class="num" dir="ltr">{{ money(s.basic) }}</td></tr>
-                <tr v-for="a in s.items.allowances" :key="a.name"><td>{{ nm(a) }}</td><td class="num" dir="ltr">{{ money(a.amount * s.employed_days / s.month_days) }}</td></tr>
+                <tr v-for="(a, i) in s.items.allowances" :key="i"><td>{{ nm(a) }}</td><td class="num" dir="ltr">{{ money(a.earned ? a.amount : a.amount * s.employed_days / s.month_days) }}</td></tr>
                 <tr v-if="s.overtime_pay"><td>{{ t('pr_slip_ot') }}</td><td class="num" dir="ltr">{{ money(s.overtime_pay) }}</td></tr>
                 <tr v-if="s.bonus"><td>{{ t('pr_slip_bonus') }}</td><td class="num" dir="ltr">{{ money(s.bonus) }}</td></tr>
                 <tr v-if="s.absence_deduction"><td>− {{ t('pr_slip_absence') }}</td><td class="num" dir="ltr">{{ money(s.absence_deduction) }}</td></tr>

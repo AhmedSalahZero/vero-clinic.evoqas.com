@@ -61,6 +61,13 @@ class Payment extends Model
         return $this->shift?->cashier_id === auth()->id() || (Branches::allows($this->branch_id) && Branches::allows($this->invoice?->branch_id));
     }
 
+    /** May this person void it now? Money received in a shift that is still open, by its cashier or a manager. */
+    public function canBeVoidedBy(User $user): bool
+    {
+        return $this->status === 'posted' && in_array($this->type, ['payment', 'advance'], true) && (bool) $this->shift?->isOpen()
+            && ($this->shift->cashier_id === $user->id || in_array($user->role, ['owner', 'branch_manager', 'accountant'], true)) && $this->voidableByBranch();
+    }
+
     /** A receipt is also seen by the branch of its invoice, and by the cashier whose shift it is in. */
     protected function branchRule(Builder $query, int $branch): void
     {

@@ -90,6 +90,7 @@ const LISTS = [
     ['Claims/Index', '/claims', 'owner', ['LIST-c-02', () => has('claims', ['number'], 'LIST-c-02')]],
     ['Packages/Index', '/packages', 'owner', ['LIST-p-03', () => has('patient_packages', ['number'], 'LIST-p-03')]],
     ['Expenses/Index', '/expenses', 'owner', ['LIST-e-03', () => has('expenses', ['number'], 'LIST-e-03')]],
+    ['Money/Index', '/money', 'owner', ['LIST-m-03', () => has('money_movements', ['number'], 'LIST-m-03')]],
     ['Bills/Index', '/bills', 'owner', ['LIST-s-03', () => has('supplier_bills', ['number'], 'LIST-s-03')]],
     ['Assets/Index', '/assets', 'owner', ['bed 1', () => has('fixed_assets', ['name'], 'bed 1', "status = 'active'")]],
     ['Users/Index', '/users', 'owner', ['list-1', () => has('users', ['email'], 'list-1')]],
@@ -282,7 +283,7 @@ const drawn = (page, sel = 'main .tbl tbody tr') => page.locator(sel).evaluateAl
 const excel = async (lang) => {
     {
         const page = await as(OWNER[`excel-${lang}`], { lang });
-        const list = [['Expenses/Index', '/expenses'], ['Expenses/Index', '/expenses?q=LIST-e-03'], ['Bills/Index', '/bills'], ['Bills/Index', '/bills?q=LIST-s-03'], ['Auditor/Journal', '/auditor/journal'], ['Auditor/Ledger', '/auditor/ledger'], ['Auditor/Statement', '/auditor/ledger/1010'], ['Auditor/Trial', '/auditor/trial'], ['Auditor/Chart', '/auditor/chart'],
+        const list = [['Expenses/Index', '/expenses'], ['Expenses/Index', '/expenses?q=LIST-e-03'], ['Bills/Index', '/bills'], ['Bills/Index', '/bills?q=LIST-s-03'], ['Money/Index', '/money'], ['Money/Index', '/money?q=LIST-m-03'], ['Auditor/Journal', '/auditor/journal'], ['Auditor/Ledger', '/auditor/ledger'], ['Auditor/Statement', '/auditor/ledger/1010'], ['Auditor/Trial', '/auditor/trial'], ['Auditor/Chart', '/auditor/chart'],
             ...['patients', 'insurers', 'suppliers'].map((k) => ['Aging/Index', `/aging?tab=${k}`])];
         for (const [screen, path] of list) {
             const name = `${path} ${lang} Excel`;
@@ -326,7 +327,7 @@ const excel = async (lang) => {
 // ── 5. printing ───────────────────────────────────────────────────────
 const print = async (lang) => {
     const PAPERS = [['Invoices/Show', 'invoice'], ['Invoices/Show', 'invoice-insured'], ['Payments/Receipt', 'receipt'], ['CreditNotes/Show', 'credit-note'], ['Doctors/Statement', 'commission'], ['Investigations/Report', 'test-report'], ['Payroll/Slips', 'payslips'], ['Statements/Pack', 'statement-pack'], ['Visits/Show', 'visit'],
-        ['Reports/Analysis', 'report-revenue'], ['Aging/Index', 'aging-patients'], ['Auditor/Trial', 'trial'], ['Auditor/Journal', 'journal'], ['Auditor/Ledger', 'ledger'], ['Auditor/Chart', 'chart'], ['Auditor/Statement', 'ledger-account'], ['Expenses/Index', 'expenses'], ['Bills/Index', 'bills']];
+        ['Reports/Analysis', 'report-revenue'], ['Aging/Index', 'aging-patients'], ['Auditor/Trial', 'trial'], ['Auditor/Journal', 'journal'], ['Auditor/Ledger', 'ledger'], ['Auditor/Chart', 'chart'], ['Auditor/Statement', 'ledger-account'], ['Expenses/Index', 'expenses'], ['Bills/Index', 'bills'], ['Money/Index', 'money']];
     {
         const page = await as(OWNER[`print-${lang}`], { lang });
         await page.addInitScript(() => { window.printed = 0; window.print = () => { window.printed++; }; });
@@ -408,16 +409,17 @@ const downloads = async () => {
 };
 
 // ── 7. the keyboard ───────────────────────────────────────────────────
+// icon: the calendar button inside a date box, which the browser marks by itself
 const focused = (page) => page.evaluate(() => {
     const e = document.activeElement, s = getComputedStyle(e), b = e.getBoundingClientRect();
-    return { what: `${e.tagName} ${e.innerText?.trim().slice(0, 25) || e.name || e.getAttribute('aria-label') || e.placeholder || ''}`, body: e === document.body, window: !!e.closest('.mdl'), mark: (s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) > 0) || s.boxShadow !== 'none', shown: b.width > 0 && b.right > 0 && b.left < innerWidth, look: s.outline + s.boxShadow + s.borderColor + s.backgroundColor };
+    return { icon: e.type === 'date' && !e.matches(':focus'), what: `${e.tagName} ${e.innerText?.trim().slice(0, 25) || e.name || e.getAttribute('aria-label') || e.placeholder || ''}`, body: e === document.body, window: !!e.closest('.mdl'), mark: (s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) > 0) || s.boxShadow !== 'none', shown: b.width > 0 && b.right > 0 && b.left < innerWidth, look: s.outline + s.boxShadow + s.borderColor + s.backgroundColor };
 });
 const keyboard = async () => {
     const page = await as(OWNER.keyboard, { lang: 'ar' });
     for (const path of ['/patients', '/invoices', '/appointments', '/settings', '/expenses']) {
         await open(page, path);
         const none = [], lost = [];
-        for (let i = 0; i < 70; i++) { await page.keyboard.press('Tab'); await page.waitForTimeout(8); const f = await focused(page); if (f.body) break; if (!f.mark) none.push(f.what); if (!f.shown) lost.push(f.what); }
+        for (let i = 0; i < 70; i++) { await page.keyboard.press('Tab'); await page.waitForTimeout(8); const f = await focused(page); if (f.body) break; if (!f.mark && !f.icon) none.push(f.what); if (!f.shown) lost.push(f.what); }
         check(`${path}: the keyboard mark is seen on every stop`, none.length === 0, [...new Set(none)].slice(0, 6).join(' | '));
         check(`${path}: the keyboard never stops outside the screen`, lost.length === 0, [...new Set(lost)].slice(0, 6).join(' | '));
     }

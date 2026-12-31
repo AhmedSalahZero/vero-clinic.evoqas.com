@@ -580,4 +580,21 @@ class AssetFinancingTest extends TestCase
         $this->assertEqualsWithDelta(-16000, $this->ledger('2000'), 0.001, '20,000 owed less the 4,000 paid');
         $this->assertEqualsWithDelta(-30000, $this->ledger('2500'), 0.001, '45,000 borrowed less the 15,000 repaid');
     }
+
+    public function test_a_repayment_cannot_be_dated_before_the_loan(): void
+    {
+        $this->signIn(UserRole::Owner);
+        $this->fund('bank', 60000);
+        $this->buy($this->loan());                                                      // on 2 November
+        $first = Loan::query()->firstOrFail()->installments()->firstOrFail();
+
+        $this->again();
+        $this->post("/loan-installments/{$first->id}/pay", ['paid_from' => 'bank', 'paid_on' => '2026-11-01'])->assertSessionHasErrors(['paid_on' => __('ui.fa_loan_before')]);
+        $this->assertSame('due', $first->refresh()->status);
+        $this->assertEqualsWithDelta(55000, $this->ledger('1010'), 0.001);
+
+        $this->again();
+        $this->post("/loan-installments/{$first->id}/pay", ['paid_from' => 'bank', 'paid_on' => '2026-11-02'])->assertSessionHasNoErrors();
+        $this->assertSame('paid', $first->refresh()->status);
+    }
 }

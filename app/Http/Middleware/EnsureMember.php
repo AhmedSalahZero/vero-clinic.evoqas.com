@@ -45,7 +45,9 @@ class EnsureMember
         if (! Impersonation::active() && ($denialReason = $user->accessDenialReason())) {
             auth()->logout();
 
+            $locale = app()->getLocale();                           // the sign-in page stays in their language
             $request->session()->invalidate();
+            $request->session()->put('locale', $locale);
             $request->session()->regenerateToken();
             \Inertia\Inertia::clearHistory();
 

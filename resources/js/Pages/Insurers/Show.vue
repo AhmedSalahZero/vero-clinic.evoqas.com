@@ -29,17 +29,17 @@ const hasActive = () => props.contracts.some((c) => c.state === 'active');
         <Card :title="t('ins_contracts')" acc="blue" pad0>
             <div class="tw" style="border:0;box-shadow:none">
                 <table class="tbl">
-                    <thead><tr><th>{{ t('ins_cf_name') }}</th><th>{{ t('ins_c_period') }}</th><th class="num">{{ t('ins_c_copay') }}</th><th>{{ t('ins_c_lines') }}</th><th>{{ t('status') }}</th><th></th></tr></thead>
+                    <thead><tr><th>{{ t('ins_cf_name') }}</th><th>{{ t('ins_c_period') }}</th><th class="num">{{ t('ins_c_copay') }}</th><th>{{ t('ins_c_lines') }}</th><th>{{ t('status') }}</th></tr></thead>
                     <tbody>
                         <tr v-for="c in contracts" :key="c.id">
-                            <td><b>{{ c.name }}</b><div class="xs mute">{{ c.unlisted_covered ? t('ins_unlisted_yes') : t('ins_unlisted_no') }}</div></td>
+                            <td><b>{{ c.name }}</b><div class="xs mute">{{ c.unlisted_covered ? t('ins_unlisted_yes') : t('ins_unlisted_no') }}</div>
+                                <Link :href="`/contracts/${c.id}/edit`" class="btn line xs" style="margin-top:6px">{{ t('edit') }}</Link></td>
                             <td dir="ltr" style="white-space:nowrap">{{ c.starts_on }} → {{ c.ends_on ?? t('ins_c_open_ended') }}</td>
                             <td class="num" dir="ltr">{{ c.copay }}%</td>
                             <td>{{ t('ins_c_lines_n', { n: c.lines }) }}</td>
                             <td><span class="bd" :class="badge(c.state)">{{ t('ins_c_state_' + c.state) }}</span></td>
-                            <td class="num"><Link :href="`/contracts/${c.id}/edit`" class="btn line sm">{{ t('edit') }}</Link></td>
                         </tr>
-                        <tr v-if="!contracts.length"><td colspan="6" class="mute" style="text-align:center;padding:28px">{{ t('ins_contract_none') }}</td></tr>
+                        <tr v-if="!contracts.length"><td colspan="5" class="mute" style="text-align:center;padding:28px">{{ t('ins_contract_none') }}</td></tr>
                     </tbody>
                 </table>
             </div>

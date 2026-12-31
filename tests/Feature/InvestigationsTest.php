@@ -816,6 +816,20 @@ class InvestigationsTest extends TestCase
         $this->assertSame(1, SupplierBill::query()->count());
     }
 
+    /** The bill of an outside request is dated today, so a clinic that starts today still gets it, also when the request is older. */
+    public function test_a_request_released_on_the_opening_day_makes_its_bill(): void
+    {
+        Carbon::setTestNow('2026-11-01 10:00');
+        $this->signIn(UserRole::LabTech);
+        $inv = $this->walkIn($this->labTest());
+        $ids = $this->resultIds($inv);
+        Carbon::setTestNow('2026-11-02 10:00');
+        \App\Services\OpeningBalanceService::post($this->company, auth()->user(), ['as_of' => '2026-11-02', 'bank' => 1000]);
+
+        $this->post("/investigations/{$inv->id}/release", ['values' => [$ids['Hemoglobin'] => '13'], 'external' => true, 'supplier_id' => $this->supplier()->id, 'external_cost' => 150])->assertSessionHasNoErrors();
+        $this->assertSame('2026-11-02', SupplierBill::query()->firstOrFail()->bill_date->toDateString());
+    }
+
     public function test_the_outside_details_can_be_switched_off_again_before_the_release(): void
     {
         $this->signIn(UserRole::LabTech);
@@ -840,6 +854,112 @@ class InvestigationsTest extends TestCase
         $other = \App\Models\Supplier::withoutGlobalScopes()->create(['company_id' => $this->makeCompany()->id, 'name' => 'Stranger Lab']);
 
         $this->put("/investigations/{$inv->id}", ['external' => true, 'supplier_id' => $other->id, 'external_cost' => 90])->assertSessionHasErrors('supplier_id');
+    }
+
+    /** El Borg charged 1,900 typed for 190. The accountant cancels that bill, the lab corrects the request: one new bill of 190, and the books hold 190. */
+    public function test_a_request_whose_bill_was_cancelled_asks_for_the_cost_again_and_makes_one_new_bill(): void
+    {
+        $tech = $this->signIn(UserRole::LabTech);
+        $inv = $this->walkIn($this->labTest());
+        $ids = $this->resultIds($inv);
+        $lab = $this->supplier('El Borg');
+        $out = ['external' => true, 'supplier_id' => $lab->id, 'external_ref' => 'EB-1'];
+        $this->post("/investigations/{$inv->id}/release", ['values' => [$ids['Hemoglobin'] => '13'], 'external_cost' => 1900] + $out)->assertSessionHasNoErrors();
+        $first = SupplierBill::query()->firstOrFail();
+        PayablesService::cancelBill($first, $this->makeUser(UserRole::Accountant, $this->company), 'Typed 1,900 for 190');
+
+        $this->again();
+        $this->post("/investigations/{$inv->id}/reopen")->assertRedirect();
+        $this->get("/investigations/{$inv->id}")->assertInertia(fn (Assert $p) => $p->where('inv.bill', ['id' => $first->id, 'number' => $first->number, 'cancelled' => true])->where('inv.external_cost', null)->where('inv.supplier.id', $lab->id));
+
+        // only a result is corrected: no bill until the cost is typed
+        $this->post("/investigations/{$inv->id}/release", ['values' => [$ids['Hemoglobin'] => '14'], 'external_cost' => null, 'was' => ['values' => [$ids['Hemoglobin'] => '13']]] + $out)->assertSessionHasErrors('external_cost');
+        $this->assertSame(1, SupplierBill::query()->count());
+
+        $this->again();
+        $this->post("/investigations/{$inv->id}/release", ['external_cost' => 190, 'was' => ['outside' => true]] + $out)->assertSessionHasNoErrors();
+        $live = SupplierBill::query()->where('status', 'posted')->get();
+        $this->assertSame([190.0], $live->map(fn ($b) => (float) $b->payable)->all());
+        $this->assertSame($live[0]->id, $inv->refresh()->supplier_bill_id);
+        $this->assertSame('14', $inv->results()->first()->value);
+        $net = fn (string $code) => round((float) DB::table('journal_lines as l')->join('accounts as a', 'a.id', '=', 'l.account_id')->where('l.company_id', $this->company->id)->where('a.code', $code)->selectRaw('sum(l.debit - l.credit) as n')->value('n'), 2);
+        $this->assertSame([190.0, -190.0], [$net('5020'), $net('2000')]);
+
+        // released once more with its bill standing: still one, and its cost cannot be changed from here
+        $this->again();
+        $this->post("/investigations/{$inv->id}/reopen")->assertRedirect();
+        $this->get("/investigations/{$inv->id}")->assertInertia(fn (Assert $p) => $p->where('inv.bill.cancelled', false)->where('inv.external_cost', fn ($c) => (float) $c === 190.0));
+        $this->post("/investigations/{$inv->id}/release", ['external_cost' => 5] + $out)->assertSessionHasNoErrors();
+        $this->assertSame(1, SupplierBill::query()->where('status', 'posted')->count());
+        $this->assertEquals(190, $inv->refresh()->external_cost);
+
+        // cancelled a second time, while the request is open and the page still shows the old cost: the old cost is not taken again
+        $this->again();
+        $this->post("/investigations/{$inv->id}/reopen")->assertRedirect();
+        PayablesService::cancelBill($live[0], $tech, 'Again');
+        $this->post("/investigations/{$inv->id}/release", ['external_cost' => 190, 'was' => []] + $out)->assertSessionHasErrors('external_cost');
+        $this->again();
+        $this->post("/investigations/{$inv->id}/release", ['external_cost' => 200, 'was' => ['outside' => true]] + $out)->assertSessionHasNoErrors();
+        $this->assertSame([200.0], SupplierBill::query()->where('status', 'posted')->get()->map(fn ($b) => (float) $b->payable)->all());
+    }
+
+    // ── two people on the same request ──────────────────────────────────
+
+    public function test_two_people_type_results_and_both_stay(): void
+    {
+        $this->signIn(UserRole::LabTech);
+        $inv = $this->walkIn($this->labTest());
+        ['Hemoglobin' => $hb, 'WBC' => $wbc] = $this->resultIds($inv);
+        $lab = $this->supplier();
+        $values = fn () => $inv->results()->pluck('value', 'id')->all();
+
+        $this->put("/investigations/{$inv->id}", ['values' => [$hb => '13', $wbc => ''], 'comment' => '', 'external' => true, 'supplier_id' => $lab->id, 'external_cost' => 90, 'was' => ['values' => [$hb => ''], 'outside' => true]])->assertSessionHasNoErrors();
+        // the second page was opened before that
+        $old = ['comment' => 'Repeat in a week', 'external' => false];
+        $this->put("/investigations/{$inv->id}", ['values' => [$hb => '', $wbc => '15'], 'was' => ['values' => [$wbc => ''], 'comment' => '']] + $old)->assertSessionHasNoErrors();
+        $this->assertSame([$hb => '13', $wbc => '15'], $values());
+        $this->assertSame(['Repeat in a week', true, true], [$inv->refresh()->comment, $inv->external, $inv->has_abnormal]);
+
+        // the same value: refused once, with the number of the other person, also when releasing
+        foreach (['put' => '', 'post' => '/release'] as $verb => $path) {
+            $this->from("/investigations/{$inv->id}")->{$verb}("/investigations/{$inv->id}{$path}", ['values' => [$hb => '12', $wbc => '9'], 'was' => ['values' => [$hb => '', $wbc => '15']]] + $old)
+                ->assertSessionHasErrors(["values.{$hb}" => __('ui.pt_changed_meanwhile', ['now' => '13']), 'clash' => "values.{$hb}"]);
+            $this->assertSame([$hb => '13', $wbc => '15'], $values());
+        }
+        $this->again();
+        $this->post("/investigations/{$inv->id}/release", ['values' => [$hb => '12', $wbc => '9'], 'was' => ['values' => [$hb => '13', $wbc => '15']]] + $old)->assertSessionHasNoErrors();
+        $this->assertSame([[$hb => '12', $wbc => '9'], false], [$values(), $inv->refresh()->has_abnormal]);
+
+        // without `was` everything sent is written, as before
+        $this->again();
+        $this->post("/investigations/{$inv->id}/reopen");
+        $this->put("/investigations/{$inv->id}", ['values' => [$hb => '']])->assertSessionHasNoErrors();
+        $this->assertSame([null, '9', null], [...array_values($values()), $inv->refresh()->comment]);
+    }
+
+    public function test_two_people_write_the_report_of_a_scan(): void
+    {
+        $this->signIn(UserRole::LabTech);
+        $inv = $this->walkIn($this->scanService());
+        $this->put("/investigations/{$inv->id}", ['findings' => 'Clear lungs', 'was' => ['findings' => '']])->assertSessionHasNoErrors();
+        $this->put("/investigations/{$inv->id}", ['findings' => '', 'impression' => 'Normal', 'was' => ['impression' => '']])->assertSessionHasNoErrors();
+        $this->assertSame(['Clear lungs', 'Normal'], [$inv->refresh()->findings, $inv->impression]);
+
+        $this->put("/investigations/{$inv->id}", ['findings' => 'Small nodule', 'was' => ['findings' => '']])->assertSessionHasErrors(['findings' => __('ui.lx_wrote_meanwhile'), 'clash' => 'findings']);
+        $this->assertSame('Clear lungs', $inv->refresh()->findings);
+    }
+
+    public function test_the_new_request_button_is_only_for_those_who_may_add_one(): void
+    {
+        $permissions = ['permissions' => ['lab', 'radiology']];
+        foreach ([[UserRole::Receptionist, false], [UserRole::Nurse, true], [UserRole::LabTech, true]] as [$role, $may]) {
+            $this->signIn($role, $permissions);
+            foreach (['/lab', '/radiology'] as $list) {
+                $this->get($list)->assertInertia(fn (Assert $p) => $p->where('can_start', $may));
+            }
+            $r = $this->post('/lab', ['patient_id' => $this->patient()->id, 'service_id' => $this->labTest()->id]);
+            $may ? $r->assertRedirect() : $r->assertForbidden();
+        }
     }
 
     // ── who may do what ─────────────────────────────────────────────────
@@ -1047,6 +1167,62 @@ class InvestigationsTest extends TestCase
 
         $this->expectException(\Illuminate\Database\QueryException::class);
         Investigation::withoutGlobalScopes()->create(['company_id' => $this->company->id, 'patient_id' => $a->patient_id, 'kind' => 'lab', 'name' => 'x', 'number' => $a->number, 'series_ym' => 202611, 'seq' => 9, 'requested_at' => now()]);
+    }
+
+    /** Ordered at 180, the list went up to 200 before the lab started: the patient pays what the doctor ordered. */
+    public function test_a_test_costs_what_it_cost_on_the_day_it_was_ordered(): void
+    {
+        $doctor = $this->signIn(UserRole::Doctor);
+        $visit  = $this->openVisit($doctor);
+        $cbc    = $this->labTest();
+        $this->putJson("/visits/{$visit->id}/orders", ['service_ids' => [$cbc->id]])->assertOk();
+        $cbc->update(['price' => 200]);
+        $this->putJson("/visits/{$visit->id}/orders", ['service_ids' => [$cbc->id]])->assertOk();        // saved again, still the same order
+
+        $this->startAs(UserRole::Nurse, Investigation::query()->firstOrFail());
+        $this->assertEquals(180, VisitService::query()->sole()->unit_price);
+        $visit->update(['status' => 'finished']);
+        $bill = \App\Services\InvoiceBuilder::forVisit($visit->refresh(), $this->signIn(UserRole::Owner));
+        $this->assertEquals(180, $bill->refresh()->total);
+    }
+
+    public static function billsOfTheVisit(): array
+    {
+        return ['no bill yet' => [null], 'a draft bill' => [false], 'an issued bill' => [true]];
+    }
+
+    /** The visit is finished, the list goes up two days later, and only then the sample is taken. */
+    #[\PHPUnit\Framework\Attributes\DataProvider('billsOfTheVisit')]
+    public function test_the_price_of_the_order_stays_when_the_lab_starts_after_the_visit(?bool $issued): void
+    {
+        $doctor = $this->signIn(UserRole::Doctor);
+        $visit  = $this->openVisit($doctor);
+        $cbc    = $this->labTest();
+        $this->putJson("/visits/{$visit->id}/orders", ['service_ids' => [$cbc->id]])->assertOk();
+        if ($issued !== null) {
+            VisitService::create(['company_id' => $this->company->id, 'visit_id' => $visit->id, 'service_id' => $this->service(300)->id, 'name' => 'Consultation', 'quantity' => 1, 'unit_price' => 300, 'sort' => 0]);
+        }
+        $visit->update(['status' => 'finished']);
+        $owner = $this->signIn(UserRole::Owner);
+        $bill  = \App\Services\InvoiceBuilder::forVisit($visit->refresh(), $owner);
+        $issued ? \App\Services\InvoiceService::issue($bill, $owner) : null;
+        $cbc->update(['price' => 200]);
+
+        $this->startAs(UserRole::Nurse, Investigation::query()->firstOrFail());
+        $this->assertSame([180.0], \App\Models\InvoiceLine::query()->where('service_id', $cbc->id)->pluck('unit_price')->map(fn ($v) => (float) $v)->all());
+    }
+
+    public function test_an_order_from_before_the_price_was_kept_costs_what_it_costs_today(): void
+    {
+        $doctor = $this->signIn(UserRole::Doctor);
+        $visit  = $this->openVisit($doctor);
+        $cbc    = $this->labTest();
+        $this->putJson("/visits/{$visit->id}/orders", ['service_ids' => [$cbc->id]])->assertOk();
+        VisitOrder::query()->update(['price' => null]);
+        $cbc->update(['price' => 200]);
+
+        $this->startAs(UserRole::Nurse, Investigation::query()->firstOrFail());
+        $this->assertEquals(200, VisitService::query()->sole()->unit_price);
     }
 }
 

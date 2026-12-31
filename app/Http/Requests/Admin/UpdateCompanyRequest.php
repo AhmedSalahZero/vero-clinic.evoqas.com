@@ -8,7 +8,9 @@ use App\Models\User;
 use App\Rules\Day;
 use App\Services\UserInvitations;
 use App\Support\PasswordRules;
+use App\Support\SettingsRules;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 /** Super Admin edits an organization he created: details, modules, users, price, end date and its admin. */
@@ -28,6 +30,11 @@ class UpdateCompanyRequest extends FormRequest
         return User::query()->where('company_id', $company->id)->where('role', UserRole::Owner->value)->orderBy('id')->first();
     }
 
+    public function messages(): array
+    {
+        return SettingsRules::currencyMessages();
+    }
+
     public function rules(): array
     {
         $admin         = $this->admin();
@@ -36,7 +43,7 @@ class UpdateCompanyRequest extends FormRequest
         return [
             'name'        => ['required', 'string', 'max:150'],
             'name_ar'     => ['nullable', 'string', 'max:150'],
-            'currency'    => ['nullable', 'string', 'max:8'],
+            'currency'    => SettingsRules::currency(DB::table('journal_entries')->where('company_id', $this->route('company')->id)->exists()),
             'clinic_type' => ['required', 'string', 'in:general,dental,pediatrics,dermatology,physio,other'],
             'features'    => ['nullable', 'array'],
             'features.*'  => ['boolean'],

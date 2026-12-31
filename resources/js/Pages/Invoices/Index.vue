@@ -26,7 +26,8 @@ const badge = (s) => ({ draft: 'mute', issued: 'ok', cancelled: 'bad' }[s] ?? 'm
 // ── a new invoice: choose the patient, the services are added on the next page ──
 const open = ref(false);
 const patient = ref(null);
-const create = () => router.post('/invoices', { patient_id: patient.value.id }, { onFinish: () => (open.value = false) });
+const busy = ref(false);
+const create = () => busy.value || router.post('/invoices', { patient_id: patient.value.id }, { onStart: () => (busy.value = true), onFinish: () => (busy.value = false), onSuccess: () => (open.value = false) });
 </script>
 
 <template>
@@ -78,7 +79,7 @@ const create = () => router.post('/invoices', { patient_id: patient.value.id }, 
         <form class="mdl" @submit.prevent="create" novalidate>
             <div class="mh"><h3>{{ t('inv_new') }}</h3><span class="sp"></span><button class="ib" type="button" :aria-label="t('close')" @click="open = false"><Icon name="x" /></button></div>
             <div class="mc"><p class="small mute" style="margin-bottom:12px">{{ t('inv_new_sub') }}</p><PatientPicker v-model="patient" search-url="/billing/patients" /><FieldError of="patient_id" /></div>
-            <div class="mf"><button class="btn line" type="button" @click="open = false">{{ t('cancel') }}</button><button class="btn" type="submit" :disabled="!patient">{{ t('save') }}</button></div>
+            <div class="mf"><button class="btn line" type="button" @click="open = false">{{ t('cancel') }}</button><button class="btn" type="submit" :disabled="!patient || busy">{{ t('save') }}</button></div>
         </form>
     </Modal>
 </template>

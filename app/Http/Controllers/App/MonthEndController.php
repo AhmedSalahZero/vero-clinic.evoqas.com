@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\App;
 
 use App\Http\Controllers\Controller;
+use App\Models\JournalEntry;
 use App\Services\PeriodClosing;
 use App\Services\Audit;
 use Illuminate\Http\RedirectResponse;
@@ -17,11 +18,16 @@ use Inertia\Response;
  */
 class MonthEndController extends Controller
 {
+    /** The year asked for, else the year of the month asked for, else the year of last month: in January that is the one to close. */
     private function year(Request $r): int
     {
-        $y = (int) $r->input('year', today()->year);
+        foreach ([$r->input('year'), substr((string) $r->input('month'), 0, 4)] as $y) {
+            if ((int) $y >= 2000 && (int) $y <= 2100) {
+                return (int) $y;
+            }
+        }
 
-        return $y >= 2000 && $y <= 2100 ? $y : today()->year;
+        return today()->startOfMonth()->subMonth()->year;
     }
 
     /** [year, month] from "2026-10". */
@@ -40,9 +46,12 @@ class MonthEndController extends Controller
         $year = $this->year($request);
         $months = PeriodClosing::months($id, $year);
 
-        // The month shown: the one asked for, else the oldest month that has ended and is still open, else the latest month so far.
+        // The month shown: the one asked for, else the oldest month that has ended and is still open (first from where the
+        // organization's entries begin), else the latest month so far.
         $asked = (string) $request->query('month', '');
+        $began = substr((string) JournalEntry::query()->where('company_id', $id)->min('date'), 0, 7);
         $pick  = collect($months)->firstWhere('key', $asked)
+            ?? collect($months)->first(fn ($m) => $m['state'] === 'open' && $m['ended'] && $began !== '' && $m['key'] >= $began)
             ?? collect($months)->first(fn ($m) => $m['state'] === 'open' && $m['ended'])
             ?? collect($months)->last(fn ($m) => $m['state'] !== 'future')
             ?? $months[0];

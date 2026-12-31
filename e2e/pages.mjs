@@ -25,7 +25,7 @@ const CLINIC = ALL.slice(1);
 // Typed on purpose, not read from config/clinic.php: a right that changes there has to change here too.
 const MAY = {
     patients: [O, B, D, N, R, C], appointments: [O, B, D, N, R], clinical: [O, B, D, N], invoices: [O, B, R, C, F], cashier: [O, B, R, C], claims: [O, B, R, F], contracts: [O, B, F], packages: [O, B, R, C], services: [O, B, F],
-    lab: [O, B, D, N, L], pos: [O, B, P], items: [O, B, P, F], doctors: [O, B, F], hr: [O, B, H], staff: [O, H], payroll: [O, H, F], expenses: [O, F, B], payables: [O, F, B, P], books: [O, F, U], opening: [O, F],
+    lab: [O, B, D, N, L], pos: [O, B, P], items: [O, B, P, F], doctors: [O, B, F], hr: [O, B, H], staff: [O, H], payroll: [O, H, F], expenses: [O, F, B], money: [O, F, B], payables: [O, F, B, P], books: [O, F, U], opening: [O, F],
     reports: [O, B, F, U, D], full: [O, F, U], analysis: [O, B], admin: [O], platform: [A], auditlog: [O, U],
 };
 
@@ -101,6 +101,7 @@ export const pages = (r) => [
     ['payroll-draft', 'payroll/{run}', `/payroll/${r.draftrun}`, 'Payroll/Show', MAY.payroll],
     ['payslips', 'payroll/{run}/slips', `/payroll/${r.run}/slips`, 'Payroll/Slips', MAY.payroll],
     ['expenses', 'expenses', '/expenses', 'Expenses/Index', MAY.expenses],
+    ['money', 'money', '/money', 'Money/Index', MAY.money],
     ['bills', 'bills', '/bills', 'Bills/Index', MAY.payables],
     ['bill-new', 'bills/new', '/bills/new', 'Bills/Form', MAY.payables],
     ['bill', 'bills/{bill}', `/bills/${r.bill}`, 'Bills/Show', MAY.payables],
@@ -219,6 +220,7 @@ $copy('services', "category = 'proc'", 45, ['name' => fn ($i) => "Minor procedur
 $copy('employees', $m, 40, ['name' => $name, 'name_ar' => $nameAr, 'user_id' => null]);
 $copy('supplier_bills', $m, 40, ['bill_date' => $day, 'due_date' => $day, 'receipt_path' => null, 'receipt_name' => null]);
 $copy('expenses', $m, 40, ['expense_date' => $day, 'receipt_path' => null, 'receipt_name' => null]);
+$copy('money_movements', $m, 40, ['moved_on' => $day]);
 $copy('patient_packages', $m, 40, ['patient_id' => $pt, 'sold_on' => $day]);
 $copy('investigations', "$m and kind = 'lab'", 40, ['patient_id' => $pt, 'status' => fn ($i) => $i % 2 ? 'requested' : 'released', 'released_at' => fn ($i) => $i % 2 ? null : date('Y-m-d H:i:s')]);
 $copy('investigations', "$m and kind = 'lab'", 30, ['number' => fn ($i) => "RD-$i", 'kind' => 'rad', 'name' => 'Chest X-ray', 'name_ar' => 'أشعة على الصدر', 'patient_id' => $pt, 'status' => 'requested', 'released_at' => null]);

@@ -72,6 +72,7 @@ npx vitest run tests/js/guards
 |---|---|
 | `tests/Unit/AgingMathTest.php` | Who owes how much and how late |
 | `tests/Unit/AllergyCheckTest.php` | When a prescribed drug raises the allergy alert |
+| `tests/Unit/SharedListTest.php` | Two people keep one list: each save writes only what that person changed |
 | `tests/Unit/AnalysisMathTest.php` | The sums behind the analysis reports |
 | `tests/Unit/AttendanceMathTest.php` | What each day of a month is for one employee: present, off, leave, absent, late, overtime |
 | `tests/Unit/BookingRulesTest.php` | When two appointments overlap and which times are free |
@@ -158,6 +159,9 @@ npx vitest run tests/js/guards
 | `tests/Feature/LanguageAndPreferencesTest.php` | Changing the language and the colours, and that the choice is kept |
 | `tests/Feature/ManyRecordsTest.php` | The number of queries of every page stays the same when the clinic grows to thousands of records |
 | `tests/Feature/MenuRulesFixtureTest.php` | The menu of every role against the agreed sheet |
+| `tests/Feature/DrawerExpensesTest.php` | An expense paid from the drawer of a shift: at the closing, after it, and voided |
+| `tests/Feature/MoneyMovementsTest.php` | Cash to the bank and back, the owner's money, paying over what payroll held back, and the drawer the cash came from |
+| `tests/Feature/MoneyScreenTest.php` | The Cash and bank screen: who opens it, what it lists, saving, voiding and Excel |
 | `tests/Feature/NavigationAndRolesTest.php` | What each role sees in the menu, and the switches of the modules |
 | `tests/Feature/OldDatabaseMigrationTest.php` | A database of an older version is updated and loses nothing |
 | `tests/Feature/OpeningBalanceTest.php` | The guided opening balances: what is posted, who may, and until when |
@@ -192,6 +196,7 @@ npx vitest run tests/js/guards
 | `tests/Feature/UserAccessTest.php` | Screens that are given to one person and not to the role |
 | `tests/Feature/UsersAndInvitationsTest.php` | Adding, inviting, editing and switching off a person |
 | `tests/Feature/VisitsTest.php` | The visit: notes, vitals, diagnoses, prescription, services, orders |
+| `tests/Feature/WholeClinicCostsTest.php` | A cost of the whole clinic: in no single branch, while the cash leaves one branch |
 
 ### Security
 
@@ -219,6 +224,7 @@ npx vitest run tests/js/guards
 
 | File | What it checks |
 |---|---|
+| `tests/js/age.spec.js` | The age of a patient in words, and the drugs of a prescription by name |
 | `tests/js/appointmentActions.spec.js` | The day calendar and booking an appointment |
 | `tests/js/assets.spec.js` | The asset screens |
 | `tests/js/auditor.spec.js` | The screens for the auditor |
@@ -227,6 +233,9 @@ npx vitest run tests/js/guards
 | `tests/js/labels.spec.js` | Every label is tied to its field |
 | `tests/js/lists.spec.js` | Tabs stay after a reload, the next page starts at the top, and printing asks for every row |
 | `tests/js/toastsBack.spec.js` | The Back button does not repeat an old refusal |
+| `tests/js/cameBack.spec.js` | Back opens the page again from the server and keeps it locked until the answer |
+| `tests/js/listChanges.spec.js` | What one person changed in a list that others change too |
+| `tests/js/formStandIn.spec.js` | The stand-in for a form behaves like the one of Inertia |
 | `tests/js/branchLock.spec.js` | What a person of one branch sees of the other branches |
 | `tests/js/cashierActions.spec.js` | Counting and closing the drawer |
 | `tests/js/claimActions.spec.js` | The windows of an insurance claim |
@@ -257,6 +266,7 @@ npx vitest run tests/js/guards
 | `tests/js/pageCheck.spec.js` | Every screen file has a test |
 | `tests/js/patientActions.spec.js` | The buttons of the patient profile |
 | `tests/js/patientAndSetup.spec.js` | The patient form, the settings and the first set-up |
+| `tests/js/money.spec.js` | The Cash and bank screen: the window of a movement, the drawer, voiding |
 | `tests/js/payables.spec.js` | Expenses, bills and paying suppliers |
 | `tests/js/payroll.spec.js` | The payroll screens |
 | `tests/js/platformOrganizations.spec.js` | The buttons of the list of clinics |
@@ -277,6 +287,7 @@ npx vitest run tests/js/guards
 | `tests/js/useT.spec.js` | The helper that gives the words of a language |
 | `tests/js/userForm.spec.js` | The form of a person and the screens he may open |
 | `tests/js/visitActions.spec.js` | The screen of a visit and saving it by itself |
+| `tests/js/visitSaving.spec.js` | The visit on a slow net, with a refused save, and with two people on it |
 | `tests/js/wiring.spec.js` | The screens, the menu and the server use the same names |
 
 ### Browser
@@ -284,11 +295,15 @@ npx vitest run tests/js/guards
 | File | What it checks |
 |---|---|
 | `e2e/actions.mjs` | Everything that does not save: search, filters, pages, Excel, printing, the keyboard, dark colours |
+| `e2e/after-answers.mjs` | The cash of a shared purchase and of a salary without a branch, a wrong first day back, a doctor who stops being one |
+| `e2e/bill-void.mjs` | The window that voids a payment of a supplier, and its two buttons |
 | `e2e/branch-lock.mjs` | A patient of one branch is served in another one |
+| `e2e/drawer.mjs` | An expense paid from a cashier's drawer, during the shift and after it |
 | `e2e/import.mjs` | A new clinic moves in from Excel, and the totals agree with the files |
 | `e2e/journeys.mjs` | A clinic from its first day to the end of its month, each job by the person who does it |
 | `e2e/kit.mjs` | Helper: signing in, sizes, languages, pictures, results |
 | `e2e/layout.mjs` | Helper: finds cut, overlapping and untranslated text on a drawn page |
+| `e2e/money.mjs` | Cash to the bank and back, the owner's money, paying the insurance authority, voiding |
 | `e2e/pages.mjs` | Helper: every address, who may open it, and the records it needs |
 | `e2e/saves-accounts.mjs` | Part of saves.mjs: suppliers, bills, expenses, tax, assets, closing |
 | `e2e/saves-billing.mjs` | Part of saves.mjs: invoices, the drawer, payments, packages |
@@ -303,6 +318,7 @@ npx vitest run tests/js/guards
 | `e2e/saves.mjs` | Every address that writes: a good save, the same save twice at once, a refused one, and one without the right |
 | `e2e/screens.mjs` | Every screen for every role, on a computer and a phone, in Arabic and English |
 | `e2e/steps.mjs` | Helper: fills a form by its labels, saves, and looks into the database |
+| `e2e/visit-two.mjs` | The visit on a slow net, with a refused save and with two people on it, and the allergy in its three states |
 | `e2e/windows.mjs` | The windows: a refusal is written inside, the keyboard stays in, and on a phone the top can be reached |
 
 ### Helpers

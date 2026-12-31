@@ -7,20 +7,21 @@ import Icon from '@/Components/Icon.vue';
 import { useT } from '@/composables/useT';
 
 // Add or change a member of staff.
-const props = defineProps({ e: Object, departments: Array, branch_list: Array, logins: Array, default_annual: Number, currency: String, today: String });
+const props = defineProps({ e: Object, departments: Array, branch_list: Array, logins: Array, default_branch: Number, default_annual: Number, currency: String, today: String });
 const { t, nm } = useT();
 
 const editing = !!props.e;
+const many = props.branch_list.length > 1;                             // a clinic with one branch: everybody is in it
 const form = useForm({
     name: props.e?.name ?? '', name_ar: props.e?.name_ar ?? '', job_title: props.e?.job_title ?? '', job_title_ar: props.e?.job_title_ar ?? '',
-    department: props.e?.department ?? 'medical', phone: props.e?.phone ?? '', national_id: props.e?.national_id ?? '', branch_id: props.e?.branch_id ?? '',
+    department: props.e?.department ?? 'medical', phone: props.e?.phone ?? '', national_id: props.e?.national_id ?? '', branch_id: (props.e ? props.e.branch_id ?? (many ? '' : props.branch_list[0]?.id) : props.default_branch) ?? '',
     user_id: props.e?.user_id ?? '', join_date: props.e?.join_date ?? props.today, basic_salary: props.e?.basic_salary ?? '', annual_leave_days: props.e?.annual_leave_days ?? '', notes: props.e?.notes ?? '',
     insured: !!props.e?.insured, insurance_salary: props.e?.insurance_salary ?? '', monthly_income_tax: props.e?.monthly_income_tax ?? '',
     allowances: (props.e?.allowances ?? []).map((a) => ({ ...a, name_ar: a.name_ar ?? '' })), deductions: (props.e?.deductions ?? []).map((a) => ({ ...a, name_ar: a.name_ar ?? '' })),
 });
 const addItem = (kind) => form[kind].push({ name: '', name_ar: '', amount: '' });
 const dropItem = (kind, i) => form[kind].splice(i, 1);
-const cleanItems = (rows) => rows.filter((r) => r.name.trim() !== '' && r.amount !== '').map((r) => ({ name: r.name.trim(), name_ar: r.name_ar || null, amount: Number(r.amount) }));
+const cleanItems = (rows) => rows.filter((r) => r.name.trim() || r.name_ar.trim() || r.amount !== '').map((r) => ({ name: r.name.trim() || null, name_ar: r.name_ar.trim() || null, amount: r.amount === '' ? null : Number(r.amount) }));
 form.transform((d) => ({
     ...d, branch_id: d.branch_id || null, user_id: d.user_id || null, annual_leave_days: d.annual_leave_days === '' ? null : Number(d.annual_leave_days), basic_salary: d.basic_salary === '' ? null : Number(d.basic_salary),
     insured: !!d.insured, insurance_salary: d.insurance_salary === '' ? null : Number(d.insurance_salary), monthly_income_tax: d.monthly_income_tax === '' ? 0 : Number(d.monthly_income_tax),
@@ -46,7 +47,7 @@ const err = (k) => form.errors[k];
                 <div class="fld"><label>{{ t('em_l_dept') }}</label>
                     <select v-model="form.department" class="inp" name="department"><option v-for="d in departments" :key="d" :value="d">{{ t('em_dep_' + d) }}</option></select><FieldError of="department" /></div>
                 <div class="fld"><label>{{ t('em_l_branch') }}</label>
-                    <select v-model="form.branch_id" class="inp" name="branch_id"><option value="">—</option><option v-for="b in branch_list" :key="b.id" :value="b.id">{{ nm(b) }}</option></select><FieldError of="branch_id" /></div>
+                    <select v-model="form.branch_id" class="inp" name="branch_id"><option v-if="many" value="">—</option><option v-for="b in branch_list" :key="b.id" :value="b.id">{{ nm(b) }}</option></select><FieldError of="branch_id" /></div>
                 <div class="fld"><label>{{ t('em_l_phone') }}</label><input v-model="form.phone" class="inp" name="phone" dir="ltr"><FieldError of="phone" /></div>
                 <div class="fld"><label>{{ t('em_l_nid') }}</label><input v-model="form.national_id" class="inp" name="national_id" dir="ltr"><FieldError of="national_id" /></div>
                 <div class="fld"><label>{{ t('em_l_join') }}</label><input v-model="form.join_date" class="inp" name="join_date" type="date" dir="ltr" required><div v-if="err('join_date')" class="err">{{ err('join_date') }}</div></div>
@@ -68,8 +69,9 @@ const err = (k) => form.errors[k];
             </div>
             <div v-for="kind in ['allowances', 'deductions']" :key="kind" class="fld" style="margin-top:14px">
                 <label>{{ t(kind === 'allowances' ? 'em_l_allowances' : 'em_l_deductions') }}</label>
-                <div v-for="(row, i) in form[kind]" :key="i" class="row" :data-item="kind" style="gap:8px;margin-bottom:6px">
-                    <input v-model="row.name" class="inp" name="item_name" :placeholder="t('em_pay_name')" :aria-label="t('em_pay_name')">
+                <div v-for="(row, i) in form[kind]" :key="i" class="row" :data-item="kind" style="gap:8px;margin-bottom:6px;flex-wrap:wrap">
+                    <input v-model="row.name" class="inp" name="item_name" :placeholder="t('em_pay_name')" :aria-label="t('em_pay_name')" style="flex:1 1 160px">
+                    <input v-model="row.name_ar" class="inp" name="item_name_ar" dir="rtl" :placeholder="t('em_pay_name_ar')" :aria-label="t('em_pay_name_ar')" style="flex:1 1 160px">
                     <input v-model="row.amount" class="inp" name="item_amount" type="number" min="0" step="0.01" :placeholder="t('em_pay_amount')" :aria-label="t('em_pay_amount')" dir="ltr" style="max-width:140px">
                     <button type="button" class="btn ghost xs" :data-act="`drop-${kind}`" @click="dropItem(kind, i)">{{ t('em_pay_remove') }}</button>
                 </div>

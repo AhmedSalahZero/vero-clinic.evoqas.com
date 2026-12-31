@@ -59,7 +59,7 @@ return [
          'roles' => ['owner', 'branch_manager', 'receptionist']],
     ],
 
-    // Menu groups. 'roles' uses role values; 'feature' hides the item when the clinic has that switch off.
+    // Menu groups. 'roles' uses role values; 'feature' hides the item when the clinic has that switch off (a list: when all of them are off).
     'navigation' => [
         ['en' => 'Overview', 'ar' => 'نظرة عامة', 'items' => [
             ['id' => 'home', 'icon' => 'grid', 'en' => 'Dashboard', 'ar' => 'لوحة التحكم', 'roles' => ['super_admin', 'owner', 'branch_manager', 'doctor', 'nurse', 'receptionist', 'cashier', 'pharmacist', 'lab_tech', 'accountant', 'hr_officer', 'auditor']],
@@ -101,12 +101,13 @@ return [
         // Everyday money screens, in the words of the business.
         ['en' => 'Money', 'ar' => 'الأموال', 'items' => [
             ['id' => 'expenses', 'icon' => 'receipt', 'en' => 'Expenses', 'ar' => 'المصروفات', 'roles' => ['owner', 'accountant', 'branch_manager']],
+            ['id' => 'money', 'icon' => 'cash', 'en' => 'Cash & bank', 'ar' => 'النقدية والبنك', 'roles' => ['owner', 'accountant', 'branch_manager']],
             ['id' => 'payables', 'icon' => 'truck', 'en' => 'Suppliers & bills', 'ar' => 'الموردون والفواتير', 'roles' => ['owner', 'accountant', 'branch_manager', 'pharmacist']],
             ['id' => 'aging', 'icon' => 'clock', 'en' => 'Who owes us / we owe', 'ar' => 'المدينون والدائنون', 'roles' => ['owner', 'accountant', 'auditor']],
             ['id' => 'is', 'icon' => 'trend', 'en' => 'Profit & loss', 'ar' => 'قائمة الدخل', 'roles' => ['owner', 'accountant', 'auditor']],
             ['id' => 'bs', 'icon' => 'pie', 'en' => 'What we own and owe', 'ar' => 'المركز المالي', 'roles' => ['owner', 'accountant', 'auditor']],
             ['id' => 'cf', 'icon' => 'refresh', 'en' => 'Cash flow', 'ar' => 'التدفقات النقدية', 'roles' => ['owner', 'accountant', 'auditor']],
-            ['id' => 'tax', 'icon' => 'percent', 'en' => 'VAT & withholding', 'ar' => 'ضريبة القيمة المضافة والخصم', 'roles' => ['owner', 'accountant', 'auditor'], 'feature' => 'vat'],
+            ['id' => 'tax', 'icon' => 'percent', 'en' => 'VAT & withholding', 'ar' => 'ضريبة القيمة المضافة والخصم', 'roles' => ['owner', 'accountant', 'auditor'], 'feature' => ['vat', 'wht']],
             ['id' => 'periods', 'icon' => 'lock', 'en' => 'Month-end', 'ar' => 'إقفال الشهر', 'roles' => ['owner', 'accountant', 'auditor']],
             ['id' => 'opening', 'icon' => 'cash', 'en' => 'Opening balances', 'ar' => 'الأرصدة الافتتاحية', 'roles' => ['owner', 'accountant']],
             ['id' => 'assets', 'icon' => 'building', 'en' => 'Fixed assets', 'ar' => 'الأصول الثابتة', 'roles' => ['owner', 'accountant'], 'feature' => 'assets'],

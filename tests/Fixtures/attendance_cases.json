@@ -53,6 +53,14 @@
       "marks": { "2026-11-15": { "status": "absent", "late": 20, "overtime": 4.0 } },
       "days": { "2026-11-15": "future" },
       "totals": { "present": 10, "absent": 0, "leave": 0, "off": 5, "future": 15, "none": 0, "late_minutes": 0, "overtime_hours": 0.0 }
+    },
+    {
+      "name": "left on Tuesday 3 Nov, back on Sunday 8 Nov: the days between (with a Friday, a leave and a mark on them) are not his",
+      "employee": { "join": "2026-01-01", "end": null, "away": [ { "from": "2026-11-04", "to": "2026-11-07" } ] },
+      "leaves": [ { "from": "2026-11-03", "to": "2026-11-04" } ],
+      "marks": { "2026-11-05": { "status": "absent", "late": 0, "overtime": 0 }, "2026-11-07": { "status": "present", "late": 10, "overtime": 2.0 }, "2026-11-08": { "status": "absent", "late": 0, "overtime": 0 } },
+      "days": { "2026-11-03": "leave", "2026-11-04": "none", "2026-11-05": "none", "2026-11-06": "none", "2026-11-07": "none", "2026-11-08": "absent", "2026-11-09": "present" },
+      "totals": { "present": 5, "absent": 1, "leave": 1, "off": 4, "future": 15, "none": 4, "late_minutes": 0, "overtime_hours": 0.0 }
     }
   ]
 }

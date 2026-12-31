@@ -188,6 +188,11 @@ class ClaimService
                 throw ValidationException::withMessages(['method' => __('ui.bl_claim_method')]);
             }
 
+            $on = Carbon::parse($d['received_on'] ?? today())->startOfDay();
+            if ($claim->submitted_on && $on->lt($claim->submitted_on)) {
+                throw ValidationException::withMessages(['received_on' => __('ui.bl_claim_paid_before_sent', ['date' => $claim->submitted_on->toDateString()])]);
+            }
+
             $lines    = $claim->lines()->where('state', 'open')->with('invoice')->get();
             $payables = $lines->mapWithKeys(fn (ClaimInvoice $l) => [$l->id => $l->balance()['payable']])->filter(fn ($v) => $v > 0.004);
             $payable  = round($payables->sum(), 2);
@@ -219,7 +224,6 @@ class ClaimService
 
             $withheld = round(array_sum($tax), 2);
             $net      = round($gross - $withheld, 2);
-            $on       = Carbon::parse($d['received_on'] ?? today())->startOfDay();
 
             $ym  = Numbering::ym($on->year, $on->month);
             $seq = ((int) ClaimPayment::withoutGlobalScopes()->where('company_id', $claim->company_id)->where('series_ym', $ym)->max('seq')) + 1;

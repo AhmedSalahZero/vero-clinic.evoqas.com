@@ -147,6 +147,17 @@ describe('VAT page', () => {
         await submit(q(el, 'tx-void-reason').closest('form'));
         expect(lastCall('/tax/payments/4/void').data).toEqual({ reason: 'Paid twice' });
     });
+    it('the reason typed for one payment, and its refusal, do not wait for the next', async () => {
+        const row = (id) => ({ id, number: `TX-${id}`, date: '2026-10-20', amount: 300, paid_from: 'bank', reference: null, status: 'posted', void_reason: null });
+        ctx.errors = { reason: 'The reason is too short.' };
+        const el = await mount(Tax, props({ payments: [row(4), row(5)] }));
+        await click(qa(el, 'tx-void')[0]);
+        expect(el.textContent).not.toContain('too short');
+        await type(q(el, 'tx-void-reason'), 'Paid twice');
+        await click(qa(el, 'tx-void')[1]);
+        expect(q(el, 'tx-void-reason').value).toBe('');
+        expect(q(el, 'tx-void-confirm').disabled).toBe(true);
+    });
     it('offers the Excel return for the month', async () => {
         const el = await mount(Tax, props());
         expect(q(el, 'tx-export').getAttribute('href')).toBe('/tax/vat.xlsx?month=2026-10');
@@ -166,6 +177,10 @@ describe('withholding tax page', () => {
         expect(q(el, 'tx-wht-added').textContent).toBe('10'); expect(q(el, 'tx-wht-owe').textContent).toContain('10');
         expect(q(el, 'tx-wht-from').textContent).toBe('60'); expect(q(el, 'tx-wht-collect').textContent).toContain('160');
         expect(q(el, 'tx-file')).toBeNull(); expect(q(el, 'tx-export')).toBeNull();
+    });
+    it('a clinic without VAT has no VAT tab', async () => {
+        const el = await mount(Tax, props({ vat_on: false }));
+        expect(q(el, 'tx-tab-vat')).toBeNull(); expect(q(el, 'tx-tab-wht')).not.toBeNull();
     });
     it('paying what we withheld says it is withholding', async () => {
         const el = await mount(Tax, props());

@@ -168,7 +168,7 @@ await part('after a save: reload and back', where, async () => {
         check('bill: back and "save" again does not record the same bill a second time without a word', n() === before + 1, `${n() - before} bills now: ${JSON.stringify(r)}`);
     } else check('bill: back leaves the saved form', true);
     const c = await go('reception'); await open(c, '/patients/create');
-    await put(c.locator('main form').first(), { [T.pt_l_name_en]: `Twice ${TAG}`, [T.pt_l_mobile]: `0114${TAG}0` });
+    await put(c.locator('main form').first(), { [T.pt_l_name_en]: `Twice ${TAG}`, [T.pt_l_gender]: T.pt_male, [T.pt_l_mobile]: `0114${TAG}0` });
     saved('patient, pressed twice', await save(c, T.pt_save, { twice: true }), { once: false });
     check('patient: one', one(`select count(*) from patients where name='Twice ${TAG}'`) === '1');
     await c.reload(); await settle(c); check('patient: still one after a reload', one(`select count(*) from patients where name='Twice ${TAG}'`) === '1');

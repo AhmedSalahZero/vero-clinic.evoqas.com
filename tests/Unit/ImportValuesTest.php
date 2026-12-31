@@ -80,5 +80,7 @@ class ImportValuesTest extends TestCase
         foreach (Fixtures::load('import_cases')['text'] as [$in, $out]) {
             $this->assertSame($out, ImportValues::text($in));
         }
+        $this->assertSame('محمد علي', ImportValues::text("\u{200F}محمد علي \u{200E}"));   // direction marks nobody sees
+        $this->assertNull(ImportValues::text("\u{200F}"));
     }
 }

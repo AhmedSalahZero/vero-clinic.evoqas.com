@@ -23,6 +23,11 @@ class PatientPayer extends Model
         return $this->belongsTo(Patient::class);
     }
 
+    public function insurer(): BelongsTo
+    {
+        return $this->belongsTo(Insurer::class);
+    }
+
     public function changedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'changed_by');

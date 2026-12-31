@@ -365,4 +365,39 @@ class TaxTest extends TestCase
         $this->signIn(UserRole::Owner);
         $this->get('/m/tax')->assertRedirect('/tax');
     }
+
+    // ── withholding without VAT ─────────────────────────────────────────
+
+    private function features(bool $vat, bool $wht): void
+    {
+        $this->company->update(['features' => array_merge($this->company->features ?? [], ['vat' => $vat, 'wht' => $wht])]);
+    }
+
+    public function test_a_clinic_with_withholding_only_gets_that_tab_and_no_vat_actions(): void
+    {
+        $this->entry('2026-01-02', [['1010', 5000, 0], ['3000', 0, 5000]]);
+        $this->entry('2026-10-12', [['5300', 1000, 0], ['2150', 0, 10], ['2000', 0, 990]]);
+        $this->features(false, true);
+        $this->signIn(UserRole::Owner);
+        $month = ['month' => '2026-10'];
+
+        foreach (['/tax', '/tax?tab=vat', '/tax?tab=wht'] as $url) {
+            $this->get($url)->assertOk()->assertInertia(fn ($p) => $p->where('tab', 'wht')->where('vat_on', false)->where('wht_on', true)->where('vat', null));
+        }
+        $pay = fn (string $kind) => $this->post('/tax/payments', ['kind' => $kind, 'amount' => 10, 'paid_from' => 'bank', 'paid_on' => '2026-11-02']);
+        $pay('wht')->assertSessionHasNoErrors();
+        $this->assertSame(1, TaxPayment::query()->count());
+        $pay('vat')->assertForbidden();
+        $this->post('/tax/file', $month)->assertForbidden();
+        $this->post('/tax/reopen', $month + ['reason' => 'Mistake'])->assertForbidden();
+        $this->get('/tax/vat.xlsx?month=2026-10')->assertForbidden();
+        $this->assertSame(0, TaxFiling::query()->count());
+    }
+
+    public function test_with_neither_tax_the_page_is_closed(): void
+    {
+        $this->features(false, false);
+        $this->signIn(UserRole::Owner);
+        $this->get('/tax')->assertForbidden();
+    }
 }

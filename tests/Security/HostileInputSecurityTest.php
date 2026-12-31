@@ -42,7 +42,6 @@ class HostileInputSecurityTest extends TestCase
 
     /** Texts that the app leaves out on purpose in the form that is tried here. */
     private const LEFT_OUT = [
-        'patients.store member_number',                                      // a patient who pays himself has no member number
         'investigations.save findings', 'investigations.save impression',    // a lab test has values, a scan has findings
         'investigations.release findings', 'investigations.release impression',
         'investigations.save external_ref', 'investigations.release external_ref',    // done in the clinic
@@ -78,6 +77,38 @@ class HostileInputSecurityTest extends TestCase
     public function test_a_text_is_saved_as_it_was_typed(): void
     {
         $this->assertSame([], $this->seen()['changed']);
+    }
+
+    /** What a screen says about its own boxes ("was", "touched") is typed by nobody, but anybody can send it. */
+    public function test_strange_values_in_what_a_screen_says_it_changed_break_nothing(): void
+    {
+        $this->fillClinic();
+        $forms = $this->forms();
+        $said = ['patients.update' => 'was', 'visits.update' => 'was', 'visits.vitals' => 'was', 'investigations.save' => 'was', 'investigations.release' => 'was',
+            'visits.prescriptions' => 'touched', 'visits.services' => 'touched', 'visits.orders' => 'touched', 'invoices.update' => 'touched'];
+        $broken = [];
+        $tries = 0;
+        foreach ($said as $name => $word) {
+            [$who, $url, $body] = $forms[$name];
+            $names = $word === 'was' ? array_keys($body) : [];
+            $strange = ['a word' => 'word', 'a number' => 7, 'nothing' => null, 'an empty list' => [], 'words' => ['x', self::TYPED, "a\0b", "\xB1\x31#1"], 'lists' => [['y' => ['z']], ['w']], 'nothing in it' => [null],
+                'a list in each box' => array_fill_keys($names, ['x' => ['y']]), 'a long text in each box' => array_fill_keys($names, str_repeat('x', 70000)), 'nothing in each box' => array_fill_keys($names, null), 'many' => array_fill(0, 3000, 'x')];
+            foreach ($strange as $what => $bad) {
+                Cache::flush();
+                $this->flushSession();
+                $this->actingAs($who->fresh());
+                $level = DB::transactionLevel();
+                DB::beginTransaction();
+                $r = $this->call($this->verbOf($name), $url, [$word => $bad] + $body);
+                DB::rollBack($level);
+                $tries++;
+                if ($r->getStatusCode() >= 500) {
+                    $broken[] = "{$name} {$word}: {$what} — ".mb_substr((string) $r->exception?->getMessage(), 0, 140);
+                }
+            }
+        }
+        $this->assertSame(99, $tries);
+        $this->assertSame([], $broken);
     }
 
     /** The date box of a browser takes "26" as the year 0026 and lets a person type 20261. */
@@ -167,7 +198,7 @@ class HostileInputSecurityTest extends TestCase
             is_bool($value) => ['a word' => 'maybe', 'the number 7' => 7],
             is_string($value) && preg_match('/^\d{4}-\d\d$/', $value) === 1 => ['month 13' => '2026-13', 'a word' => 'someday'],
             is_string($value) && preg_match('/^\d{4}-\d\d-\d\d$/', $value) === 1 => ['31 February' => '2026-02-31', 'the year 20261' => '20261-10-02', 'the year 26' => '0026-10-02', 'a word' => 'someday'],
-            str_ends_with($last, '_id') && $last !== 'national_id' => ['below zero' => -5, 'nobody has it' => 987654321, 'a word' => '12abc'],
+            str_ends_with($last, '_id') && $last !== 'national_id' => ['below zero' => -5, 'nobody has it' => 987654321, 'a word' => $value.'abc'],   // MySQL reads "7abc" as 7
             is_int($value) || is_float($value) => ['below zero' => -5, 'too big' => 99999999999999999999, 'more than any number' => '1e999', 'NaN' => 'NaN', 'a number and a word' => '12abc'],
             default => ['too long' => str_repeat('x', 70000), 'typed' => self::TYPED, 'null byte' => "a\0b"],
         };

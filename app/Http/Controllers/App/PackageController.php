@@ -35,6 +35,7 @@ class PackageController extends Controller
         $status  = (string) $request->query('status', '');
         $tab     = $request->query('tab') === 'catalog' ? 'catalog' : 'sold';
         $need    = (bool) $company->setting('packages_need_payment');
+        $digits  = Patient::phoneInSearch($q);
         $due     = fn ($w) => $w->whereRaw('(patient_share - paid_amount - credited_amount) > 0.004');
 
         $rows = PatientPackage::query()->inMyBranch()->with(['patient:id,code,name,name_ar', 'invoice'])
@@ -42,7 +43,8 @@ class PackageController extends Controller
             ->when($status === 'active', fn ($b) => $b->where('status', 'active')->whereDoesntHave('invoice', $due))
             ->when(in_array($status, ['completed', 'expired', 'cancelled'], true), fn ($b) => $b->where('status', $status))
             ->when($q !== '', fn ($b) => $b->where(fn ($w) => $w->where('number', 'like', "%{$q}%")->orWhere('name', 'like', "%{$q}%")->orWhere('name_ar', 'like', "%{$q}%")
-                ->orWhereHas('patient', fn ($p) => $p->where('name', 'like', "%{$q}%")->orWhere('name_ar', 'like', "%{$q}%")->orWhere('code', 'like', "%{$q}%"))))
+                ->orWhereHas('patient', fn ($p) => $p->where('name', 'like', "%{$q}%")->orWhere('name_ar', 'like', "%{$q}%")->orWhere('code', 'like', "%{$q}%")->orWhere('phone', 'like', "%{$q}%")
+                    ->when($digits, fn ($x) => $x->orWhere('phone_normal', 'like', "%{$digits}%")))))
             ->orderByDesc('id')->paginate(25)->withQueryString()->through(fn (PatientPackage $p) => $this->row($p, $need));
 
         $active = PatientPackage::query()->inMyBranch()->where('status', 'active');
@@ -121,8 +123,8 @@ class PackageController extends Controller
     {
         $company = auth()->user()->company;
         $d = $request->validate([
-            'patient_id' => ['required', Rule::exists('patients', 'id')->where('company_id', $company->id)],
-            'package_id' => ['required', Rule::exists('packages', 'id')->where('company_id', $company->id)->where('is_active', true)],
+            'patient_id' => ['required', 'integer', Rule::exists('patients', 'id')->where('company_id', $company->id)],
+            'package_id' => ['required', 'integer', Rule::exists('packages', 'id')->where('company_id', $company->id)->where('is_active', true)],
             'quantity'   => ['nullable', 'integer', 'between:1,20'],
         ]);
 
@@ -140,7 +142,7 @@ class PackageController extends Controller
         $this->reachable($patientPackage);
         $d = $request->validate([
             'performed_on' => ['nullable', 'date', new Day(Day::MONEY), 'before_or_equal:today'],
-            'doctor_id'    => ['nullable', $this->doctorRule()],
+            'doctor_id'    => ['nullable', 'integer', $this->doctorRule()],
             'notes'        => ['nullable', 'string', 'max:255'],
         ]);
 
@@ -227,7 +229,7 @@ class PackageController extends Controller
         $d = $request->validate([
             'name'          => ['required', 'string', 'max:120'],
             'name_ar'       => ['nullable', 'string', 'max:120'],
-            'service_id'    => ['required', Rule::exists('services', 'id')->where('company_id', $company->id)->where('is_active', true)],
+            'service_id'    => ['required', 'integer', Rule::exists('services', 'id')->where('company_id', $company->id)->where('is_active', true)],
             'sessions'      => ['required', 'integer', 'between:1,200'],
             'price'         => ['required', 'numeric', 'min:0', 'max:9999999'],
             'validity_days' => ['nullable', 'integer', 'between:1,3650'],

@@ -21,6 +21,8 @@
     { "name": "deductions bigger than the pay: a negative net is flagged", "in": { "basic": 600, "income_tax": 700 }, "out": { "gross": 600, "net": -100, "negative": true } },
     { "name": "cents: one day absent on 5000 ÷ 30 = 166.67", "in": { "basic": 5000, "absent_days": 1 }, "out": { "absence_deduction": 166.67, "gross": 4833.33 } },
     { "name": "a clinic that divides by 26: two days on 6500", "in": { "basic": 6500, "divisor": 26, "absent_days": 2 }, "out": { "absence_deduction": 500, "gross": 6000 } },
+    { "name": "a doctor's monthly amount, already counted by days, is not shared by days again: 15 of 30 days, 3000 + 300 + 2000", "in": { "allowances": 600, "monthly": 2000, "employed_days": 15 }, "out": { "basic": 3000, "allowances": 2300, "gross": 5300, "net": 5300, "employer_cost": 5300 } },
+    { "name": "absence and insurance do not look at the monthly amount: 2 days of 200, 11% and 18.75% of 6000", "in": { "monthly": 4000, "absent_days": 2, "insured": true }, "out": { "absence_deduction": 400, "gross": 9600, "employee_insurance": 660, "employer_insurance": 1125, "net": 8940 } },
     { "name": "everything together", "in": { "basic": 8000, "allowances": 1000, "insured": true, "overtime_hours": 4, "absent_days": 1, "bonus": 500, "income_tax": 300, "fixed_deductions": 150 }, "out": { "overtime_pay": 200, "absence_deduction": 266.67, "gross": 9433.33, "employee_insurance": 880, "employer_insurance": 1500, "net": 8103.33, "employer_cost": 10933.33 } }
   ],
   "entries": [

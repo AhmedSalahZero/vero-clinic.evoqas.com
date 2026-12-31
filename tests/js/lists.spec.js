@@ -72,3 +72,13 @@ it('the open tab is read from the address and written to it without asking the s
     expect([method, options.url, options.preserveState, options.preserveScroll]).toEqual(['replace', '/bills?tab=suppliers&q=a', true, true]);
     expect(options.props({ q: 'a', flash: { success: 'Saved' } })).toEqual({ q: 'a', flash: {} });
 });
+
+it('a search in the price list that finds nothing does not say that there are no services', async () => {
+    const { default: Services } = await import('@/Pages/Services/Index.vue');
+    const page = (counts) => mount(Services, { services: { data: [], links: [], total: 0, from: 0, to: 0, prev_page_url: null, next_page_url: null }, filters: { q: 'zz', category: '', status: '' }, categories: [], counts, currency: 'EGP', vat_on: false, vat_rate: 14 });
+    const found = (await page({ all: 33 })).textContent;
+    expect(found).toContain(ui.en.sv_none_found);
+    expect(found).not.toContain(ui.en.sv_none_hint);
+    reset();
+    expect((await page({ all: 0 })).textContent).toContain(ui.en.sv_none_hint);
+});

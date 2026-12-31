@@ -49,7 +49,8 @@ class StatementController extends Controller
         if ($from > $to) {
             [$from, $to] = [$to, $from];
         }
-        if (Carbon::parse($from)->diffInDays($to) > self::MAX_DAYS) {
+        $tooLong = Carbon::parse($from)->diffInDays($to) > self::MAX_DAYS;
+        if ($tooLong) {
             $from = Carbon::parse($to)->subDays(self::MAX_DAYS)->toDateString();
         }
         $branch  = (int) $request->query('branch', 0) ?: null;
@@ -60,6 +61,7 @@ class StatementController extends Controller
         return Inertia::render('Statements/Index', [
             'pack'      => StatementService::pack($user->company, $from, $to, $branch, $compare),
             'filters'   => ['from' => $from, 'to' => $to, 'branch' => $branch ?: '', 'compare' => $compare, 'tab' => $tab],
+            'too_long'  => $tooLong,
             'branch_list'  => $this->branches(),
             'can_trace' => Navigation::allows($user, 'ledger'),
             'today'     => today()->toDateString(),
@@ -117,23 +119,23 @@ class StatementController extends Controller
         return redirect()->route('statements.show', $issue);
     }
 
-    private function meta(StatementIssue $i): array
+    private function meta(StatementIssue $i, string $locale): array
     {
         return [
             'id' => $i->id, 'number' => $i->number, 'is_draft' => $i->is_draft, 'prepared_by' => $i->prepared_by, 'issued_on' => $i->created_at->toDateString(),
-            'company' => $i->company?->name ?? auth()->user()->company->name,
+            'company' => ($i->company ?? auth()->user()->company)->nameIn($locale),
         ];
     }
 
     public function show(StatementIssue $issue): Response
     {
-        return Inertia::render('Statements/Pack', ['issue' => $this->meta($issue), 'pack' => $issue->data, 'currency' => $issue->currency]);
+        return Inertia::render('Statements/Pack', ['issue' => $this->meta($issue, app()->getLocale()), 'pack' => $issue->data, 'currency' => $issue->currency]);
     }
 
     public function excel(Request $request, StatementIssue $issue)
     {
         $locale = in_array($request->query('lang'), ['en', 'ar'], true) ? $request->query('lang') : app()->getLocale();
-        $bytes  = StatementExport::workbook($issue->data, $this->meta($issue), $locale);
+        $bytes  = StatementExport::workbook($issue->data, $this->meta($issue, $locale), $locale);
 
         return response($bytes, 200, [
             'Content-Type'        => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',

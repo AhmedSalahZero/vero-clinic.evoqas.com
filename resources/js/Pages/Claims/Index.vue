@@ -15,7 +15,7 @@ const props = defineProps({ claims: Object, filters: Object, tab: String, counts
 const { t, nm, pn } = useT();
 
 const badge = (s) => ({ draft: 'mute', submitted: 'info', pending: 'warn', approved: 'teal', rejected: 'bad', settled: 'ok', cancelled: 'mute' }[s] ?? 'mute');
-const STATUSES = ['all', 'draft', 'submitted', 'pending', 'approved', 'rejected', 'settled'];
+const STATUSES = ['all', 'draft', 'submitted', 'pending', 'approved', 'rejected', 'settled', 'cancelled'];
 
 const f = reactive({ q: props.filters.q, status: props.filters.status });
 let timer;

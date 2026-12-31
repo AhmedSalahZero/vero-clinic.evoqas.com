@@ -9,6 +9,8 @@ use App\Models\Company;
 use App\Models\DoctorLeave;
 use App\Models\DoctorProfile;
 use App\Models\User;
+use App\Services\AppointmentBooking;
+use App\Services\CommissionService;
 use App\Services\Audit;
 use App\Services\UserInvitations;
 use App\Support\Navigation;
@@ -69,7 +71,7 @@ class UserController extends Controller
             'users'       => $users,
             'filters'     => ['q' => $q, 'role' => $role, 'status' => $status],
             'roles'       => $this->roleList(),
-            'branch_list' => Branch::query()->where('is_active', true)->orderBy('id')->get(['id', 'name', 'name_ar']),
+            'branch_list' => Branch::query()->orderBy('id')->get(['id', 'name', 'name_ar']),   // for the names: also of a branch that is switched off
             'limit'       => $this->limit($company),
         ]);
     }
@@ -96,7 +98,7 @@ class UserController extends Controller
             'name'      => ['required', 'string', 'min:2', 'max:100'],
             'email'     => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
             'role'      => ['required', Rule::in(UserRole::clinicRoles())],
-            'branch_id' => ['nullable', Rule::exists('branches', 'id')->where('company_id', $company->id)],
+            'branch_id' => ['nullable', 'integer', Rule::exists('branches', 'id')->where('company_id', $company->id)],
             'language'  => ['required', Rule::in(['en', 'ar'])],
             'phone'     => ['nullable', 'string', 'max:40'],
             'sees_patients' => ['nullable', 'boolean'],
@@ -151,7 +153,7 @@ class UserController extends Controller
         $data = $request->validate([
             'name'      => ['required', 'string', 'min:2', 'max:100'],
             'role'      => ['required', Rule::in(UserRole::clinicRoles())],
-            'branch_id' => ['nullable', Rule::exists('branches', 'id')->where('company_id', $company->id)],
+            'branch_id' => ['nullable', 'integer', Rule::exists('branches', 'id')->where('company_id', $company->id)],
             'language'  => ['required', Rule::in(['en', 'ar'])],
             'phone'     => ['nullable', 'string', 'max:40'],
             'sees_patients' => ['nullable', 'boolean'],
@@ -171,6 +173,8 @@ class UserController extends Controller
 
         $before = Arr::only($user->getAttributes(), ['name', 'role', 'branch_id', 'language', 'phone']);
         $beforePermissions = $user->permissions;
+        $practised = $user->isPracticing();
+        $week = Schedule::normalize($user->doctorProfile?->schedule ?? Schedule::defaults());
 
         $user->fill(Arr::only($data, ['name', 'role', 'branch_id', 'language', 'phone']));
         $user->permissions = $this->permissionsFor($data['role'], $data['permissions'] ?? Navigation::effectivePermissions($user));
@@ -199,6 +203,21 @@ class UserController extends Controller
             'changed' => $changed, 'role_from' => $before['role'], 'role_to' => $user->role,
         ]);
 
+        if ($practised && ! $user->isPracticing()) {
+            $booked = AppointmentBooking::stillBooked($user->id);
+            $notes  = array_filter([
+                $booked ? __('ui.user_still_booked', ['n' => $booked]) : null,
+                CommissionService::stillInSalary($user) ? __('ui.user_still_in_salary') : null,
+            ]);
+            if ($notes) {
+                return redirect()->route('users.index')->with('warning', implode(' ', [__('ui.user_saved'), ...$notes]));
+            }
+        }
+
+        if ($practised && $doctor && $doctor['schedule'] !== $week && ($booked = AppointmentBooking::outsideWeek($user->unsetRelation('doctorProfile')))) {
+            return redirect()->route('users.index')->with('warning', __('ui.user_saved').' '.__('ui.ds_week_booked', ['n' => $booked]));
+        }
+
         return redirect()->route('users.index')->with('success', __('ui.user_saved'));
     }
 
@@ -217,7 +236,9 @@ class UserController extends Controller
             $user->update(['is_active' => false]);
             Audit::record('user.deactivated', "Deactivated {$user->name}", $user);
 
-            return back()->with('success', __('ui.user_deactivated'));
+            $booked = $user->isPracticing() ? AppointmentBooking::stillBooked($user->id) : 0;
+
+            return $booked ? back()->with('warning', __('ui.user_deactivated').' '.__('ui.user_still_booked', ['n' => $booked])) : back()->with('success', __('ui.user_deactivated'));
         }
 
         if ($this->atUserLimit($company)) {
@@ -268,15 +289,17 @@ class UserController extends Controller
             ] : null,
             'roles'          => $this->roleList(),
             'can_see_patients_roles' => User::CAN_SEE_PATIENTS,
-            'branch_list'    => Branch::query()->where('is_active', true)->orderBy('id')->get(['id', 'name', 'name_ar']),
+            'branch_list'    => Branch::query()->where(fn ($q) => $q->where('is_active', true)->when($user?->branch_id, fn ($w, $id) => $w->orWhere('id', $id)))->orderBy('id')->get(['id', 'name', 'name_ar', 'is_active']),
             'groups'         => Navigation::assignableGroups($company),
             'role_defaults'  => Navigation::allDefaults(),
             'limit'          => $this->limit($company),
             'needs_password' => UserInvitations::creatorTypesPassword(),
+            'default_language' => $company->setting('default_language'),
             'doctor'         => $this->doctorForForm($user),
             'leaves'         => $user && $user->isPracticing()
                 ? DoctorLeave::query()->where('user_id', $user->id)->orderByDesc('starts_on')->get()->map(fn (DoctorLeave $l) => [
                     'id' => $l->id, 'starts_on' => $l->starts_on->toDateString(), 'ends_on' => $l->ends_on->toDateString(), 'reason' => $l->reason,
+                    'booked' => $l->ends_on->gte(today()) ? AppointmentBooking::stillBooked($user->id, $l->starts_on->toDateString(), $l->ends_on->toDateString()) : 0,
                 ])->values() : [],
             'slot_choices'   => Schedule::SLOT_CHOICES,
         ]);

@@ -316,4 +316,89 @@ class StatementsTest extends TestCase
         $this->get('/m/bs')->assertRedirect('/statements?tab=bs');
         $this->get('/m/cf')->assertRedirect('/statements?tab=cf');
     }
+
+    public function test_a_period_over_five_years_is_said_and_the_fields_follow_the_days_used(): void
+    {
+        $this->signIn(UserRole::Owner);
+        $this->get('/statements?from=2018-01-01&to=2026-10-31')->assertInertia(fn ($p) => $p->where('too_long', true)->where('filters.from', '2021-10-27')->where('filters.to', '2026-10-31')->where('pack.period.from', '2021-10-27'));
+        $this->get('/statements?from=2021-10-27&to=2026-10-31')->assertInertia(fn ($p) => $p->where('too_long', false)->where('filters.from', '2021-10-27'));
+    }
+
+    public function test_an_issued_pack_names_the_clinic_in_the_language_of_the_reader(): void
+    {
+        $this->company->update(['name' => 'Vero Clinic Group', 'name_ar' => 'مجموعة فيرو']);
+        $user = $this->signIn(UserRole::Owner);
+        $this->post('/statements/issue', ['from' => '2026-10-01', 'to' => '2026-10-31'])->assertSessionHasNoErrors();
+        $issue = StatementIssue::query()->firstOrFail();
+        $named = function (string $locale, string $name) use ($issue, $user) {
+            $user->update(['language' => $locale]);
+            $this->get("/statements/issued/{$issue->id}")->assertInertia(fn ($p) => $p->where('issue.company', $name));
+            $this->assertStringContainsString($name, $this->text("/statements/issued/{$issue->id}/excel?lang={$locale}"));
+        };
+
+        $named('en', 'Vero Clinic Group');
+        $named('ar', 'مجموعة فيرو');
+        $this->company->update(['name_ar' => null]);
+        $named('ar', 'Vero Clinic Group');
+    }
+
+    public function test_the_excel_of_one_branch_says_that_costs_without_a_branch_are_left_out(): void
+    {
+        $this->books();
+        $this->signIn(UserRole::Owner);
+        foreach ([[$this->second, true], [null, false]] as [$branch, $said]) {
+            \Illuminate\Support\Facades\Cache::flush();
+            $this->post('/statements/issue', ['from' => '2026-10-01', 'to' => '2026-10-31', 'branch_id' => $branch])->assertSessionHasNoErrors();
+            $issue = StatementIssue::query()->latest('id')->firstOrFail();
+            foreach (['en', 'ar'] as $locale) {
+                $this->assertSame($said, str_contains($this->text("/statements/issued/{$issue->id}/excel?lang={$locale}"), trans('ui.st_no_branch_note', [], $locale)), $locale);
+            }
+        }
+    }
+
+    private function text(string $url): string
+    {
+        $file = tempnam(sys_get_temp_dir(), 'st');
+        file_put_contents($file, $this->get($url)->assertOk()->getContent());
+        $zip = new \ZipArchive();
+        $this->assertTrue($zip->open($file) === true);
+        $text = '';
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            $text .= $zip->getFromIndex($i);
+        }
+        unlink($file);
+
+        return $text;
+    }
+
+    /** The figure on the page is the closing less the opening of the account behind its link, for the same days and the same branch. */
+    public function test_the_figure_pressed_is_the_total_of_the_account_page(): void
+    {
+        $this->books();
+        $this->post_('2026-10-18', '5300', '1000', 250, $this->second);
+        $this->signIn(UserRole::Owner);
+
+        foreach (['' => 1250.0, "&branch={$this->main}" => 1000.0, "&branch={$this->second}" => 250.0] as $branch => $rent) {
+            $this->get("/statements?from=2026-10-01&to=2026-10-31{$branch}")->assertInertia(fn ($p) => $p->where('pack.income.current.opex.lines', fn ($l) => (float) collect($l)->firstWhere('code', '5300')['amount'] === $rent || (float) collect($l)->firstWhere('code', '5300')['amount'] === -$rent));
+            $this->get("/auditor/ledger/5300?from=2026-10-01&to=2026-10-31{$branch}")->assertInertia(fn ($p) => $p->where('opening', 0)->where('closing', fn ($v) => (float) $v === $rent)
+                ->where('filters.branch', $branch === '' ? null : (int) substr($branch, 8))->where('branch', $branch === '' ? null : Branch::query()->findOrFail((int) substr($branch, 8))->only(['name', 'name_ar'])));
+        }
+        $this->assertStringContainsString('Second', $this->text("/auditor/ledger/5300?from=2026-10-01&to=2026-10-31&branch={$this->second}&export=xlsx"));
+
+        // the balance sheet: from 1 January to the day, the closing is the figure
+        $this->get('/auditor/ledger/1010?from=2026-01-01&to=2026-10-31')->assertInertia(fn ($p) => $p->where('closing', 5000));
+    }
+
+    public function test_the_account_page_refuses_a_branch_that_is_not_the_persons(): void
+    {
+        $this->books();
+        $theirs = Branch::factory()->create(['company_id' => $this->makeCompany()->id])->id;
+        $this->signIn(UserRole::Owner);
+        $this->get("/auditor/ledger/5300?branch={$theirs}")->assertNotFound();
+        $this->get('/auditor/ledger/5300?branch=999999')->assertNotFound();
+
+        $this->actingAs($this->makeUser(UserRole::Accountant, $this->company, ['branch_id' => $this->main]));
+        $this->get("/auditor/ledger/5300?branch={$this->second}")->assertForbidden();
+        $this->get("/auditor/ledger/5300?branch={$this->main}")->assertOk();
+    }
 }

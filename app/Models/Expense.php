@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Support\Concerns\BelongsToBranch;
 use App\Support\Concerns\BelongsToCompany;
 use App\Support\Concerns\BindsToBranch;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -30,5 +31,11 @@ class Expense extends Model
     public function shift(): BelongsTo
     {
         return $this->belongsTo(CashierShift::class, 'shift_id');
+    }
+
+    /** One without a branch is a cost of the whole clinic, as a supplier bill: not for a pinned person. */
+    protected function branchRule(Builder $query, int $branch): void
+    {
+        $query->where($this->qualifyColumn('branch_id'), $branch);
     }
 }

@@ -35,6 +35,16 @@ describe('giving a session', () => {
         sent.options.onSuccess();
         await tick();
         expect(box()).toBeNull();
+        await click(button(el, ui.en.pk_record));
+        expect(box().querySelector('select').value).toBe('');                  // clean the second time
+        expect(box().querySelectorAll('input.inp')[1].value).toBe('');
+    });
+
+    it('the count reads used / total, and stays on the side of the text in Arabic', async () => {
+        const el = await mount(Pkg, base());
+        const count = [...el.querySelectorAll('.small.b')].find((d) => d.textContent === '2 / 6');
+        expect(count.hasAttribute('dir')).toBe(false);
+        expect(count.querySelector('span').getAttribute('dir')).toBe('ltr');
     });
 
     it('closes by Cancel, the cross and a click outside, and opens clean the next time', async () => {

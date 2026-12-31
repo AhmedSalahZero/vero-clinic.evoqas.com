@@ -100,9 +100,9 @@ const state = (r) => (!r.is_active ? ['bad', 'sub_suspended'] : r.lapsed ? ['bad
                 <div class="b" style="margin:20px 0 8px">{{ t('subscription_history') }}</div>
                 <div v-if="current.history.length" class="tl">
                     <div v-for="(h, i) in current.history" :key="i" class="ev" style="--c:var(--blue)">
-                        <div class="d" dir="ltr" style="text-align:start">{{ h.on }}</div>
+                        <div class="d"><span dir="ltr">{{ h.on }}</span></div>
                         <div class="t">{{ t('kind_' + h.kind) }} · <span dir="ltr">{{ h.ends_at }}</span></div>
-                        <div class="xs mute" dir="ltr" style="text-align:start">{{ h.max_users }} × {{ money(h.price_per_user) }}<span v-if="h.by"> · {{ h.by }}</span></div>
+                        <div class="xs mute"><span dir="ltr">{{ h.max_users }} × {{ money(h.price_per_user) }}</span><span v-if="h.by"> · {{ h.by }}</span></div>
                     </div>
                 </div>
                 <div v-else class="small mute">{{ t('no_history') }}</div>

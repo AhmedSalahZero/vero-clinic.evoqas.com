@@ -11,8 +11,8 @@ const words = (lang) => Object.fromEntries([...readFileSync(`lang/${lang}/ui.php
 export const ui = { en: words('en'), ar: words('ar') };
 
 /** Shared, resettable state: the language, the page props the server would send, and every call the screen made. */
-export const ctx = (globalThis.__vero ??= { locale: 'en', calls: [], page: {}, errors: {} });
-export const reset = () => { ctx.locale = 'en'; ctx.calls = []; ctx.page = {}; ctx.errors = {}; document.body.innerHTML = ''; };
+export const ctx = (globalThis.__vero ??= { locale: 'en', calls: [], page: {}, errors: {}, heard: {} });
+export const reset = () => { ctx.locale = 'en'; ctx.calls = []; ctx.page = {}; ctx.errors = {}; ctx.heard = {}; document.body.innerHTML = ''; };
 
 const owner = { name: 'Dr. Karim Nassar', role: 'company_admin', role_en: 'Organization Owner', role_ar: 'مالك المنشأة', company: { name: 'Vero Clinic Group', name_ar: 'مجموعة فيرو الطبية', currency: 'EGP', features: {} } };
 
@@ -24,18 +24,20 @@ export async function inertiaMock() {
     return {
         Head: vue.defineComponent({ setup: () => () => null }),
         Link: link,
-        router: { post: record('post'), patch: record('patch'), put: record('put'), delete: record('delete'), get: record('get'), visit: record('visit'), on() {}, replace: (options) => { ctx.calls.push({ method: 'replace', url: options.url, data: {}, options }); }, reload: (options) => { ctx.calls.push({ method: 'reload', url: '', data: {}, options }); } },
+        router: { post: record('post'), patch: record('patch'), put: record('put'), delete: record('delete'), get: record('get'), visit: record('visit'), on: (name, fn) => { ctx.heard[name] = fn; return () => {}; }, replace: (options) => { ctx.calls.push({ method: 'replace', url: options.url, data: {}, options }); }, reload: (options) => { ctx.calls.push({ method: 'reload', url: '', data: {}, options }); } },
         usePage: () => ({ url: ctx.url ?? '/', props: { locale: ctx.locale, dir: ctx.locale === 'ar' ? 'rtl' : 'ltr', ui: ui[ctx.locale], nav: [], auth: { user: owner }, branches: { list: [{ id: 1, name: 'Main' }] }, flash: {}, errors: ctx.errors, ...ctx.page } }),
         useForm: (data) => {
-            const start = JSON.parse(JSON.stringify(data));
+            let start = JSON.parse(JSON.stringify(data));
             const out = () => (shape ? shape(snapshot(form)) : snapshot(form));
             let shape = null;
+            // Like Inertia 2: after a good save (and the page's own onSuccess) reset() goes back to what is in the boxes now, not to the first values.
+            const sent = (options) => ({ ...options, onSuccess(...args) { const out = options?.onSuccess?.(...args); start = snapshot(form); return out; } });
             const form = vue.reactive({
                 ...JSON.parse(JSON.stringify(data)), errors: { ...ctx.errors }, processing: false,
-                post(url, options) { ctx.calls.push({ method: 'post', url, data: out(), options }); },
-                put(url, options) { ctx.calls.push({ method: 'put', url, data: out(), options }); },
-                patch(url, options) { ctx.calls.push({ method: 'patch', url, data: out(), options }); },
-                delete(url, options) { ctx.calls.push({ method: 'delete', url, data: out(), options }); },
+                post(url, options) { ctx.calls.push({ method: 'post', url, data: out(), options: sent(options) }); },
+                put(url, options) { ctx.calls.push({ method: 'put', url, data: out(), options: sent(options) }); },
+                patch(url, options) { ctx.calls.push({ method: 'patch', url, data: out(), options: sent(options) }); },
+                delete(url, options) { ctx.calls.push({ method: 'delete', url, data: out(), options: sent(options) }); },
                 reset(...fields) { const fresh = JSON.parse(JSON.stringify(start)); Object.assign(form, fields.length ? Object.fromEntries(fields.map((f) => [f, fresh[f]])) : fresh); }, clearErrors() { form.errors = {}; },
                 transform(fn) { shape = fn; return form; },
             });

@@ -3,9 +3,10 @@
 // Location: tests/js/openingBalance.spec.js
 // The "picture on day one" that updates while figures are typed, what is sent to the server, and the clear-and-redo step.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { button, click, ctx, lastCall, mount, pick, reset, submit, type, ui } from './helpers.js';
+import { button, click, ctx, lastCall, mount, pick, reset, submit, tick, type, ui } from './helpers.js';
 import { hasAnything, overWrittenOff, payload, summarize } from '@/lib/openingBalance.js';
 import { readFileSync } from 'node:fs';
+import { reactive } from 'vue';
 
 vi.mock('@inertiajs/vue3', async () => (await import('./helpers.js')).inertiaMock());
 
@@ -40,15 +41,19 @@ describe('summarize (the preview sum)', () => {
     it('advances alone still count as something to save (the clinic owes them)', () => {
         expect(hasAnything({ advances: [{ amount: 50 }] })).toBe(true);
     });
-    it('sends patient rows by patient id and leaves out rows without a patient or an amount', () => {
-        const p = payload('2026-11-01', { owing: [{ patient: { id: 5 }, amount: '120' }, { patient: null, amount: '9' }, { patient: { id: 6 }, amount: '' }], advances: [{ patient: { id: 7 }, amount: '30' }] });
-        expect(p.owing).toEqual([{ patient_id: 5, amount: 120 }]);
+    it('sends patient rows by patient id, a half filled row too, and leaves out only the empty ones', () => {
+        const p = payload('2026-11-01', { owing: [{ patient: { id: 5 }, amount: '120' }, { patient: null, amount: '' }, { patient: null, amount: '9' }, { patient: { id: 6 }, amount: '' }], advances: [{ patient: { id: 7 }, amount: '30' }] });
+        expect(p.owing).toEqual([{ patient_id: 5, amount: 120 }, { patient_id: null, amount: 9 }, { patient_id: 6, amount: null }]);
         expect(p.advances).toEqual([{ patient_id: 7, amount: 30 }]);
     });
-    it('sends insurer and supplier rows by id, leaving out rows with no choice or no amount', () => {
-        const p = payload('2026-11-01', { insurers: [{ id: '3', amount: '500' }, { id: '', amount: '9' }], suppliers: [{ id: '4', amount: '70' }, { id: '5', amount: '' }] });
-        expect(p.insurers).toEqual([{ insurer_id: 3, amount: 500 }]);
-        expect(p.suppliers).toEqual([{ supplier_id: 4, amount: 70 }]);
+    it('sends insurer and supplier rows by id, a half filled row too, and leaves out only the empty ones', () => {
+        const p = payload('2026-11-01', { insurers: [{ id: '3', amount: '500' }, { id: '', amount: '' }, { id: '', amount: '9' }], suppliers: [{ id: '4', amount: '70' }, { id: '5', amount: '' }] });
+        expect(p.insurers).toEqual([{ insurer_id: 3, amount: 500 }, { insurer_id: null, amount: 9 }]);
+        expect(p.suppliers).toEqual([{ supplier_id: 4, amount: 70 }, { supplier_id: 5, amount: null }]);
+    });
+    it('a minus is sent as typed, so the server can refuse it', () => {
+        expect(hasAnything({ stock: '-15' })).toBe(true);
+        expect(payload('2026-11-01', { stock: '-15', bank: '-1', cash: [{ branch_id: 1, amount: '-2' }] })).toMatchObject({ stock: -15, bank: -1, cash: [{ branch_id: 1, amount: -2 }] });
     });
     it('insurers alone, or suppliers alone, still count as something to save', () => {
         expect(hasAnything({ insurers: [{ amount: 5 }] })).toBe(true);
@@ -100,6 +105,31 @@ describe('the form', () => {
         const call = lastCall('/opening-balances');
         expect(call.method).toBe('post');
         expect(call.data).toEqual({ as_of: '2026-11-02', cash: [{ branch_id: 2, amount: 300 }], bank: 0, stock: 50, equipment: [], owing: [], advances: [], insurers: [], suppliers: [] });
+    });
+
+    it('an amount without a patient is sent, and the reason stands on that row even with an empty row before it', async () => {
+        ctx.errors = reactive({});
+        const el = await mount(Opening, props());
+        await click(q(el, 'ob-add-owing')); await click(q(el, 'ob-add-owing')); await click(q(el, 'ob-add-owing'));
+        await type(qa(el, 'ob-owing')[1].querySelector('input[type=number]'), '300');
+        await type(qa(el, 'ob-owing')[2].querySelector('input[type=number]'), '40');
+        await submit(el.querySelector('form'));
+        expect(lastCall('/opening-balances').data.owing).toEqual([{ patient_id: null, amount: 300 }, { patient_id: null, amount: 40 }]);
+        ctx.errors['owing.1.patient_id'] = 'Choose the patient.'; await tick();
+        expect(qa(el, 'ob-owing')).toHaveLength(2);
+        expect(qa(el, 'ob-owing')[0].textContent).not.toContain('Choose the patient.');
+        expect(qa(el, 'ob-owing')[1].textContent).toContain('Choose the patient.');
+    });
+
+    it('the reason for the cash of the second branch stands under the second branch', async () => {
+        ctx.errors = reactive({});
+        const el = await mount(Opening, props());
+        await type(qa(el, 'ob-cash')[1], '-5');
+        await submit(el.querySelector('form'));
+        expect(lastCall('/opening-balances').data.cash).toEqual([{ branch_id: 2, amount: -5 }]);
+        ctx.errors['cash.0.amount'] = 'Not less than zero.'; await tick();
+        expect(qa(el, 'ob-cash')[1].closest('.fld').textContent).toContain('Not less than zero.');
+        expect(qa(el, 'ob-cash')[0].closest('.fld').textContent).not.toContain('Not less than zero.');
     });
 
     it('does not send anything when nothing was entered', async () => {
@@ -173,6 +203,15 @@ describe('once saved', () => {
         const el = await mount(Opening, props({ opening: opening({ blocked: ui.en.ob_cannot_clear }) }));
         expect(button(el, ui.en.ob_clear)).toBeUndefined();
         expect(el.textContent).toContain(ui.en.ob_cannot_clear);
+    });
+});
+
+describe('why it cannot be cleared', () => {
+    it('shows the reason it was given', async () => {
+        const why = 'An opening balance is in insurance claim CL-7.';
+        const el = await mount(Opening, props({ opening: { id: 7, as_of: '2026-11-01', data: { cash: [], bank: 1, stock: 0, equipment: [] }, assets: 1, liabilities: 0, equity: 1, blocked: why } }));
+        expect(el.textContent).toContain(why);
+        expect(el.textContent).not.toContain(ui.en.ob_cannot_clear);
     });
 });
 

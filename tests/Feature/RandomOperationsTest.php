@@ -9,6 +9,7 @@ use App\Models\Supplier;
 use App\Models\User;
 use App\Services\BooksCheck;
 use App\Services\ExpenseDrawer;
+use App\Services\MoneyService;
 use App\Services\PaymentService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -324,7 +325,7 @@ class RandomOperationsTest extends TestCase
 
     private function stage(): void
     {
-        $this->company->update(['settings' => array_replace($this->company->settings ?? [], ['refund_limit_staff' => 100000, 'discount_limit_manager' => 100, 'packages_need_payment' => $this->chance(50)])]);
+        $this->company->update(['settings' => array_replace($this->company->settings ?? [], ['refund_limit_staff' => 100000, 'discount_limit_manager' => 100, 'packages_need_payment' => $this->chance(50), 'payroll_insurance_employee' => 11, 'payroll_insurance_employer' => 18.75])]);
         $this->boss = $this->makeUser(UserRole::Owner, $this->company, ['name' => 'Boss']);
         $this->actingAs($this->boss)->post('/opening-balances', ['as_of' => '2026-11-01', 'cash' => [['branch_id' => $this->maadi->id, 'amount' => 6000], ['branch_id' => $this->helio->id, 'amount' => 6000]], 'bank' => 9000])->assertSessionHasNoErrors()->assertRedirect();
         foreach ([$this->maadi, $this->helio] as $branch) {
@@ -368,7 +369,8 @@ class RandomOperationsTest extends TestCase
         $this->stock['supplier']   = Supplier::create(['company_id' => $id, 'name' => 'Alpha']);
         $this->stock['categories'] = [ExpenseCategory::withoutGlobalScopes()->firstOrCreate(['company_id' => $id, 'name' => 'Rent'], ['account_code' => '5300'])->id, ExpenseCategory::withoutGlobalScopes()->firstOrCreate(['company_id' => $id, 'name' => 'Repairs'], ['account_code' => '5330'])->id];
         foreach ([$this->maadi, $this->helio] as $i => $branch) {
-            $this->row(\App\Models\Employee::class, ['branch_id' => $branch->id, 'name' => "Nurse {$i}", 'job_title' => 'Nurse', 'department' => 'medical', 'join_date' => '2026-01-01', 'basic_salary' => 1500 + $i * 333, 'status' => 'active']);
+            $nurse = $this->row(\App\Models\Employee::class, ['branch_id' => $branch->id, 'name' => "Nurse {$i}", 'job_title' => 'Nurse', 'department' => 'medical', 'join_date' => '2026-01-01', 'basic_salary' => 1500 + $i * 333, 'status' => 'active', 'insured' => true, 'monthly_income_tax' => 60]);
+            \App\Models\EmployeePayItem::create(['company_id' => $id, 'employee_id' => $nurse->id, 'kind' => 'deduction', 'name' => 'Fund', 'amount' => 25, 'sort' => 1]);
         }
     }
 
@@ -490,6 +492,15 @@ class RandomOperationsTest extends TestCase
                     'paid_from' => 'cash', 'branch_id' => $till->branch_id, 'drawer' => (string) $d['id']]] : null;
             }],
             'void an expense' => [5, fn () => $mine($this->one('expenses', $this->chance(60) ? "status = 'posted' and shift_id is not null" : '1 = 1'), fn ($e, $till) => [$till, "/expenses/{$e->id}/void", $why + ['money' => $this->pick(['mistake', 'returned'])]])],
+            // cash and bank
+            ...collect(MoneyService::KINDS)->mapWithKeys(fn ($kind) => ["money: {$kind}" => [4, function () use ($kind, $from, $today) {
+                $till = $this->till();
+                $owed = isset(MoneyService::OWED[$kind]) ? MoneyService::owed($this->company->id, MoneyService::OWED[$kind]) : 400;
+
+                return $owed > 0 ? [$till, '/money', ['kind' => $kind, 'amount' => $this->money($owed), 'moved_on' => $today(), 'place' => $from(), 'branch_id' => $till->branch_id,
+                    'drawer' => (string) $this->pick(['safe', ...array_column(ExpenseDrawer::choices($till, [$till->branch_id]), 'id')])]] : null;
+            }]])->all(),
+            'void a movement' => [5, fn () => $mine($this->one('money_movements'), fn ($m, $till) => [$till, "/money/{$m->id}/void", $why + ['money' => $this->pick(['mistake', 'returned'])]])],
             'supplier bill' => [8, function () use ($today) {
                 $till = $this->till();
 
@@ -513,7 +524,7 @@ class RandomOperationsTest extends TestCase
 
             // assets
             'buy an asset' => [6, function () use ($today) {
-                $branch = $this->pick($this->tills)->branch_id;
+                $branch = $this->pick([...array_keys($this->tills), null]);     // null: shared by the branches
                 $cost = $this->pick([1200, 999.99, 2500]);
                 $funding = $this->pick(['paid', 'credit', 'loan']);
                 $left = round($cost - 100, 2);
@@ -562,7 +573,7 @@ class RandomOperationsTest extends TestCase
         foreach (['Invoice' => ['invoices', "status <> 'issued'"], 'Payment' => ['payments', "status = 'voided'"], 'PackageSession' => ['package_sessions', "status = 'voided'"], 'ClaimPayment' => ['claim_payments', "status = 'voided'"],
             'Expense' => ['expenses', "status = 'voided'"], 'SupplierBill' => ['supplier_bills', "status = 'cancelled'"], 'SupplierPayment' => ['supplier_payments', "status = 'voided'"], 'CommissionStatement' => ['commission_statements', "status = 'cancelled'"],
             'DoctorPayment' => ['doctor_payments', "status = 'voided'"], 'PayrollRun' => ['payroll_runs', "status <> 'posted'"], 'PayrollPayment' => ['payroll_payments', "status = 'voided'"], 'DepreciationRun' => ['depreciation_runs', "status = 'cancelled'"],
-            'FixedAsset' => ['fixed_assets', "status = 'cancelled'"]] as $class => [$table, $undone]) {
+            'FixedAsset' => ['fixed_assets', "status = 'cancelled'"], 'MoneyMovement' => ['money_movements', "status = 'voided'"]] as $class => [$table, $undone]) {
             $type = addslashes("App\\Models\\{$class}");
             $none("{$class} that was undone still has money on an account",
                 "select d.id, a.code, sum(l.debit) - sum(l.credit) as left_over from {$table} d join journal_entries e on e.source_type = '{$type}' and e.source_id = d.id join journal_lines l on l.journal_entry_id = e.id join accounts a on a.id = l.account_id where d.company_id = {$c} and d.{$undone} group by d.id, a.code having abs(sum(l.debit) - sum(l.credit)) > 0.004");
@@ -613,11 +624,13 @@ class RandomOperationsTest extends TestCase
         $cash = fn (string $m, string $b) => $sum("(select coalesce(sum(if(type = 'refund', -amount, amount)), 0) from payments where company_id = {$c} and status = 'posted' and type <> 'credit_applied' and method ".($m === 'cash' ? "= 'cash'" : "<> 'cash'")." {$b})
             - (select coalesce(sum(total), 0) from expenses where company_id = {$c} and status = 'posted' and paid_from = '{$m}' {$b}) - (select coalesce(sum(amount), 0) from supplier_payments where company_id = {$c} and status = 'posted' and paid_from = '{$m}' {$b})
             - (select coalesce(sum(amount), 0) from doctor_payments where company_id = {$c} and status = 'posted' and paid_from = '{$m}' {$b}) - (select coalesce(sum(amount), 0) from payroll_payments where company_id = {$c} and status = 'posted' and paid_from = '{$m}' {$b})
-            - (select coalesce(sum(if(funding = 'paid', cost, down_payment)), 0) from fixed_assets where company_id = {$c} and status <> 'cancelled' and paid_from = '{$m}' {$b})
+            - (select coalesce(sum(if(funding = 'paid', cost, down_payment)), 0) from fixed_assets f join journal_entries e on e.id = f.purchase_entry_id where f.company_id = {$c} and f.status <> 'cancelled' and f.paid_from = '{$m}' ".str_replace('branch_id', 'e.branch_id', $b).")
+            + (select coalesce(sum(if(kind = '".($m === 'cash' ? 'to_cash' : 'to_bank')."', amount, if(place <> '{$m}', 0, if(kind = 'owner_in', amount, -amount)))), 0) from money_movements where company_id = {$c} and status = 'posted' {$b})
             - (select coalesce(sum(i.principal + i.interest), 0) from loan_installments i join loans n on n.id = i.loan_id where i.company_id = {$c} and i.status = 'paid' and i.paid_from = '{$m}' {$b})
-            + (select coalesce(sum(l.debit), 0) from fixed_assets f join journal_lines l on l.journal_entry_id = f.disposal_entry_id join accounts a on a.id = l.account_id and a.code = '".($m === 'cash' ? '1000' : '1010')."' where f.company_id = {$c} ".str_replace('branch_id', 'f.branch_id', $b).')
+            + (select coalesce(sum(l.debit), 0) from fixed_assets f join journal_entries e on e.id = f.disposal_entry_id join journal_lines l on l.journal_entry_id = e.id join accounts a on a.id = l.account_id and a.code = '".($m === 'cash' ? '1000' : '1010')."' where f.company_id = {$c} ".str_replace('branch_id', 'e.branch_id', $b).')
             '.($m === 'cash' ? "+ (select coalesce(sum(variance), 0) from cashier_shifts where company_id = {$c} and status = 'closed' {$b})
                 + (select coalesce(sum(x.total), 0) from expenses x where x.company_id = {$c} and x.status = 'posted' {$b} and x.id in (select e.source_id from {$raw} and e.source_type = 'App\\\\Models\\\\Expense' and a.code = '5910'))
+                + (select coalesce(sum(x.amount), 0) from money_movements x where x.company_id = {$c} and x.status = 'posted' {$b} and x.id in (select e.source_id from {$raw} and e.source_type = 'App\\\\Models\\\\MoneyMovement' and a.code = '5910'))
                 + (select coalesce(sum(l.debit - l.credit), 0) from {$raw} and e.source_type = 'App\\\\Models\\\\CashierShift' and e.memo like '%voided' and a.code = '1000' ".str_replace('branch_id', 'e.branch_id', $b).')' : "+ (select coalesce(sum(net), 0) from claim_payments where company_id = {$c} and status = 'posted') - (select coalesce(sum(amount), 0) from tax_payments where company_id = {$c} and status = 'posted')"));
         foreach ($this->tills as $branch => $till) {
             $equal("Cash of branch {$branch}", $mine = $ledger('1000', $branch), 6000 + $cash('cash', "and branch_id = {$branch}"));
@@ -633,7 +646,8 @@ class RandomOperationsTest extends TestCase
 
         // drawers: a closed one still says what its receipts say, an open one never holds less than nothing
         $none('A drawer', "select s.id, s.status, s.expected_cash, x.v from (select s.id, s.opening_float + coalesce((select sum(if(p.type = 'refund', -p.amount, p.amount)) from payments p where p.shift_id = s.id and p.status = 'posted' and p.method = 'cash' and p.type <> 'credit_applied'), 0)
-                - coalesce((select sum(x.total) from expenses x where x.shift_id = s.id and (x.status = 'posted' or x.voided_at > s.closed_at) and x.id not in (select e.source_id from {$raw} and e.source_type = 'App\\\\Models\\\\Expense' and a.code = '5910')), 0) v
+                - coalesce((select sum(x.total) from expenses x where x.shift_id = s.id and (x.status = 'posted' or x.voided_at > s.closed_at) and x.id not in (select e.source_id from {$raw} and e.source_type = 'App\\\\Models\\\\Expense' and a.code = '5910')), 0)
+                - coalesce((select sum(x.amount) from money_movements x where x.shift_id = s.id and (x.status = 'posted' or x.voided_at > s.closed_at) and x.id not in (select e.source_id from {$raw} and e.source_type = 'App\\\\Models\\\\MoneyMovement' and a.code = '5910')), 0) v
             from cashier_shifts s where s.company_id = {$c}) x join cashier_shifts s on s.id = x.id where x.v < -0.004 or (s.status = 'closed' and abs(s.expected_cash - x.v) > 0.004)");
 
         // numbers run on without a gap or a repeat, month by month

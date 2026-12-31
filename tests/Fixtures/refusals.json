@@ -139,6 +139,7 @@
                 "too long"
             ],
             "proceeds": [
+                "empty",
                 "below zero",
                 "too big",
                 "not a number"
@@ -239,6 +240,7 @@
             "purchase_date": [
                 "empty",
                 "not a date",
+                "too old",
                 "too late"
             ],
             "salvage_value": [
@@ -932,6 +934,7 @@
             "fees.0.fee",
             "fees.0.service_id",
             "fixed_monthly",
+            "in_payroll",
             "notes",
             "percent",
             "starts_on"
@@ -1051,6 +1054,21 @@
             ],
             "end_reason": [
                 "too long"
+            ]
+        }
+    },
+    "employees.reactivate": {
+        "method": "POST",
+        "uri": "/employees/{employee}/reactivate",
+        "boxes": [
+            "back_on"
+        ],
+        "typed": {
+            "back_on": [
+                "empty",
+                "not a date",
+                "too old",
+                "too late"
             ]
         }
     },
@@ -1301,6 +1319,7 @@
         "uri": "/expenses",
         "boxes": [
             "branch_id",
+            "cash_branch_id",
             "category_id",
             "description",
             "expense_date",
@@ -1764,6 +1783,53 @@
             ]
         }
     },
+    "money.store": {
+        "method": "POST",
+        "uri": "/money",
+        "boxes": [
+            "amount",
+            "branch_id",
+            "drawer",
+            "kind",
+            "moved_on",
+            "note",
+            "place",
+            "reference"
+        ],
+        "typed": {
+            "amount": [
+                "empty",
+                "below zero",
+                "too big",
+                "not a number"
+            ],
+            "moved_on": [
+                "empty",
+                "not a date",
+                "too old",
+                "too late"
+            ],
+            "note": [
+                "too long"
+            ],
+            "reference": [
+                "too long"
+            ]
+        }
+    },
+    "money.void": {
+        "method": "POST",
+        "uri": "/money/{movement}/void",
+        "boxes": [
+            "reason"
+        ],
+        "typed": {
+            "reason": [
+                "empty",
+                "too long"
+            ]
+        }
+    },
     "monthend.close": {
         "method": "POST",
         "uri": "/month-end/close",
@@ -2178,6 +2244,7 @@
             "name",
             "name_ar",
             "national_id",
+            "no_known_allergies",
             "payer_type",
             "phone",
             "source",
@@ -2189,6 +2256,9 @@
             ],
             "allergies": [
                 "too long"
+            ],
+            "card_expiry": [
+                "not a date"
             ],
             "chronic_conditions": [
                 "too long"
@@ -2221,6 +2291,7 @@
             ],
             "phone": [
                 "empty",
+                "other",
                 "too long"
             ],
             "surgeries": [
@@ -2245,6 +2316,7 @@
             "name",
             "name_ar",
             "national_id",
+            "no_known_allergies",
             "phone",
             "source",
             "surgeries"
@@ -2284,6 +2356,7 @@
             ],
             "phone": [
                 "empty",
+                "other",
                 "too long"
             ],
             "surgeries": [
@@ -2827,12 +2900,8 @@
             "discount_limit_staff",
             "extra_currencies",
             "extra_currencies.0",
-            "fiscal_year_start",
             "packages_need_payment",
-            "period_lock",
-            "posting_mode",
             "refund_limit_staff",
-            "rounding",
             "vat_rate",
             "wht_purchases",
             "wht_sales"
@@ -2850,12 +2919,6 @@
             ],
             "extra_currencies": [
                 "list "
-            ],
-            "fiscal_year_start": [
-                "empty",
-                "below zero",
-                "too big",
-                "not a number"
             ],
             "refund_limit_staff": [
                 "below zero",
@@ -3015,12 +3078,8 @@
             "discount_limit_staff",
             "extra_currencies",
             "extra_currencies.0",
-            "fiscal_year_start",
             "packages_need_payment",
-            "period_lock",
-            "posting_mode",
             "refund_limit_staff",
-            "rounding",
             "vat_rate",
             "wht_purchases",
             "wht_sales"
@@ -3038,12 +3097,6 @@
             ],
             "extra_currencies": [
                 "list "
-            ],
-            "fiscal_year_start": [
-                "empty",
-                "below zero",
-                "too big",
-                "not a number"
             ],
             "refund_limit_staff": [
                 "below zero",
@@ -3116,6 +3169,31 @@
             "tax_number": [
                 "below zero",
                 "too big"
+            ]
+        }
+    },
+    "suppliers.update": {
+        "method": "PATCH",
+        "uri": "/suppliers/{supplier}",
+        "boxes": [
+            "name",
+            "name_ar",
+            "phone",
+            "tax_number"
+        ],
+        "typed": {
+            "name": [
+                "empty",
+                "too long"
+            ],
+            "name_ar": [
+                "too long"
+            ],
+            "phone": [
+                "too long"
+            ],
+            "tax_number": [
+                "too long"
             ]
         }
     },

@@ -1,5 +1,5 @@
 {
-  "_about": "When a clinic switches a module off, these menu items must disappear for the owner.",
+  "_about": "When a clinic switches a module off, these menu items and no others must disappear for the owner. Two modules with a plus: the item goes only when both are off.",
   "inventory":  ["items", "purchases"],
   "dispense":   ["pos"],
   "lab":        ["lab"],
@@ -7,6 +7,8 @@
   "insurance":  ["claims", "contracts"],
   "commission": ["doctors"],
   "packages":   ["packages"],
-  "vat":        ["tax"],
+  "vat":        [],
+  "wht":        [],
+  "vat+wht":    ["tax"],
   "assets":     ["assets"]
 }

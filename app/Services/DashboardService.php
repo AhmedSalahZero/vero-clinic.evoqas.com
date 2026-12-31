@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Account;
 use App\Models\Appointment;
+use App\Models\Branch;
 use App\Models\CashierShift;
 use App\Models\Claim;
 use App\Models\CommissionStatement;
@@ -90,7 +91,7 @@ class DashboardService
             'kind' => 'owner', 'period' => $period, 'range' => $r,
             'tiles' => [
                 'revenue'     => ['value' => $cur['net_revenue'], 'delta' => DashboardMath::delta($cur['net_revenue'], $prev['net_revenue'])],
-                'profit'      => ['value' => $cur['net_profit'], 'margin' => $cur['net_margin'], 'delta' => DashboardMath::delta($cur['net_profit'], $prev['net_profit'])],
+                'profit'      => ['value' => $cur['net_profit'], 'margin' => $cur['net_margin'], 'delta' => DashboardMath::delta($cur['net_profit'], $prev['net_profit'])] + self::oneBranch($branch),
                 'visits'      => ['value' => $visits, 'delta' => DashboardMath::delta($visits, $visitsPrev)],
                 'cash'        => ['value' => round(CashBalance::ledger($cid, $branch, '1000') + CashBalance::ledger($cid, null, '1010'), 2)],
                 'receivables' => ['value' => round(BooksCheck::ledger($cid, '1100') + BooksCheck::ledger($cid, '1110'), 2), 'insurers' => round(BooksCheck::ledger($cid, '1110'), 2)],
@@ -102,6 +103,12 @@ class DashboardService
             'payer_mix'    => ['patient' => round((float) $payers->patient, 2), 'insurer' => round((float) $payers->insurer, 2)],
             'money_goes'   => self::moneyGoes(array_merge($cur['cost']['lines'], $cur['opex']['lines'])),
         ];
+    }
+
+    /** The profit of one branch leaves out what the whole clinic costs: the tile says so. */
+    private static function oneBranch(int $branch): array
+    {
+        return $branch && Branch::query()->count() > 1 ? ['one_branch' => true] : [];
     }
 
     // ── the branch manager: today ───────────────────────────────────────
@@ -150,7 +157,14 @@ class DashboardService
     {
         $today = today();
         $mine  = self::appointmentsOf($today, null)->where('doctor_id', $user->id)->whereNotIn('status', ['cancelled']);
-        $next  = $mine->first(fn ($a) => $a->status === 'inconsult') ?? $mine->first(fn ($a) => $a->status === 'arrived') ?? $mine->first(fn ($a) => $a->status === 'booked');
+        // who came without a booking is in the queue only: the hour is the arrival, the status is the one a booking would have
+        $walkins = QueueEntry::query()->today()->where('doctor_id', $user->id)->whereNull('appointment_id')->where('status', '!=', 'left')->with(['patient:id,name,name_ar,code', 'service:id,name,name_ar'])->get();
+        $rows    = collect(self::scheduleRows($mine))->concat($walkins->map(fn ($q) => [
+            'id' => 'q'.$q->id, 'time' => $q->arrived_at->format('H:i'), 'minutes' => null, 'status' => QueueFlow::appointmentStatus($q->status),
+            'patient' => ['name' => $q->patient?->name, 'name_ar' => $q->patient?->name_ar, 'code' => $q->patient?->code], 'doctor' => $user->name,
+            'service' => $q->service ? ['name' => $q->service->name, 'name_ar' => $q->service->name_ar] : null,
+        ]))->sortBy('time')->values();
+        $next    = $rows->firstWhere('status', 'inconsult') ?? $rows->firstWhere('status', 'arrived') ?? $rows->firstWhere('status', 'booked');
 
         $consults = QueueEntry::query()->today()->where('doctor_id', $user->id)->whereNotNull('consult_at')->whereNotNull('billing_at')->get()
             ->map(fn ($q) => max(0, intdiv($q->billing_at->getTimestamp() - $q->consult_at->getTimestamp(), 60)));
@@ -167,13 +181,13 @@ class DashboardService
         return [
             'kind' => 'doctor',
             'tiles' => [
-                'patients' => ['value' => $mine->count(), 'seen' => $mine->where('status', 'done')->count()],
+                'patients' => ['value' => $rows->count(), 'seen' => $rows->where('status', 'done')->count()],
                 'consult'  => ['value' => $consults->isEmpty() ? null : (int) round($consults->avg())],
                 'results'  => ['value' => $released->count(), 'lab' => $released->where('kind', 'lab')->count(), 'imaging' => $released->where('kind', 'rad')->count()],
                 'earnings' => ['value' => end($earnings)['amount'], 'owed' => CommissionService::balance($user->id), 'waiting' => CommissionService::pending($user)['total']],
             ],
-            'next'     => $next ? self::scheduleRows(collect([$next]))[0] : null,
-            'schedule' => self::scheduleRows($mine),
+            'next'     => $next,
+            'schedule' => $rows->all(),
             'earnings' => $earnings,
         ];
     }
@@ -218,7 +232,7 @@ class DashboardService
                 ->where('l.company_id', $cid)->whereIn('a.code', ['1000', '1010'])->where('e.date', '<=', $end)->selectRaw('coalesce(sum(l.debit) - sum(l.credit), 0) as b')->value('b'), 2)];
         }
 
-        $commissionsDone = CommissionService::doctors()->get()->every(fn (User $d) => CommissionService::pending($d)['total'] < 0.005);
+        $commissionsDone = CommissionService::everEarned()->get()->every(fn (User $d) => CommissionService::pending($d)['total'] < 0.005);
         $checklist = [
             ['key' => 'payroll', 'done' => PayrollRun::query()->where('month', $previous->format('Y-m'))->where('status', 'posted')->exists() || PayrollService::candidates($previous->format('Y-m'))->isEmpty()],
             ['key' => 'depreciation', 'done' => AssetService::preview(DepreciationMath::previousMonth($today->format('Y-m')))['rows'] === []],
@@ -237,7 +251,7 @@ class DashboardService
                 'receivables' => ['value' => round(BooksCheck::ledger($cid, '1100') + BooksCheck::ledger($cid, '1110'), 2), 'insurers' => round(BooksCheck::ledger($cid, '1110'), 2)],
                 'payables'    => ['value' => round(-BooksCheck::ledger($cid, '2000'), 2)],
                 'vat'         => ['value' => TaxService::vatPosition($cid, today()->toDateString())],
-                'profit'      => ['value' => $ytd['net_profit']],
+                'profit'      => ['value' => $ytd['net_profit']] + self::oneBranch($branch),
             ],
             'checklist' => $checklist,
             'cash_trend' => $cash,

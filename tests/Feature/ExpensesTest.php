@@ -241,4 +241,21 @@ class ExpensesTest extends TestCase
         $this->spend()->assertSessionHasNoErrors();
         $this->assertTrue(\App\Services\BooksCheck::run($this->company->id)['all_ok']);
     }
+
+    public function test_the_cash_tile_is_of_all_branches_until_one_is_picked(): void
+    {
+        $this->signIn(UserRole::Owner);
+        $this->fund('cash', 4000);
+        $this->get('/expenses')->assertInertia(fn ($p) => $p->where('all_branches', false)->where('balances.cash', 4000));       // one branch
+
+        foreach (['DOK' => 9500, 'HEL' => 274.5] as $code => $cash) {
+            $id = Branch::factory()->create(['company_id' => $this->company->id, 'name' => $code, 'code' => $code])->id;
+            JournalService::post($this->company->id, '2026-10-01', 'Test funds', [['account' => '1000', 'debit' => $cash, 'credit' => 0], ['account' => '3000', 'debit' => 0, 'credit' => $cash]], null, $id);
+        }
+        $this->get('/expenses')->assertInertia(fn ($p) => $p->where('all_branches', true)->where('balances.cash', 13774.5));
+        $this->withSession(['branch_id' => $id])->get('/expenses')->assertInertia(fn ($p) => $p->where('all_branches', false)->where('balances.cash', 274.5));
+
+        $this->actingAs($this->makeUser(UserRole::BranchManager, $this->company, ['branch_id' => $this->branch()]));
+        $this->withSession(['branch_id' => 0])->get('/expenses')->assertInertia(fn ($p) => $p->where('all_branches', false)->where('balances.cash', 4000));
+    }
 }

@@ -32,6 +32,14 @@ describe('the buttons of a clinic on the list', () => {
         expect(lastCall('/platform/organizations/2/toggle-active')).toMatchObject({ method: 'patch' });
     });
 
+    it('offers the next page when there is one, and no link when everything fits', async () => {
+        const one = props([org(1, 'Vero')]);
+        const el = await mount(Orgs, { ...one, companies: { ...one.companies, total: 31, next_page_url: '/platform/organizations?page=2' } });
+        expect(el.querySelector('.pager a').getAttribute('href')).toBe('/platform/organizations?page=2');
+        reset();
+        expect((await mount(Orgs, one)).querySelector('.pager a')).toBeNull();
+    });
+
     it('says so when there are no clinics', async () => {
         const el = await mount(Orgs, props([]));
         expect(el.textContent).toContain(ui.en.no_organizations);

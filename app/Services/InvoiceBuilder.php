@@ -72,8 +72,9 @@ class InvoiceBuilder
     /** Make the draft of a visit again from what the visit lists now. */
     public static function refresh(Invoice $invoice, Visit $visit): Invoice
     {
+        $contract = $invoice->contract_id;
         self::applyPayer($invoice);
-        self::replaceLines($invoice->refresh(), self::itemsOf($visit, $invoice));
+        self::replaceLines($invoice->refresh(), self::itemsOf($visit, $invoice), $invoice->contract_id !== $contract);
 
         // while the visit is open again, what counts from here on is what the doctor changes after this. What he took off that is still on another bill stays to be taken off there.
         if ($visit->reopened_services !== null) {
@@ -173,14 +174,18 @@ class InvoiceBuilder
 
     /**
      * Add services to a draft, or take them off, and work the totals out again. Everything else on it stays (prices, coverage, packages).
+     * What is added to the bill of a visit takes the price the visit shows.
      *
      * @param array<int, int> $changes service id => how many more (or fewer)
+     * @param ?int $visit the visit it was added for, when the draft does not say so itself
      */
-    public static function change(Invoice $invoice, array $changes): Invoice
+    public static function change(Invoice $invoice, array $changes, ?int $visit = null): Invoice
     {
         $lines    = $invoice->lines()->get();
         $packages = Package::query()->with('service')->whereIn('id', $lines->pluck('package_id')->filter())->get()->keyBy('id');
         $services = Service::query()->whereIn('id', $lines->pluck('service_id')->filter()->merge(array_keys($changes)))->get()->keyBy('id');
+        $visit    = $invoice->visit_id ?? $invoice->later_visit_id ?? $visit;
+        $shown    = $visit ? VisitService::query()->where('visit_id', $visit)->whereIn('service_id', array_keys($changes))->orderBy('sort')->get()->keyBy('service_id') : collect();
         $items    = [];
 
         foreach ($lines as $l) {
@@ -206,7 +211,8 @@ class InvoiceBuilder
 
         foreach ($changes as $id => $more) {
             if ($more > 0 && $services->has($id)) {
-                $items[] = ['service' => $services[$id], 'quantity' => $more];
+                $s       = $shown->get($id);
+                $items[] = ['service' => $services[$id], 'quantity' => $more] + ($s ? ['fallback' => ['name' => $s->name, 'name_ar' => $s->name_ar, 'price' => (float) $s->unit_price]] : []);
             }
         }
 
@@ -250,16 +256,19 @@ class InvoiceBuilder
     }
 
     /**
-     * Replace the lines of a draft. Each item: ['service' => Service|null, 'quantity' => int, 'covered' => ?bool, 'approval_number' => ?string,
-     * 'fallback' => ['name', 'name_ar', 'price'] for a line whose service no longer exists].
-     * A service that is already on the invoice keeps the price it had; a new one is priced from the contract or the price list.
+     * Replace the lines of a draft. Each item: ['service' => Service|null, 'quantity' => int, 'covered' => ?bool, 'approval_number' => ?string (left out: the one it had),
+     * 'fallback' => ['name', 'name_ar', 'price'] what the visit shows, also for a line whose service no longer exists].
+     * A service that is already on the invoice keeps the price it had; a new one takes the contract's price, or the price the visit shows, or the price list.
+     *
+     * @param bool $reprice another contract applies now: the services are priced again from their standard price. Packages stay
      */
-    public static function replaceLines(Invoice $invoice, array $items): Invoice
+    public static function replaceLines(Invoice $invoice, array $items, bool $reprice = false): Invoice
     {
         $company  = Company::query()->findOrFail($invoice->company_id);
         $vatOn    = (bool) $company->hasFeature('vat');
         $contract = $invoice->contract_id ? $invoice->contract : null;
-        $kept     = $invoice->lines()->get()->keyBy(fn ($l) => $l->package_id ? 'p'.$l->package_id : 's'.$l->service_id);
+        $kept     = $invoice->lines()->get()->groupBy(fn ($l) => $l->package_id ? 'p'.$l->package_id : 's'.$l->service_id);
+        $seen     = [];
 
         $invoice->lines()->delete();
 
@@ -268,7 +277,9 @@ class InvoiceBuilder
             $service = $item['service'] ?? null;
             /** @var Package|null $package */
             $package = $item['package'] ?? null;
-            $old     = $package ? $kept->get('p'.$package->id) : ($service ? $kept->get('s'.$service->id) : null);
+            $key     = $package ? 'p'.$package->id : ($service ? 's'.$service->id : '');
+            $nth     = $seen[$key] = ($seen[$key] ?? -1) + 1;             // a visit may list one service twice, each at its own price
+            $old     = $kept->get($key)?->get($nth) ?? $kept->get($key)?->last();
             $qty     = max(1, min($package ? 20 : 99, (int) ($item['quantity'] ?? 1)));
 
             if ($package) {
@@ -283,11 +294,12 @@ class InvoiceBuilder
                 $category = 'pkg';
                 $taxable  = $vatOn && $under->taxable;
             } elseif ($service) {
-                $terms = $contract ? $contract->termsFor($service) : ['price' => (float) $service->price, 'covered' => true, 'needs_approval' => false];
-                $price = $old ? (float) $old->unit_price : $terms['price'];
-                $name  = $old?->name ?? $service->name;
-                $nameAr = $old ? $old->name_ar : $service->name_ar;
-                $standard = $old ? (float) $old->standard_price : (float) $service->price;
+                $shown    = $item['fallback'] ?? ['name' => $service->name, 'name_ar' => $service->name_ar, 'price' => (float) $service->price];
+                $standard = $old ? (float) $old->standard_price : (float) $shown['price'];
+                $terms    = $contract ? $contract->termsFor($service, null, $standard) : ['price' => $standard, 'covered' => true, 'needs_approval' => false];
+                $price    = $old && ! $reprice ? (float) $old->unit_price : $terms['price'];
+                $name     = $old?->name ?? $shown['name'];
+                $nameAr   = $old ? $old->name_ar : $shown['name_ar'];
                 $covered  = $terms['covered'] && ($item['covered'] ?? true);   // a person can only take coverage away, never grant it
                 $needs    = $terms['needs_approval'] && $covered;
                 $category = $service->category;
@@ -302,7 +314,7 @@ class InvoiceBuilder
                 'package_id' => $package?->id, 'package_sessions' => $package ? ($old?->package_sessions ?? $package->sessions) : null,
                 'package_validity_days' => $package ? ($old ? $old->package_validity_days : $package->validity_days) : null, 'package_category' => $package ? $package->service->category : null,
                 'category' => $category, 'quantity' => $qty, 'unit_price' => $price, 'standard_price' => $standard, 'taxable' => $taxable,
-                'covered' => $covered, 'needs_approval' => $needs, 'approval_number' => $needs ? ($item['approval_number'] ?? $old?->approval_number) : null,
+                'covered' => $covered, 'needs_approval' => $needs, 'approval_number' => $needs ? (array_key_exists('approval_number', $item) ? $item['approval_number'] : $old?->approval_number) : null,
                 'amount' => round($qty * $price, 2), 'sort' => $i,
             ]);
         }

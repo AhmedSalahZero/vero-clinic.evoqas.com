@@ -2,7 +2,8 @@
 // Vero Clinics — employees, attendance and leave screens (run: npm test)
 // Location: tests/js/hr.spec.js
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { button, click, ctx, lastCall, mount, pick, reset, submit, type, ui } from './helpers.js';
+import { reactive } from 'vue';
+import { button, click, ctx, lastCall, mount, pick, reset, submit, tick, type, ui } from './helpers.js';
 
 vi.mock('@inertiajs/vue3', async () => (await import('./helpers.js')).inertiaMock());
 
@@ -137,6 +138,10 @@ describe('one employee', () => {
         expect(el.querySelector('[data-state="soon"]')).toBeTruthy();
         expect(el.querySelector('[data-state="expired"]')).toBeTruthy();
         expect(el.querySelector('[data-act="upload"]').disabled).toBe(true);
+        window.confirm = () => false;
+        await click(el.querySelectorAll('[data-act="drop-doc"]')[0]);
+        expect(lastCall('/employees/4/documents/1')).toBeUndefined();              // the file cannot be brought back, so it asks first
+        window.confirm = () => true;
         await click(el.querySelectorAll('[data-act="drop-doc"]')[0]);
         expect(lastCall('/employees/4/documents/1').method).toBe('delete');
     });
@@ -152,6 +157,17 @@ describe('one employee', () => {
         expect(lastCall('/employees/4/documents')).toMatchObject({ method: 'post', options: { forceFormData: true }, data: { type: 'license', expires_on: '2027-01-01', name: null } });
     });
 
+    it('says how a wrong first day back is put right, only for somebody who came back', async () => {
+        const el = await mount(Show, props({ e: detail({ left_before: '2026-10-20' }) }));
+        await click(el.querySelector('[data-act="end"]'));
+        expect(el.querySelector('[data-wrong-back]').textContent).toContain('2026-10-20');
+        expect(el.querySelector('[name="end_date"]').min).toBe('2026-10-20');
+        const never = await mount(Show, props({ e: detail({ left_before: null }) }));
+        await click(never.querySelector('[data-act="end"]'));
+        expect(never.querySelector('[data-wrong-back]')).toBeFalsy();
+        expect(never.querySelector('[name="end_date"]').min).toBe(props().e.join_date);
+    });
+
     it('marking someone as left asks for the last day, and a person who left can come back', async () => {
         const el = await mount(Show, props());
         await click(el.querySelector('[data-act="end"]'));
@@ -163,8 +179,58 @@ describe('one employee', () => {
         expect(gone.querySelector('[data-left]').textContent).toContain('2026-10-31');
         expect(gone.querySelector('[data-act="end"]')).toBeFalsy();
         await click(gone.querySelector('[data-act="rejoin"]'));
-        expect(lastCall('/employees/4/reactivate').method).toBe('post');
+        expect(lastCall('/employees/4/reactivate')).toBeUndefined();                                   // first the day he is back
+        await type(gone.querySelector('[data-back-form] [name="back_on"]'), '2026-11-03');
+        await click(gone.querySelector('[data-act="rejoin-confirm"]'));
+        expect(lastCall('/employees/4/reactivate')).toMatchObject({ method: 'post', data: { back_on: '2026-11-03' } });
         expect(gone.querySelector('[data-card="balances"]')).toBeFalsy();
+    });
+
+    it('the page follows the news: left, then back at work, with the open form closed', async () => {
+        const p = reactive(props());
+        const el = await mount(Show, p);
+        await click(el.querySelector('[data-act="end"]'));
+        await click(el.querySelector('[data-act="end-confirm"]'));
+        p.e = detail({ status: 'left', end_date: '2026-11-05' });
+        lastCall('/employees/4/end').options.onSuccess();
+        await tick();
+        expect(el.querySelector('[data-end-form]')).toBeFalsy();
+        expect(el.querySelector('[data-left]').textContent).toContain('2026-11-05');
+        expect(el.querySelector('[data-act="end"]')).toBeFalsy();
+
+        await click(el.querySelector('[data-act="rejoin"]'));
+        expect(el.querySelector('[data-back-form] [name="back_on"]').value).toBe('2026-11-05');
+        await click(el.querySelector('[data-act="rejoin-confirm"]'));
+        p.e = detail();
+        lastCall('/employees/4/reactivate').options.onSuccess();
+        await tick();
+        expect(el.querySelector('[data-back-form]')).toBeFalsy();
+        expect(el.querySelector('[data-left]')).toBeFalsy();
+        expect(el.querySelector('[data-act="end"]')).toBeTruthy();
+    });
+
+    it('after an upload the form is empty and waits for a file; after a refusal it keeps what was typed', async () => {
+        const el = await mount(Show, props());
+        const input = el.querySelector('input[type="file"]');
+        let chosen = [new File(['x'], 'contract.pdf', { type: 'application/pdf' })];
+        Object.defineProperty(input, 'files', { get: () => chosen });
+        Object.defineProperty(input, 'value', { get: () => (chosen.length ? 'contract.pdf' : ''), set: (v) => { if (v === '') chosen = []; } });
+        input.dispatchEvent(new Event('change'));
+        await pick(el.querySelector('[name="type"]'), 'license');
+        await type(el.querySelector('[data-card="documents"] [name="name"]'), 'Work contract 2020');
+        await type(el.querySelector('[name="expires_on"]'), '2027-01-01');
+        await click(el.querySelector('[data-act="upload"]'));
+        await tick();
+        expect(el.querySelector('[data-card="documents"] [name="name"]').value).toBe('Work contract 2020');
+        expect(el.querySelector('[data-act="upload"]').disabled).toBe(false);
+
+        lastCall('/employees/4/documents').options.onSuccess();
+        await tick();
+        expect(el.querySelector('[data-card="documents"] [name="name"]').value).toBe('');
+        expect(el.querySelector('[name="expires_on"]').value).toBe('');
+        expect(el.querySelector('[data-card="documents"] [name="type"]').value).toBe('contract');
+        expect(input.files.length).toBe(0);
+        expect(el.querySelector('[data-act="upload"]').disabled).toBe(true);
     });
 
     it.each(['en', 'ar'])('opens in %s with no raw keys', async (lang) => {
@@ -265,12 +331,43 @@ describe('attendance and leave', () => {
         await click(rows[0].querySelector('[data-act="approve"]'));
         expect(lastCall('/leave/7/approve').method).toBe('post');
         await click(rows[0].querySelector('[data-act="decline"]'));
-        expect(lastCall('/leave/7/decline').method).toBe('post');
+        await click(el.querySelector('[data-act="decline-confirm"]'));
+        expect(lastCall('/leave/7/decline')).toMatchObject({ method: 'post', data: { note: null } });
         await click(rows[1].querySelector('[data-act="cancel"]'));
         expect(lastCall('/leave/8/cancel').method).toBe('post');
         expect(rows[1].querySelector('[data-act="approve"]')).toBeFalsy();
         expect(rows[2].querySelector('[data-act="cancel"]')).toBeFalsy();
         expect(rows[3].querySelector('[data-act]')).toBeFalsy();
+    });
+
+    it('declining asks why: the note is sent, kept on the row it was typed for, and shown afterwards', async () => {
+        const el = await mount(Attendance, props({ tab: 'leave', leaves: [leave(), leave({ id: 8 }), leave({ id: 9, status: 'declined', decision_note: 'Busy week' })] }));
+        const rows = el.querySelectorAll('[data-leave]');
+        expect(rows[2].textContent).toContain('Busy week');
+        await click(rows[0].querySelector('[data-act="decline"]'));
+        expect(lastCall('/leave/7/decline')).toBeUndefined();
+        await type(el.querySelector('[data-decline-form] [name="note"]'), 'No cover');
+        await click(rows[1].querySelector('[data-act="decline"]'));
+        expect(el.querySelectorAll('[data-decline-form]').length).toBe(1);
+        expect(el.querySelector('[data-decline-form] [name="note"]').value).toBe('');
+        await type(el.querySelector('[data-decline-form] [name="note"]'), 'Two are away');
+        await click(el.querySelector('[data-act="decline-confirm"]'));
+        expect(lastCall('/leave/8/decline').data).toEqual({ note: 'Two are away' });
+        lastCall('/leave/8/decline').options.onSuccess();
+        await tick();
+        expect(el.querySelector('[data-decline-form]')).toBeFalsy();
+    });
+
+    it('an emptied box of leave days is sent as nothing, a typed 0 as 0', async () => {
+        const el = await mount(Attendance, props({ tab: 'rules' }));
+        await type(el.querySelector('[name="annual_days"]'), '');
+        await type(el.querySelector('[name="casual_days"]'), '0');
+        await click(el.querySelector('[data-act="save-rules"]'));
+        expect(lastCall('/attendance/rules').data).toMatchObject({ annual_days: null, casual_days: 0 });
+        await type(el.querySelector('[name="annual_days"]'), '0');
+        await type(el.querySelector('[name="casual_days"]'), '');
+        await click(el.querySelector('[data-act="save-rules"]'));
+        expect(lastCall('/attendance/rules').data).toMatchObject({ annual_days: 0, casual_days: null });
     });
 
     it('someone who may not decide sees the requests but no buttons and no form', async () => {
@@ -302,11 +399,14 @@ describe('attendance and leave', () => {
         expect(lastCall('/attendance/rules').data.holidays).toEqual([{ date: '2026-07-23', name: 'Revolution Day' }]);
     });
 
-    it('a holiday with no name is not sent, and the rules are read-only for a person who may not change them', async () => {
+    it('a holiday with no name is sent, so that the server can say what is missing, and the rules are read-only for a person who may not change them', async () => {
         const el = await mount(Attendance, props({ tab: 'rules' }));
         await click(el.querySelector('[data-act="add-holiday"]'));
         await click(el.querySelector('[data-act="save-rules"]'));
-        expect(lastCall('/attendance/rules').data.holidays.length).toBe(1);
+        expect(lastCall('/attendance/rules').data.holidays[1]).toEqual({ date: '2026-11-08', name: null });
+        await type(el.querySelectorAll('[data-holiday]')[1].querySelector('[name="holiday_date"]'), '');
+        await click(el.querySelector('[data-act="save-rules"]'));
+        expect(lastCall('/attendance/rules').data.holidays.length).toBe(1);                             // nothing in the row at all
         reset();
         const ro = await mount(Attendance, props({ tab: 'rules', can_rules: false }));
         expect(ro.querySelector('[data-act="save-rules"]')).toBeFalsy();

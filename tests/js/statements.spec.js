@@ -2,9 +2,10 @@
 // Vero Clinics — financial statements: the rows, the period choices, the pages and the issued pack (run: npm test)
 // Location: tests/js/statements.spec.js
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { click, ctx, lastCall, mount, reset, submit, type, ui } from './helpers.js';
+import { click, ctx, lastCall, mount, reset, submit, tick, type, ui } from './helpers.js';
 import { balanceRows, cashRows, incomeRows, periodRange } from '@/lib/statements.js';
 import { readFileSync } from 'node:fs';
+import { reactive } from 'vue';
 
 vi.mock('@inertiajs/vue3', async () => (await import('./helpers.js')).inertiaMock());
 
@@ -166,10 +167,37 @@ describe('the statements page', () => {
     });
     it('lines open the details only for those who may see them', async () => {
         const a = await mount(Index, props());
-        expect(a.querySelector('a[href="/auditor/ledger/4010"]')).not.toBeNull();
+        expect(a.querySelector('a[href="/auditor/ledger/4010?from=2026-10-01&to=2026-10-31"]')).not.toBeNull();
         reset();
         const b = await mount(Index, props({ can_trace: false }));
         expect(b.querySelector('a[href^="/auditor/ledger"]')).toBeNull();
+    });
+    it('a figure opens its account on the same days, and on the same branch for profit and loss only', async () => {
+        const at = async (tab, code) => { reset(); const el = await mount(Index, props({ pack: packOf({ branch: { id: 2, name: 'Second', name_ar: null } }), filters: { ...filters, tab } })); return el.querySelector(`a[href^="/auditor/ledger/${code}"]`).getAttribute('href'); };
+        expect(await at('pl', '4010')).toBe('/auditor/ledger/4010?from=2026-10-01&to=2026-10-31&branch=2');
+        expect(await at('bs', '1000')).toBe('/auditor/ledger/1000?from=2026-01-01&to=2026-10-31');
+        expect(await at('cf', '2000')).toBe('/auditor/ledger/2000?from=2026-10-01&to=2026-10-31');
+    });
+    it('says where the costs without a branch are, only when a branch is chosen', async () => {
+        expect(q(await mount(Index, props()), 'st-no-branch-note')).toBeNull();
+        reset();
+        const el = await mount(Index, props({ pack: packOf({ branch: { id: 2, name: 'Second', name_ar: null } }) }));
+        expect(q(el, 'st-no-branch-note').textContent).toBe(ui.en.st_no_branch_note);
+    });
+    it('a period over five years is said, and the fields follow the days that were used', async () => {
+        const p = reactive(props({ too_long: false }));
+        const el = await mount(Index, p);
+        expect(q(el, 'st-too-long')).toBeNull();
+        await type(q(el, 'st-from'), '2018-01-01');
+        p.too_long = true; p.filters = { ...filters, from: '2021-10-27' }; await tick();
+        expect(q(el, 'st-too-long').textContent).toBe(ui.en.st_too_long);
+        expect(q(el, 'st-from').value).toBe('2021-10-27');
+    });
+    it.each(['pl', 'bs'])('in Arabic only the dates run left to right (%s)', async (tab) => {
+        ctx.locale = 'ar';
+        const line = (await mount(Index, props({ filters: { ...filters, tab } }))).querySelector('.st-per');
+        expect(line.hasAttribute('dir')).toBe(false);
+        expect([...line.querySelectorAll('span[dir="ltr"]')].map((s) => s.textContent)).toEqual(tab === 'pl' ? ['2026-10-01 → 2026-10-31', '2025-10-01 → 2025-10-31'] : ['2026-10-31', '2025-12-31']);
     });
     it('Issue statements carries the chosen period', async () => {
         const el = await mount(Index, props());

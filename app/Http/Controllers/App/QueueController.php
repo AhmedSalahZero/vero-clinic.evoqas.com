@@ -92,10 +92,10 @@ class QueueController extends Controller
         $company = auth()->user()->company;
 
         $data = $request->validate([
-            'appointment_id' => ['nullable', Rule::exists('appointments', 'id')->where('company_id', $company->id)],
-            'patient_id'     => ['nullable', 'required_without:appointment_id', Rule::exists('patients', 'id')->where('company_id', $company->id)],
-            'doctor_id'      => ['nullable', 'required_without:appointment_id', Rule::exists('users', 'id')->where(fn ($q) => $q->where('company_id', $company->id)->where('is_active', true)->where(fn ($w) => $w->where('role', UserRole::Doctor->value)->orWhere('sees_patients', true))->where(fn ($w) => Branches::limitPeople($w)))],
-            'service_id'     => ['nullable', Rule::exists('services', 'id')->where('company_id', $company->id)->where('is_active', true)],
+            'appointment_id' => ['nullable', 'integer', Rule::exists('appointments', 'id')->where('company_id', $company->id)],
+            'patient_id'     => ['nullable', 'required_without:appointment_id', 'integer', Rule::exists('patients', 'id')->where('company_id', $company->id)],
+            'doctor_id'      => ['nullable', 'required_without:appointment_id', 'integer', Rule::exists('users', 'id')->where(fn ($q) => $q->where('company_id', $company->id)->where('is_active', true)->where(fn ($w) => $w->where('role', UserRole::Doctor->value)->orWhere('sees_patients', true))->where(fn ($w) => Branches::limitPeople($w)))],
+            'service_id'     => ['nullable', 'integer', Rule::exists('services', 'id')->where('company_id', $company->id)->where('is_active', true)],
         ]);
 
         $entry = OneAtATime::run($company->id, function () use ($data, $company) {   // so the same person cannot be put in the queue twice
@@ -126,9 +126,14 @@ class QueueController extends Controller
 
             $doctor = User::query()->findOrFail($doctorId);
 
+            // who is booked in a branch that was switched off since is still received; nobody new starts there
+            if (! $appointment && $doctor->branch_id && ! Branch::query()->whereKey($doctor->branch_id)->where('is_active', true)->exists()) {
+                throw ValidationException::withMessages(['doctor_id' => __('ui.qu_branch_off')]);
+            }
+
             $entry = QueueEntry::create([
                 'company_id' => $company->id,
-                'branch_id' => Branches::pinned() ?? $appointment?->branch_id ?? $doctor->branch_id ?? (Branches::current() ?: Branch::query()->orderBy('id')->value('id')),
+                'branch_id' => Branches::pinned() ?? $appointment?->branch_id ?? $doctor->branch_id ?? (Branches::current() ?: Branch::query()->where('is_active', true)->orderBy('id')->value('id')),
                 'patient_id' => $patientId, 'doctor_id' => $doctorId, 'service_id' => $appointment?->service_id ?? ($data['service_id'] ?? null),
                 'appointment_id' => $appointment?->id, 'queue_date' => today(), 'status' => 'waiting', 'arrived_at' => now(), 'created_by' => auth()->id(),
             ]);
@@ -142,7 +147,10 @@ class QueueController extends Controller
             'doctor_id' => $entry->doctor_id, 'walkin' => $entry->appointment_id === null,
         ]);
 
-        return back()->with('success', __('ui.qu_checked_in'));
+        // the doctor may still come, so the patient waits; the desk is told
+        return AppointmentBooking::profileFor($entry->doctor)->isOnLeave(today())
+            ? back()->with('warning', __('ui.qu_checked_in_leave'))
+            : back()->with('success', __('ui.qu_checked_in'));
     }
 
     /** One step forward: waiting → vitals → in consultation → billing → done. */
@@ -188,12 +196,13 @@ class QueueController extends Controller
 
     private function doctors(int $branch): array
     {
-        return User::query()->where('company_id', auth()->user()->company_id)->with('doctorProfile')->practicing()->where('is_active', true)
+        return User::query()->where('company_id', auth()->user()->company_id)->with('doctorProfile.leaves')->practicing()->where('is_active', true)
             ->when($branch, fn ($q) => $q->where(fn ($w) => $w->whereNull('branch_id')->orWhere('branch_id', $branch)))
             ->orderBy('name')->get()
             ->map(fn (User $d) => [
                 'id' => $d->id, 'name' => $d->name, 'name_ar' => null, 'branch_id' => $d->branch_id,
                 'specialty' => AppointmentBooking::profileFor($d)->specialty, 'specialty_ar' => AppointmentBooking::profileFor($d)->specialty_ar,
+                'on_leave' => AppointmentBooking::profileFor($d)->isOnLeave(today()),
             ])->values()->all();
     }
 

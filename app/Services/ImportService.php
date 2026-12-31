@@ -76,7 +76,7 @@ class ImportService
                 $company?->hasFeature('insurance') ? $c('insurer') : null, $company?->hasFeature('insurance') ? $c('member_number') : null,
             ])),
             'services' => [$c('name', true), $c('name_ar'), $c('category', true), $c('price', true), $c('cost'), $c('duration'), $c('taxable'), $c('active')],
-            'opening'  => [$c('kind', true), $c('name'), $c('code'), $c('amount'), $c('group'), $c('cost'), $c('accumulated')],
+            'opening'  => [$c('kind', true), $c('name'), $c('code'), $c('phone'), $c('amount'), $c('group'), $c('cost'), $c('accumulated')],
             default    => [],
         };
     }
@@ -129,9 +129,9 @@ class ImportService
                 ? [['name' => 'Consultation', 'name_ar' => 'كشف', 'category' => 'كشف', 'price' => 300, 'cost' => 80, 'duration' => 20, 'taxable' => 'لا', 'active' => 'نعم'], ['name' => 'Complete blood count', 'name_ar' => 'صورة دم كاملة', 'category' => 'معمل', 'price' => 120, 'duration' => 15]]
                 : [['name' => 'Consultation', 'name_ar' => 'كشف', 'category' => 'Consultation', 'price' => 300, 'cost' => 80, 'duration' => 20, 'taxable' => 'No', 'active' => 'Yes'], ['name' => 'Complete blood count', 'name_ar' => 'صورة دم كاملة', 'category' => 'Laboratory', 'price' => 120, 'duration' => 15]],
             'opening' => $arabic
-                ? [['kind' => 'مدين', 'code' => 'P-00012', 'amount' => 450], ['kind' => 'دفعة مقدمة', 'name' => 'سارة عادل', 'amount' => 200], ['kind' => 'شركة تأمين', 'name' => 'MedNet', 'amount' => 18000], ['kind' => 'مورد', 'name' => 'MedSupply', 'amount' => 6500],
+                ? [['kind' => 'مدين', 'code' => 'P-00012', 'amount' => 450], ['kind' => 'دفعة مقدمة', 'name' => 'سارة عادل', 'phone' => '01001234567', 'amount' => 200], ['kind' => 'شركة تأمين', 'name' => 'MedNet', 'amount' => 18000], ['kind' => 'مورد', 'name' => 'MedSupply', 'amount' => 6500],
                    ['kind' => 'أجهزة', 'name' => 'جهاز سونار', 'group' => 'أجهزة طبية', 'cost' => 120000, 'accumulated' => 40000]]
-                : [['kind' => 'Owing', 'code' => 'P-00012', 'amount' => 450], ['kind' => 'Advance', 'name' => 'Sara Adel', 'amount' => 200], ['kind' => 'Insurer', 'name' => 'MedNet', 'amount' => 18000], ['kind' => 'Supplier', 'name' => 'MedSupply', 'amount' => 6500],
+                : [['kind' => 'Owing', 'code' => 'P-00012', 'amount' => 450], ['kind' => 'Advance', 'name' => 'Sara Adel', 'phone' => '01001234567', 'amount' => 200], ['kind' => 'Insurer', 'name' => 'MedNet', 'amount' => 18000], ['kind' => 'Supplier', 'name' => 'MedSupply', 'amount' => 6500],
                    ['kind' => 'Equipment', 'name' => 'Ultrasound machine', 'group' => 'Medical', 'cost' => 120000, 'accumulated' => 40000]],
             default => [],
         };
@@ -255,7 +255,7 @@ class ImportService
         if ($type === 'patients') {
             $ctx['phones']   = Patient::query()->whereNotNull('phone_normal')->pluck('id', 'phone_normal')->all();
             $ctx['ids']      = Patient::query()->whereNotNull('national_id')->pluck('id', 'national_id')->all();
-            $ctx['insurers'] = Insurer::query()->get(['id', 'name'])->mapWithKeys(fn ($i) => [mb_strtolower(trim($i->name)) => $i])->all();
+            $ctx['insurers'] = Insurer::query()->get(['id', 'name', 'type', 'is_active'])->mapWithKeys(fn ($i) => [mb_strtolower(trim($i->name)) => $i])->all();
         } elseif ($type === 'services') {
             $ctx['names'] = Service::query()->pluck('id', 'name')->mapWithKeys(fn ($id, $n) => [mb_strtolower(trim($n)) => $id])->all();
         } else {
@@ -309,9 +309,11 @@ class ImportService
                 self::err($errors, 'no_insurance', 'insurer');
             } elseif (! isset($ctx['insurers'][mb_strtolower($insurerName)])) {
                 self::err($errors, 'not_found', 'insurer');
+            } elseif (! $ctx['insurers'][mb_strtolower($insurerName)]->is_active) {
+                self::err($errors, 'switched_off', 'insurer');
             } else {
                 $insurerId = $ctx['insurers'][mb_strtolower($insurerName)]->id;
-                $payer     = 'insurance';
+                $payer     = $ctx['insurers'][mb_strtolower($insurerName)]->type;             // an insurance company or a corporate client
             }
         }
 
@@ -320,7 +322,7 @@ class ImportService
             'name' => $name, 'name_ar' => $nameAr, 'gender' => $gender, 'phone' => $phone, 'phone_normal' => $phone ? Patient::normalizePhone($phone) : null, 'date_of_birth' => $dob,
             'email' => $email, 'national_id' => $nid !== null ? mb_substr($nid, 0, 40) : null, 'source' => $sourceCode, 'address' => ($a = ImportValues::text($get('address'))) !== null ? mb_substr($a, 0, 255) : null,
             'payer_type' => $payer, 'insurer_id' => $insurerId, 'insurer_name' => $insurerName && $insurerId ? $ctx['insurers'][mb_strtolower($insurerName)]->name : null,
-            'member_number' => $payer === 'insurance' ? (($m = ImportValues::text($get('member_number'))) !== null ? mb_substr($m, 0, 60) : null) : null,
+            'member_number' => $payer !== 'cash' ? (($m = ImportValues::text($get('member_number'))) !== null ? mb_substr($m, 0, 60) : null) : null,
         ];
 
         if ($errors) {
@@ -398,9 +400,12 @@ class ImportService
         }
 
         if (in_array($kind, ['owing', 'advance'], true)) {
-            $found = self::findPatient($ctx['patients'], ImportValues::text($get('code')), ImportValues::phone($get('phone')), $name);
+            $by    = ImportValues::text($get('code')) !== null ? 'code' : (ImportValues::text($get('phone')) !== null ? 'phone' : 'name');
+            $phone = ImportValues::phone($get('phone'));
+            // a phone that cannot be read is never passed over for the name: two people may have the same one
+            $found = $by === 'phone' && $phone === null ? 'invalid' : self::findPatient($ctx['patients'], ImportValues::text($get('code')), $phone, $name);
             if (is_string($found)) {
-                self::err($errors, $found, ImportValues::text($get('code')) !== null ? 'code' : 'name');
+                self::err($errors, $found, $by);
             } else {
                 $data['patient'] = ['id' => $found->id, 'name' => $found->name, 'name_ar' => $found->name_ar, 'code' => $found->code];
             }

@@ -27,6 +27,18 @@ describe('the direction of the sign-in pages', () => {
     });
 });
 
+describe('the logo of the sign-in pages', () => {
+    it.each([['Login', Login], ['Forgot', Forgot], ['Reset', Reset], ['Verify', Verify]])('%s has one logo, and the moon changes it to the light one', async (name, Page) => {
+        const el = await mount(Page, { email: 'a@b.com', token: 't' });
+        const logos = () => [...el.querySelectorAll('img.logo')].map((i) => i.getAttribute('src'));
+        expect(logos()).toEqual(['/images/logo.png']);
+        await click(el.querySelector('.lg-tools .ib'));
+        expect(logos()).toEqual(['/images/logo-light.png']);
+        await click(el.querySelector('.lg-tools .ib'));
+        expect(logos()).toEqual(['/images/logo.png']);
+    });
+});
+
 describe('sign in', () => {
     it('sends the email, the password, the "remember me" tick and the language', async () => {
         const el = await mount(Login, { canResetPassword: true });
@@ -65,6 +77,19 @@ describe('sign in', () => {
         ctx.errors = { email: 'These credentials do not match.' };
         const el = await mount(Login, {});
         expect(el.querySelector('.err').textContent).toContain('do not match');
+    });
+
+    it('says why somebody was signed out in the middle of work, once, and the answer to their own try comes first', async () => {
+        ctx.page = { errors: { email: 'This account has been deactivated.' } };
+        const el = await mount(Login, {});
+        expect([...el.querySelectorAll('.err')].map((e) => e.textContent)).toEqual(['This account has been deactivated.']);
+        reset();
+        ctx.errors = { email: 'These credentials do not match.' }; ctx.page = { errors: { email: 'older' } };
+        const tried = await mount(Login, {});
+        expect([...tried.querySelectorAll('.err')].map((e) => e.textContent)).toEqual(['These credentials do not match.']);
+        reset();
+        ctx.page = { errors: { email: 'verify', needs_verification: '1' } };
+        expect((await mount(Login, {})).querySelector('.err')).toBeNull();
     });
 
     it('sends an unverified person to the e-mail code page instead of showing an error', async () => {

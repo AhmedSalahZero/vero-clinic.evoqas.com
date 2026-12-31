@@ -6,6 +6,8 @@ use App\Enums\UserRole;
 use App\Models\AccountingPeriod;
 use App\Models\AuditLog;
 use App\Models\Branch;
+use App\Models\Claim;
+use App\Models\ClaimInvoice;
 use App\Models\Invoice;
 use App\Models\JournalEntry;
 use App\Models\OpeningBalance;
@@ -369,5 +371,152 @@ class OpeningBalanceTest extends TestCase
         DB::table('journal_entries')->where('id', $backOpening->id)->update(['is_opening_balance' => false]);   // as it was before the fix
         (require database_path('migrations/2027_01_11_000001_mark_reversals_of_opening_entries.php'))->up();
         $this->assertSame([true, true, false, false], [$flag($opening), $flag($backOpening), $flag($sale), $flag($backSale)]);
+    }
+
+    // ── a claim holds an opening invoice ────────────────────────────────
+
+    /** The insurer owed 900 on day one, and the accountant puts it in a claim. */
+    private function claimed(): array
+    {
+        $this->company->update(['features' => array_merge($this->company->features ?? [], ['insurance' => true])]);
+        $this->signIn(UserRole::Owner);
+        $insurer = $this->insurer()->insurer;
+        $this->save(['cash' => [], 'bank' => 0, 'stock' => 0, 'equipment' => [], 'insurers' => [['insurer_id' => $insurer->id, 'amount' => 900]]])->assertSessionHasNoErrors();
+        Cache::flush();
+        $this->post('/claims', ['insurer_id' => $insurer->id, 'invoice_ids' => [Invoice::query()->where('is_opening', true)->value('id')]])->assertSessionHasNoErrors();
+
+        return [OpeningBalance::query()->firstOrFail(), Claim::query()->firstOrFail()];
+    }
+
+    private function press(string $url, array $data = [], string $verb = 'post')
+    {
+        Cache::flush();
+
+        return $this->{$verb}($url, $data);
+    }
+
+    public function test_an_opening_with_an_invoice_in_a_draft_claim_cannot_be_cleared_until_the_claim_is_deleted(): void
+    {
+        [$opening, $claim] = $this->claimed();
+        $why = __('ui.ob_in_claim', ['number' => $claim->number]);
+
+        $this->clearIt($opening->id, ['reason' => 'Typed wrong'])->assertSessionHasErrors(['clear' => $why]);
+        $this->assertSame('posted', $opening->refresh()->status);
+        $this->assertSame('issued', Invoice::query()->where('is_opening', true)->value('status'));
+        $this->assertEqualsWithDelta(900, $this->ledger('1110'), 0.001);
+        $this->get('/opening-balances')->assertInertia(fn ($p) => $p->where('opening.blocked', $why));
+
+        $this->press("/claims/{$claim->id}", [], 'delete')->assertSessionHasNoErrors();
+        $this->clearIt($opening->id, ['reason' => 'Typed wrong'])->assertSessionHasNoErrors();
+        $this->assertSame('cleared', $opening->refresh()->status);
+        $this->assertEqualsWithDelta(0, $this->ledger('1110'), 0.001);
+    }
+
+    public function test_an_opening_in_a_sent_claim_cannot_be_cleared_until_the_insurer_refuses_and_the_invoice_is_taken_out(): void
+    {
+        [$opening, $claim] = $this->claimed();
+        $this->press("/claims/{$claim->id}/submit")->assertSessionHasNoErrors();
+
+        $this->clearIt($opening->id, ['reason' => 'Typed wrong'])->assertSessionHasErrors(['clear' => __('ui.ob_in_claim_sent', ['number' => $claim->number])]);
+        $this->assertSame('posted', $opening->refresh()->status);
+
+        $line = ClaimInvoice::query()->firstOrFail();
+        $this->press("/claims/{$claim->id}/respond", ['answers' => [['claim_invoice_id' => $line->id, 'approved' => 0, 'reason' => 'Not ours']]])->assertSessionHasNoErrors();
+        $this->clearIt($opening->id, ['reason' => 'Typed wrong'])->assertSessionHasErrors('clear');                       // refused, but still in the claim
+        $this->press("/claims/{$claim->id}/release", ['claim_invoice_id' => $line->id])->assertSessionHasNoErrors();
+        $this->clearIt($opening->id, ['reason' => 'Typed wrong'])->assertSessionHasNoErrors();
+        $this->assertSame('cleared', $opening->refresh()->status);
+    }
+
+    public function test_the_claim_of_another_clinic_does_not_stop_the_clearing(): void
+    {
+        $this->claimed();
+        $other = $this->makeCompany();
+        Branch::factory()->create(['company_id' => $other->id]);
+        $this->actingAs($this->makeUser(UserRole::Owner, $other));
+        $this->company = $other;
+        $this->save(['cash' => [], 'equipment' => []])->assertSessionHasNoErrors();
+        $theirs = OpeningBalance::query()->firstOrFail();
+
+        $this->clearIt($theirs->id, ['reason' => 'Typed wrong'])->assertSessionHasNoErrors();
+        $this->assertSame('cleared', $theirs->refresh()->status);
+    }
+
+    // ── cleared on the day it was made ──────────────────────────────────
+
+    public function test_an_opening_cleared_a_month_later_leaves_the_first_month_with_the_right_figures(): void
+    {
+        $this->signIn(UserRole::Owner);
+        $bank = fn (float $amount) => ['as_of' => '2026-10-01', 'cash' => [], 'bank' => $amount, 'stock' => 0, 'equipment' => []];
+        $this->save($bank(100000))->assertSessionHasNoErrors();
+        $this->clearIt(OpeningBalance::query()->firstOrFail()->id, ['reason' => 'Typed wrong'])->assertSessionHasNoErrors();        // on 2 November
+        $this->save($bank(90000))->assertSessionHasNoErrors();
+
+        $on = fn (string $day) => round((float) DB::table('journal_lines as l')->join('journal_entries as e', 'e.id', '=', 'l.journal_entry_id')->join('accounts as a', 'a.id', '=', 'l.account_id')
+            ->where('e.company_id', $this->company->id)->where('a.code', '1010')->where('e.date', '<=', $day)->sum(DB::raw('l.debit - l.credit')), 2);
+        $this->assertSame([90000.0, 90000.0, 90000.0], [$on('2026-10-01'), $on('2026-10-31'), $on('2026-11-02')]);
+
+        $back = JournalEntry::withoutGlobalScopes()->whereNotNull('reverses_id')->firstOrFail();
+        $this->assertSame('2026-10-01', $back->date->toDateString());
+        $this->assertSame([['1010', 0.0, 100000.0], ['3000', 100000.0, 0.0]], $this->linesOf($back->id));
+        $this->get('/statements?from=2026-11-01&to=2026-11-02&compare=0')->assertInertia(fn ($p) => $p->where('pack.cash.opening_cash', fn ($v) => abs($v - 90000) < 0.001)->where('pack.cash.closing_cash', fn ($v) => abs($v - 90000) < 0.001));
+    }
+
+    public function test_an_opening_of_a_closed_month_cannot_be_cleared(): void
+    {
+        $this->signIn(UserRole::Owner);
+        $this->save(['as_of' => '2026-10-01'])->assertSessionHasNoErrors();
+        AccountingPeriod::create(['company_id' => $this->company->id, 'year' => 2026, 'month' => 10, 'status' => 'closed']);
+
+        $this->clearIt(OpeningBalance::query()->firstOrFail()->id, ['reason' => 'Typed wrong'])->assertSessionHasErrors('clear');
+        $this->assertSame('posted', OpeningBalance::query()->value('status'));
+        $this->assertEqualsWithDelta(2000, $this->ledger('1010'), 0.001);
+    }
+
+    // ── the opening comes before the first record ───────────────────────
+
+    private function sale(string $date): JournalEntry
+    {
+        return JournalService::post($this->company->id, $date, 'A sale', [['account' => '1000', 'debit' => 300, 'credit' => 0], ['account' => '4010', 'debit' => 0, 'credit' => 300]], null, $this->mainBranch());
+    }
+
+    public function test_an_opening_after_the_first_record_is_refused_and_one_on_its_day_is_accepted(): void
+    {
+        $this->signIn(UserRole::Owner);
+        $this->sale('2026-10-20');
+
+        $this->save(['as_of' => '2026-11-01'])->assertSessionHasErrors(['as_of' => __('ui.ob_books_from', ['date' => '2026-10-20'])]);
+        $this->assertSame(0, OpeningBalance::query()->count());
+        $this->assertEqualsWithDelta(0, $this->ledger('3000'), 0.001);
+
+        $this->save(['as_of' => '2026-10-20'])->assertSessionHasNoErrors();
+        $this->assertEqualsWithDelta(1300, $this->ledger('1000'), 0.001);
+    }
+
+    public function test_a_record_that_was_taken_back_does_not_stop_an_opening(): void
+    {
+        $this->signIn(UserRole::Owner);
+        JournalService::reverse($this->sale('2026-08-15'), 'Typed wrong');
+
+        $this->save(['as_of' => '2026-10-01'])->assertSessionHasNoErrors();
+        $this->assertSame(1, OpeningBalance::query()->count());
+    }
+
+    public function test_the_records_of_another_clinic_do_not_stop_an_opening(): void
+    {
+        $this->sale('2026-08-15');
+        $this->company = $this->makeCompany();
+        Branch::factory()->create(['company_id' => $this->company->id]);
+        $this->actingAs($this->makeUser(UserRole::Owner, $this->company));
+
+        $this->save(['cash' => []])->assertSessionHasNoErrors();
+    }
+
+    public function test_a_patient_line_with_an_amount_and_no_patient_is_refused_and_nothing_is_saved(): void
+    {
+        $this->signIn(UserRole::Owner);
+
+        $this->saveWithPatients([['patient_id' => $this->patient()->id, 'amount' => 200], ['patient_id' => null, 'amount' => 300]])->assertSessionHasErrors('owing.1.patient_id');
+        $this->assertSame([0, 0], [OpeningBalance::query()->count(), Invoice::query()->count()]);
     }
 }

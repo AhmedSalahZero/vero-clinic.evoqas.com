@@ -1,5 +1,5 @@
 <script setup>
-import { reactive } from 'vue';
+import { reactive, watch } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import PageHeader from '@/Components/PageHeader.vue';
 import Icon from '@/Components/Icon.vue';
@@ -7,10 +7,12 @@ import StatementSet from '@/Components/StatementSet.vue';
 import { useT } from '@/composables/useT';
 import { periodRange } from '@/lib/statements';
 
-const props = defineProps({ pack: Object, filters: Object, branch_list: Array, can_trace: Boolean, today: String });
+const props = defineProps({ pack: Object, filters: Object, branch_list: Array, can_trace: Boolean, today: String, too_long: Boolean });
 const { t, nm } = useT();
 
 const f = reactive({ from: props.filters.from, to: props.filters.to, branch: props.filters.branch, compare: props.filters.compare, tab: props.filters.tab });
+// the days really shown can be fewer than the days asked for
+watch(() => props.filters, (n) => { f.from = n.from; f.to = n.to; });
 const go = (over = {}) => {
     Object.assign(f, over);
     router.get('/statements', { from: f.from, to: f.to, branch: f.branch || undefined, compare: f.compare ? 1 : 0, tab: f.tab }, { preserveScroll: true, preserveState: true, replace: true });
@@ -41,6 +43,7 @@ const issueHref = () => `/statements/issue?from=${f.from}&to=${f.to}`;
 
     <div class="chips" style="margin:12px 0"><button v-for="[k, key] in tabs" :key="k" type="button" class="chip" :class="{ on: f.tab === k }" :data-test="'st-tab-' + k" @click="go({ tab: k })">{{ t(key) }}</button></div>
 
+    <p v-if="too_long" class="note" role="status" data-test="st-too-long">{{ t('st_too_long') }}</p>
     <p v-if="!pack.is_final" class="note" data-test="st-draft-note">{{ t('st_draft') }} — {{ t('st_draft_note') }}</p>
     <p v-if="branch_list.length > 1 && f.branch && f.tab !== 'pl'" class="mute" data-test="st-branch-note">{{ t('st_branch_note') }}</p>
 

@@ -1,5 +1,5 @@
 <script setup>
-import { reactive, ref } from 'vue';
+import { computed, reactive, ref } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import PageHeader from '@/Components/PageHeader.vue';
 import Card from '@/Components/Card.vue';
@@ -9,21 +9,27 @@ import { useT } from '@/composables/useT';
 import { money } from '@/lib/format';
 
 // One asset: what it is worth, what has been charged, and selling or scrapping it.
-const props = defineProps({ a: Object, history: Array, book_today: Number, funding: Object, today: String, currency: String, locked: Boolean, can_cancel: { type: Boolean, default: true } });
+const props = defineProps({ a: Object, history: Array, book_today: Number, funding: Object, today: String, currency: String, locked: Boolean, can_cancel: { type: Boolean, default: true },
+    cash_branches: { type: Array, default: () => [] }, cash_branch: Number });
 const { t, nm } = useT();
 
-const active = props.a.status === 'active';
+const active = computed(() => props.a.status === 'active');
 
-const d = reactive({ method: 'sold', date: props.today, proceeds: '', proceeds_to: 'cash', note: '' });
+const d = reactive({ method: 'sold', date: props.today, proceeds: '', proceeds_to: 'cash', note: '', cash_branch_id: props.cash_branch ?? '' });
+const cashInto = computed(() => props.cash_branches.length > 0 && d.method === 'sold' && Number(d.proceeds) > 0 && d.proceeds_to === 'cash');      // it is shared: whose cash takes the money
 const dispose = () => router.post(`/assets/${props.a.id}/dispose`, {
-    method: d.method, date: d.date, proceeds: d.method === 'sold' && d.proceeds !== '' ? Number(d.proceeds) : 0, proceeds_to: d.method === 'sold' && Number(d.proceeds) > 0 ? d.proceeds_to : null, note: d.note || null,
+    method: d.method, date: d.date, proceeds: d.method !== 'sold' ? 0 : d.proceeds === '' ? null : Number(d.proceeds), proceeds_to: d.method === 'sold' && Number(d.proceeds) > 0 ? d.proceeds_to : null, note: d.note || null,
+    ...(cashInto.value ? { cash_branch_id: d.cash_branch_id } : {}),
 }, { preserveScroll: true });
 
 // ── the loan's repayments ───────────────────────────────────────────
-const pay = reactive({ paid_from: 'bank', paid_on: props.today });
-const payInstallment = (i) => router.post(`/loan-installments/${i.id}/pay`, { paid_from: pay.paid_from, paid_on: pay.paid_on }, { preserveScroll: true });
+const pay = reactive({ paid_from: 'bank', paid_on: props.today, cash_branch_id: props.funding?.loan?.cash_branch ?? '' });
+const loanDue = computed(() => (props.funding?.loan?.installments ?? []).some((i) => i.status !== 'paid'));
+const cashOfWhich = computed(() => loanDue.value && props.funding.loan.cash_branches?.length > 0 && pay.paid_from === 'cash');
+const payInstallment = (i) => router.post(`/loan-installments/${i.id}/pay`, { paid_from: pay.paid_from, paid_on: pay.paid_on, ...(cashOfWhich.value ? { cash_branch_id: pay.cash_branch_id } : {}) }, { preserveScroll: true });
 const voiding = ref(null);
 const voidReason = ref('');
+const askVoid = (i) => { voiding.value = voiding.value === i.id ? null : i.id; voidReason.value = ''; };
 const submitVoid = (i) => router.post(`/loan-installments/${i.id}/void`, { reason: voidReason.value }, { preserveScroll: true, onSuccess: () => { voiding.value = null; voidReason.value = ''; } });
 const planStatus = (r) => (r.remaining <= 0.004 ? 'paid' : r.paid > 0.004 ? 'part' : 'due');
 const PLAN_BADGE = { paid: 'ok', part: 'warn', due: 'mute' };
@@ -85,9 +91,10 @@ const remove = () => router.post(`/assets/${props.a.id}/cancel`, { reason: reaso
                     <div class="row small"><b dir="ltr">{{ t('fa_loan_card', { code: funding.loan.code }) }}</b> · {{ funding.loan.lender }}<span class="sp"></span>
                         <span v-if="funding.loan.status === 'closed'" class="bd ok nodot">{{ t('fa_loan_status_closed') }}</span>
                         <span v-else class="small" dir="ltr" data-outstanding>{{ t('fa_loan_outstanding') }}: <b>{{ money(funding.loan.outstanding) }}</b></span></div>
-                    <div v-if="funding.loan.status !== 'cancelled' && funding.loan.can_pay !== false" class="row" style="gap:8px;margin:8px 0">
+                    <div v-if="loanDue && funding.loan.status !== 'cancelled' && funding.loan.can_pay !== false" class="row" style="gap:8px;margin:8px 0">
                         <select v-model="pay.paid_from" class="inp" name="paid_from" :aria-label="t('px_pay_from')" style="max-width:130px"><option value="cash">{{ t('fa_paid_cash') }}</option><option value="bank">{{ t('fa_paid_bank') }}</option></select>
                         <input v-model="pay.paid_on" class="inp" name="paid_on" :aria-label="t('px_pay_date')" type="date" :max="today" dir="ltr" style="max-width:170px"></div>
+                    <div v-if="cashOfWhich" class="fld" style="margin-bottom:8px"><label>{{ t('px_f_cash_branch') }}</label><select v-model="pay.cash_branch_id" class="inp" name="loan_cash_branch_id" style="max-width:310px"><option v-for="b in funding.loan.cash_branches" :key="b.id" :value="b.id">{{ nm(b) }}</option></select><FieldError of="cash_branch_id" /></div>
                     <FieldError of="paid_from" /><FieldError of="paid_on" />
                     <div class="tw"><table class="tbl dense"><tbody>
                         <template v-for="i in funding.loan.installments" :key="i.id">
@@ -96,7 +103,7 @@ const remove = () => router.post(`/assets/${props.a.id}/cancel`, { reason: reaso
                                 <td class="num" dir="ltr">{{ money(i.principal) }}<div class="xs mute">{{ t('fa_loan_interest') }} {{ money(i.interest) }}</div></td>
                                 <td class="num" style="white-space:nowrap">
                                     <span v-if="i.status === 'paid'" class="bd ok nodot">{{ t('fa_loan_paid_on', { date: i.paid_on }) }}</span>
-                                    <button v-if="i.status === 'paid' && funding.loan.can_pay !== false" type="button" class="btn ghost xs" data-act="void-installment" @click="voiding = voiding === i.id ? null : i.id">{{ t('fa_loan_void') }}</button>
+                                    <button v-if="i.status === 'paid' && funding.loan.can_pay !== false && i.can_void !== false" type="button" class="btn ghost xs" data-act="void-installment" @click="askVoid(i)">{{ t('fa_loan_void') }}</button>
                                     <button v-else-if="i.status !== 'paid' && funding.loan.can_pay !== false" type="button" class="btn soft xs" data-act="pay-installment" @click="payInstallment(i)">{{ t('fa_loan_pay') }}</button>
                                 </td>
                             </tr>
@@ -126,6 +133,7 @@ const remove = () => router.post(`/assets/${props.a.id}/cancel`, { reason: reaso
                     <template v-if="d.method === 'sold'">
                         <div class="fld"><label>{{ t('fa_d_proceeds') }} ({{ currency }})</label><input v-model="d.proceeds" class="inp" name="proceeds" type="number" min="0" step="0.01" dir="ltr"><FieldError of="proceeds" /></div>
                         <div v-if="Number(d.proceeds) > 0" class="fld"><label>{{ t('fa_d_to') }}</label><select v-model="d.proceeds_to" class="inp" name="proceeds_to"><option value="cash">{{ t('fa_paid_cash') }}</option><option value="bank">{{ t('fa_paid_bank') }}</option></select><FieldError of="proceeds_to" /></div>
+                        <div v-if="cashInto" class="fld"><label>{{ t('fa_d_cash_branch') }}</label><select v-model="d.cash_branch_id" class="inp" name="cash_branch_id"><option v-for="b in cash_branches" :key="b.id" :value="b.id">{{ nm(b) }}</option></select><FieldError of="cash_branch_id" /></div>
                     </template>
                     <div class="fld"><label>{{ t('fa_d_note') }}</label><input v-model="d.note" class="inp" name="note"><FieldError of="note" /></div>
                     <div class="hint">{{ t('fa_d_hint') }}</div>

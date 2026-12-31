@@ -23,7 +23,7 @@ const series = () => [{ name: t('db_t_cash'), data: props.d.cash_trend.map((r) =
         <Tile :label="t('db_t_receivables')" :value="money(d.tiles.receivables.value)" icon="clock" color="amber" :note="t('db_t_rec_note', { n: moneyIn(d.tiles.receivables.insurers) })" data-tile="receivables" />
         <Tile :label="t('db_a_payables')" :value="money(d.tiles.payables.value)" icon="truck" color="red" data-tile="payables" />
         <Tile :label="t('db_a_vat')" :value="money(d.tiles.vat.value)" icon="percent" color="teal" :note="d.tiles.vat.value < 0 ? t('db_a_vat_ours') : ''" data-tile="vat" />
-        <Tile :label="t('db_a_profit')" :value="money(d.tiles.profit.value)" icon="trend" color="green" data-tile="profit" />
+        <Tile :label="t('db_a_profit')" :value="money(d.tiles.profit.value)" icon="trend" color="green" :note="d.tiles.profit.one_branch ? t('st_no_branch_note') : ''" data-tile="profit" />
     </div>
 
     <div class="grid g-21">

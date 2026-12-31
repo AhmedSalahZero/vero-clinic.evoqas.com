@@ -216,6 +216,12 @@ describe('administration screens', () => {
         expect(clinic).not.toContain('>' + ui.ar.organization + '</th>');
         const platform = await mount(Audit, { logs, filters: { event: '', user: '', company: '', from: '', to: '' }, events: ['user.invited'], people: [], companies: [], platform: true, export: '/platform/activity/export' });
         expect(platform).toContain('فيرو');
+        // An empty list: nothing recorded at all, or nothing that matches what was chosen.
+        const none = (filters) => mount(Audit, { logs: paged([]), filters: { event: '', user: '', company: '', from: '', to: '', ...filters }, events: [], people: [], companies: null, platform: false, export: '/x' });
+        expect(await none({})).toContain(ui.ar.no_activity);
+        const filtered = await none({ from: '2024-01-01' });
+        expect(filtered).toContain(ui.ar.no_activity_match);
+        expect(filtered).not.toContain(ui.ar.no_activity);
     });
 
     it('subscriptions: shows users, price, the monthly total and the end date', async () => {

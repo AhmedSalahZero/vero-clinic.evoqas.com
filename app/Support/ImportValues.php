@@ -2,6 +2,8 @@
 
 namespace App\Support;
 
+use Illuminate\Support\Str;
+
 /**
  * Reading the cells of an imported file the way a person means them — written once, checked against the hand-worked sheet tests/Fixtures/import_cases.json. No database.
  *
@@ -31,7 +33,7 @@ final class ImportValues
             $v = self::plain($v);
         }
 
-        $t = trim(preg_replace('/\s+/u', ' ', str_replace("\u{00A0}", ' ', (string) $v)) ?? '');
+        $t = Str::trim(preg_replace('/\s+/u', ' ', str_replace("\u{00A0}", ' ', (string) $v)) ?? '');
 
         return $t === '' ? null : $t;
     }
@@ -143,11 +145,11 @@ final class ImportValues
         return match (self::word($v)) {
             'cons', 'consultation', 'consultations', 'كشف', 'كشوفات', 'استشارة' => 'cons',
             'proc', 'procedure', 'procedures', 'اجراء', 'إجراء', 'اجراءات', 'إجراءات' => 'proc',
-            'dent', 'dental', 'dentistry', 'اسنان', 'أسنان' => 'dent',
-            'derm', 'skin', 'dermatology', 'جلدية', 'جلد' => 'derm',
-            'lab', 'laboratory', 'معمل', 'تحاليل', 'مختبر' => 'lab',
-            'rad', 'radiology', 'imaging', 'xray', 'اشعة', 'أشعة' => 'rad',
-            'vac', 'vaccine', 'vaccines', 'vaccination', 'تطعيم', 'تطعيمات', 'لقاح', 'لقاحات' => 'vac',
+            'dent', 'dental', 'dentistry', 'اسنان', 'أسنان', 'الأسنان', 'الاسنان' => 'dent',
+            'derm', 'skin', 'dermatology', 'dermatology & aesthetics', 'جلدية', 'جلد', 'الجلدية والتجميل' => 'derm',
+            'lab', 'laboratory', 'معمل', 'المعمل', 'تحاليل', 'مختبر' => 'lab',
+            'rad', 'radiology', 'imaging', 'xray', 'اشعة', 'أشعة', 'الأشعة', 'الاشعة' => 'rad',
+            'vac', 'vaccine', 'vaccines', 'vaccination', 'تطعيم', 'تطعيمات', 'التطعيمات', 'لقاح', 'لقاحات' => 'vac',
             default => null,
         };
     }
@@ -156,7 +158,7 @@ final class ImportValues
     public static function source($v): ?string
     {
         return match (self::word($v)) {
-            'walkin', 'walk-in', 'walk in', 'walked in', 'حضور مباشر', 'مباشر' => 'walkin',
+            'walkin', 'walk-in', 'walk in', 'walked in', 'حضور مباشر', 'مباشر', 'مرور' => 'walkin',
             'referral', 'referred', 'توصية', 'ترشيح' => 'referral',
             'facebook', 'fb', 'فيسبوك' => 'facebook',
             'google', 'جوجل', 'قوقل' => 'google',

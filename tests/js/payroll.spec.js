@@ -2,7 +2,7 @@
 // Vero Clinics — payroll screens and the pay details of the employee file (run: npm test)
 // Location: tests/js/payroll.spec.js
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { click, ctx, lastCall, mount, pick, reset, submit, type, ui } from './helpers.js';
+import { click, ctx, lastCall, mount, pick, reset, submit, tick, type, ui } from './helpers.js';
 
 vi.mock('@inertiajs/vue3', async () => (await import('./helpers.js')).inertiaMock());
 
@@ -54,6 +54,18 @@ describe('payroll months', () => {
         await click(el.querySelector('[data-act="toggle-late"]'));
         await click(el.querySelector('[data-act="save-rules"]'));
         expect(lastCall('/payroll/rules')).toMatchObject({ method: 'put', data: { employee_percent: 11, employer_percent: 18.75, divisor: 26, hours_per_day: 8, overtime_multiplier: 1.5, deduct_late: true } });
+    });
+
+    it('an emptied box of the rules is sent as nothing, a typed 0 as 0', async () => {
+        const el = await mount(Index, base);
+        for (const box of ['employee_percent', 'employer_percent', 'divisor', 'hours_per_day', 'overtime_multiplier']) {
+            await type(el.querySelector(`[name="${box}"]`), '');
+            await click(el.querySelector('[data-act="save-rules"]'));
+            expect(lastCall('/payroll/rules').data[box]).toBeNull();
+            await type(el.querySelector(`[name="${box}"]`), '0');
+            await click(el.querySelector('[data-act="save-rules"]'));
+            expect(lastCall('/payroll/rules').data[box]).toBe(0);
+        }
     });
 
     it('a person who may not prepare sees no prepare box, and one who may not change rules sees them read-only', async () => {
@@ -115,6 +127,18 @@ describe('one payroll month — being prepared', () => {
         expect(lastCall('/payroll/1/post').method).toBe('post');
     });
 
+    it('a month being prepared can be dropped, with a reason', async () => {
+        const el = await mount(Show, showProps());
+        await click(el.querySelector('[data-act="ask-cancel"]'));
+        await type(el.querySelector('[data-cancel-form] input'), 'Wrong month');
+        await click(el.querySelector('[data-act="cancel"]'));
+        expect(lastCall('/payroll/1/cancel').data).toEqual({ reason: 'Wrong month' });
+        lastCall('/payroll/1/cancel').options.onSuccess();
+        await tick();
+        expect(el.querySelector('[data-cancel-form]')).toBeFalsy();
+        expect((await mount(Show, showProps({ can_post: false }))).querySelector('[data-act="ask-cancel"]')).toBeFalsy();
+    });
+
     it('an HR officer may prepare but not post; nobody can pay or print slips before the books', async () => {
         const el = await mount(Show, showProps({ can_post: false }));
         expect(el.querySelector('[data-act="adjust"]')).toBeTruthy();
@@ -142,6 +166,22 @@ describe('one payroll month — in the books', () => {
         await click(el.querySelector('[data-act="pay-all"]'));
         expect(lastCall('/payroll/1/pay')).toMatchObject({ method: 'post', data: { paid_from: 'bank', paid_on: '2026-11-05', reference: 'TR-1' } });
         expect(lastCall('/payroll/1/pay').data.line_ids).toBeUndefined();
+    });
+
+    it('asks which branch pays in cash only while somebody without a branch is waiting', async () => {
+        const branches = [{ id: 1, name: 'Maadi', name_ar: 'المعادي' }, { id: 2, name: 'Heliopolis', name_ar: null }];
+        const el = await mount(Show, { ...posted(), cash_branches: branches, cash_branch: 1 });
+        expect(el.querySelector('[name="cash_branch_id"]').value).toBe('1');
+        await pick(el.querySelector('[name="cash_branch_id"]'), '2');
+        await click(el.querySelector('[data-act="pay-all"]'));
+        expect(lastCall('/payroll/1/pay').data).toMatchObject({ paid_from: 'cash', cash_branch_id: 2 });
+        await pick(el.querySelector('[name="paid_from"]'), 'bank');
+        expect(el.querySelector('[name="cash_branch_id"]')).toBeFalsy();
+        await click(el.querySelector('[data-act="pay-all"]'));
+        expect(lastCall('/payroll/1/pay').data.cash_branch_id).toBeUndefined();
+
+        const plain = await mount(Show, { ...posted(), cash_branches: [], cash_branch: 1 });
+        expect(plain.querySelector('[name="cash_branch_id"]')).toBeFalsy();
     });
 
     it('pays one person only', async () => {
@@ -183,6 +223,41 @@ describe('one payroll month — in the books', () => {
         expect(lastCall('/payroll-payments/7/void')).toMatchObject({ method: 'post', data: { reason: 'Wrong account' } });
     });
 
+    it('the reason typed for one payment is not in the box of the next one', async () => {
+        const payments = [7, 8].map((id) => ({ id, number: `SP-${id}`, amount: 100, paid_from: 'bank', paid_on: '2026-11-05', reference: null, status: 'posted' }));
+        const el = await mount(Show, posted({ payments }));
+        await click(el.querySelectorAll('[data-act="void"]')[0]);
+        await type(el.querySelector('[data-void-form] input'), 'Paid twice');
+        await click(el.querySelectorAll('[data-act="void"]')[1]);
+        expect(el.querySelector('[data-void-form] input').value).toBe('');
+        expect(el.querySelector('[data-act="void-confirm"]').disabled).toBe(true);
+    });
+
+    it('the reference of a payment stands next to it, and nothing when there is none', async () => {
+        const payments = [{ id: 7, number: 'SP-7', amount: 100, paid_from: 'bank', paid_on: '2026-11-05', reference: 'TRF 88121', status: 'posted' }, { id: 8, number: 'SP-8', amount: 100, paid_from: 'bank', paid_on: '2026-11-05', reference: null, status: 'posted' }];
+        const el = await mount(Show, posted({ payments }));
+        const rows = el.querySelectorAll('[data-payment]');
+        expect(rows[0].textContent).toContain(`${ui.en.pr_bank_label} · TRF 88121`);
+        expect(rows[1].querySelector('td').textContent.trim().endsWith(ui.en.pr_bank_label)).toBe(true);
+    });
+
+    it('the payment date starts at the day the month went in the books', async () => {
+        const el = await mount(Show, posted({ run: run({ status: 'posted', entry_date: '2026-10-31' }) }));
+        expect(el.querySelector('[name="paid_on"]').getAttribute('min')).toBe('2026-10-31');
+    });
+
+    it('the net pay, what was paid and the buttons are in the last cell, which stays in sight', async () => {
+        const el = await mount(Show, posted({ lines: [line({ paid_amount: 1000, remaining: 7590 })] }));
+        const cell = el.querySelector('[data-line] td:last-child');
+        expect(cell.querySelector('[data-net]').textContent).toBe('8,590');
+        expect(cell.querySelector('[data-paid]').textContent).toContain('1,000');
+        expect(cell.querySelector('[data-act="pay-one"]')).toBeTruthy();
+        expect(cell.querySelector('[data-act="slip"]')).toBeTruthy();
+        expect(cell.classList.contains('keep')).toBe(true);
+        expect(el.querySelectorAll('thead th').length).toBe(el.querySelectorAll('[data-line] td').length);
+        expect((await mount(Show, showProps())).querySelector('[data-paid]')).toBeFalsy();
+    });
+
     it('someone who may only prepare cannot pay or cancel', async () => {
         const el = await mount(Show, posted({ can_post: false }));
         for (const a of ['pay-all', 'pay-one', 'ask-cancel', 'void']) expect(el.querySelector(`[data-act="${a}"]`)).toBeFalsy();
@@ -212,6 +287,13 @@ describe('the payslips', () => {
         expect(el.querySelector('[data-gross]').textContent).toBe('9,600');
         expect(el.querySelector('[data-net]').textContent).toContain('8,590');
         expect(text).toContain(ui.en.pr_slip_sign);
+    });
+
+    it('a part month: an allowance is shared by days, the monthly amount of a doctor was already', async () => {
+        const allowances = [{ name: 'Transport', name_ar: null, amount: 600 }, { name: 'Fixed monthly amount', name_ar: 'مبلغ شهري ثابت', amount: 2000, earned: true }];
+        const el = await mount(Slips, props([slip({ employed_days: 15, month_days: 30, basic: 3000, gross: 5300, items: { allowances, deductions: [] } })]));
+        const cells = [...el.querySelectorAll('[data-slip] tbody')[0].querySelectorAll('tr')].map((r) => r.lastElementChild.textContent);
+        expect(cells.slice(0, 3)).toEqual(['3,000', '300', '2,000']);
     });
 
     it('one page per person, and only the lines that have something', async () => {
@@ -250,6 +332,33 @@ describe('pay details in the employee file', () => {
         await type(ded.querySelector('[name="item_amount"]'), '200');
         await submit(el.querySelector('form'));
         expect(lastCall('/employees').data).toMatchObject({ insured: true, insurance_salary: 6000, monthly_income_tax: 120.5, allowances: [{ name: 'Transport', amount: 500 }], deductions: [{ name: 'Loan', amount: 200 }] });
+    });
+
+    it('the Arabic name of an allowance is sent, and a half-filled row goes to the server to be refused', async () => {
+        ctx.errors = { 'allowances.1.amount': 'The amount is needed.' };
+        const el = await mount(Form, { ...base, e: null });
+        for (let i = 0; i < 4; i++) await click(el.querySelector('[data-act="add-allowances"]'));
+        const row = (i) => el.querySelectorAll('[data-item="allowances"]')[i];
+        await type(row(0).querySelector('[name="item_name"]'), 'Transport');
+        await type(row(0).querySelector('[name="item_name_ar"]'), 'بدل انتقال');
+        await type(row(0).querySelector('[name="item_amount"]'), '150');
+        await type(row(1).querySelector('[name="item_name"]'), 'Uniform');
+        await type(row(2).querySelector('[name="item_amount"]'), '80');
+        await submit(el.querySelector('form'));
+        expect(lastCall('/employees').data.allowances).toEqual([{ name: 'Transport', name_ar: 'بدل انتقال', amount: 150 }, { name: 'Uniform', name_ar: null, amount: null }, { name: null, name_ar: null, amount: 80 }]);
+        expect(el.querySelector('[data-card="pay-details"]').textContent).toContain('The amount is needed.');
+    });
+
+    it('a new employee starts on the branch of the switcher, "—" is offered only where there are branches, and it is sent', async () => {
+        const two = [{ id: 1, name: 'Maadi', name_ar: 'المعادي' }, { id: 2, name: 'Smouha', name_ar: 'سموحة' }];
+        const el = await mount(Form, { ...base, branch_list: two, default_branch: 2, e: null });
+        expect(el.querySelector('[name="branch_id"]').value).toBe('2');
+        await pick(el.querySelector('[name="branch_id"]'), '');
+        await submit(el.querySelector('form'));
+        expect(lastCall('/employees').data.branch_id).toBeNull();
+        const one = await mount(Form, { ...base, default_branch: 1, e: null });
+        expect(one.querySelector('[name="branch_id"]').value).toBe('1');
+        expect(one.querySelectorAll('[name="branch_id"] option').length).toBe(1);
     });
 
     it('not insured: no insurance salary box, and the amounts go as nothing', async () => {

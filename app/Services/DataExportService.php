@@ -22,7 +22,7 @@ class DataExportService
     public const GROUPS = [
         'people'     => ['patients', 'patient_payers', 'appointments', 'queue_entries', 'waiting_entries', 'visits', 'visit_services'],
         'billing'    => ['services', 'invoices', 'invoice_lines', 'payments', 'credit_notes', 'credit_note_lines', 'packages', 'patient_packages', 'package_sessions', 'insurers', 'insurer_contracts', 'contract_services', 'claims', 'claim_invoices', 'claim_payments', 'claim_writeoffs'],
-        'accounting' => ['accounts', 'journal_entries', 'journal_lines', 'accounting_periods', 'opening_balances', 'year_closings', 'tax_filings', 'tax_payments', 'adjustment_entries', 'adjustment_lines'],
+        'accounting' => ['accounts', 'journal_entries', 'journal_lines', 'accounting_periods', 'opening_balances', 'year_closings', 'tax_filings', 'tax_payments', 'adjustment_entries', 'adjustment_lines', 'money_movements'],
         'purchasing' => ['suppliers', 'supplier_bills', 'supplier_bill_lines', 'supplier_bill_installments', 'supplier_payments', 'expenses', 'expense_categories'],
         'staff'      => ['users', 'employees', 'employee_pay_items', 'attendance_marks', 'leave_requests', 'payroll_runs', 'payroll_lines', 'payroll_payments', 'doctor_contracts', 'doctor_contract_fees', 'commission_statements', 'commission_lines', 'doctor_payments', 'doctor_leaves'],
         'assets'     => ['fixed_assets', 'depreciation_runs', 'depreciation_lines', 'loans', 'loan_installments'],
@@ -38,7 +38,7 @@ class DataExportService
 
     /** The clinical columns kept out of the ordinary files and written only with the medical group. */
     private const CLINICAL = [
-        'patients' => ['blood_group', 'allergies', 'chronic_conditions', 'surgeries', 'family_history', 'emergency_contact', 'emergency_details'],
+        'patients' => ['blood_group', 'allergies', 'no_known_allergies', 'chronic_conditions', 'surgeries', 'family_history', 'emergency_contact', 'emergency_details'],
         'visits'   => ['chief_complaint', 'examination', 'plan', 'follow_up_days', 'sick_leave_days'],
     ];
 

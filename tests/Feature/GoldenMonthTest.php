@@ -379,7 +379,6 @@ class GoldenMonthTest extends TestCase
     /** docs/AGING_AND_TAX.md D-10: what the clinic pays is VAT on sales minus VAT on purchases. The tax page and the dashboard speak of the same debt. */
     public function test_vat_payable_on_the_accountant_dashboard_is_what_the_tax_page_says(): void
     {
-        $this->markTestIncomplete('Waits for a decision: the tile shows VAT charged only (571), the tax page takes off VAT on purchases (291).');
         $this->same('31 December', self::$story['shots']['last_day']['tax']['position'], $this->seen('last_day', 'dashboard accountant')['dash']['tiles']['vat']['value']);
         $this->done();
     }
@@ -511,7 +510,7 @@ class GoldenMonthTest extends TestCase
             $this->sameList("bills {$key}", [$want['owed'], $want['paid'], $want['left']], array_values(array_filter($row, fn ($v) => is_float($v))));
         }
         $numbers = array_merge(...array_map(fn ($r) => array_values(array_filter($r, 'is_float')), $this->sheet('expenses')[0]));
-        $this->same('expenses', 1140 + 228 + 40 + 450.55, array_sum($numbers));
+        $this->same('expenses', 1140 + 228 + 40 + 450.55 + 600 + 75, array_sum($numbers));
 
         $vat = collect($this->sheet('vat')[0])->filter(fn ($r) => isset($r[1]) && is_float($r[1]))->pluck(1)->all();
         foreach (['taxable_sales', 'exempt_sales', 'output', 'input', 'position'] as $field) {

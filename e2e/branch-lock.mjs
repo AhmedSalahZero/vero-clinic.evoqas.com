@@ -138,7 +138,8 @@ await m.locator('.mdl .mf .btn').last().click();
 await m.waitForLoadState('networkidle');
 docs = await m.locator('.mdl select').first().locator('option:checked').allInnerTexts();
 check('manager: moving it keeps its doctor', docs[0]?.includes('Heliopolis'), docs.join('|'));
-const tomorrow = new Date(Date.now() + 864e5).toLocaleDateString('en-CA');
+let next = new Date(Date.now() + 864e5); while ([5, 6].includes(next.getDay())) next = new Date(+next + 864e5);       // the doctor is off on Friday and Saturday
+const tomorrow = next.toLocaleDateString('en-CA');
 await m.locator('.mdl input[type=date]').fill(tomorrow);
 await m.locator('.mdl input[type=time]').fill('15:20');
 await m.waitForTimeout(600);

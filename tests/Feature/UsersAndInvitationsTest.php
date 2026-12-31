@@ -3,7 +3,10 @@
 namespace Tests\Feature;
 
 use App\Enums\UserRole;
+use App\Models\Appointment;
 use App\Models\AuditLog;
+use App\Models\Branch;
+use App\Models\Patient;
 use App\Models\User;
 use App\Notifications\InvitationNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -377,5 +380,59 @@ class UsersAndInvitationsTest extends TestCase
 
         $this->actingAs($owner)->get('/m/users')->assertRedirect('/users');
         $this->get('/m/patients')->assertRedirect('/patients');
+    }
+
+    // ── people with booked patients, switched-off branches, language ────
+
+    private function bookedWith(User $doctor, string $at): Appointment
+    {
+        return Appointment::factory()->at($at, 20)->create(['company_id' => $doctor->company_id, 'doctor_id' => $doctor->id, 'patient_id' => Patient::factory()->create(['company_id' => $doctor->company_id])->id]);
+    }
+
+    public function test_switching_a_doctor_off_says_how_many_patients_are_still_booked(): void
+    {
+        $this->travelTo('2026-11-02 09:00:00');
+        $company = $this->makeCompany();
+        [$busy, $free] = [$this->makeUser(UserRole::Doctor, $company), $this->makeUser(UserRole::Doctor, $company)];
+        $this->bookedWith($busy, '2026-11-18 11:00');
+        $this->bookedWith($busy, '2026-11-01 11:00');
+        $this->actingAs($this->makeUser(UserRole::Owner, $company));
+
+        $this->patch("/users/{$busy->id}/toggle-active")->assertSessionHas('warning', __('ui.user_deactivated').' '.__('ui.user_still_booked', ['n' => 1]));
+        $this->patch("/users/{$free->id}/toggle-active")->assertSessionHas('success', __('ui.user_deactivated'));
+    }
+
+    public function test_a_manager_who_stops_seeing_patients_is_warned_about_his_bookings(): void
+    {
+        $this->travelTo('2026-11-02 09:00:00');
+        $company = $this->makeCompany();
+        $manager = $this->makeUser(UserRole::BranchManager, $company, ['sees_patients' => true]);
+        $this->bookedWith($manager, '2026-11-18 11:00');
+
+        $this->actingAs($this->makeUser(UserRole::Owner, $company))->patch("/users/{$manager->id}", ['name' => $manager->name, 'role' => 'branch_manager', 'language' => 'en', 'sees_patients' => false])
+            ->assertSessionHas('warning', __('ui.user_saved').' '.__('ui.user_still_booked', ['n' => 1]));
+        $this->assertFalse($manager->fresh()->isPracticing());
+    }
+
+    public function test_a_user_of_a_switched_off_branch_keeps_the_name_of_it(): void
+    {
+        $company = $this->makeCompany();
+        $off = Branch::factory()->create(['company_id' => $company->id, 'is_active' => false]);
+        $u   = $this->makeUser(UserRole::Receptionist, $company, ['branch_id' => $off->id]);
+        $this->actingAs($this->makeUser(UserRole::Owner, $company));
+        $branch = fn ($list) => collect($list)->firstWhere('id', $off->id);
+
+        $this->get("/users/{$u->id}/edit")->assertInertia(fn (Assert $p) => $p->where('branch_list', fn ($l) => ($branch($l)['is_active'] ?? null) === false));
+        $this->get('/users/create')->assertInertia(fn (Assert $p) => $p->where('branch_list', fn ($l) => $branch($l) === null));
+        $this->get('/users')->assertInertia(fn (Assert $p) => $p->where('branch_list', fn ($l) => $branch($l) !== null));
+    }
+
+    public function test_a_new_user_starts_in_the_language_of_the_clinic(): void
+    {
+        foreach (['en', 'ar'] as $language) {
+            $company = $this->makeCompany(['settings' => ['default_language' => $language]]);
+            $this->app['auth']->forgetGuards();
+            $this->actingAs($this->makeUser(UserRole::Owner, $company))->get('/users/create')->assertInertia(fn (Assert $p) => $p->where('default_language', $language));
+        }
     }
 }

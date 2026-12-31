@@ -48,7 +48,10 @@ const req = reactive({ employee_id: '', type: props.leave_types[0], starts_on: p
 const picked = computed(() => props.people.find((p) => p.id === Number(req.employee_id)));
 const sendLeave = () => router.post('/leave', { employee_id: Number(req.employee_id), type: req.type, starts_on: req.starts_on, ends_on: req.ends_on, reason: req.reason || null, approve_now: req.approve_now }, { preserveScroll: true });
 const approve = (l) => router.post(`/leave/${l.id}/approve`, {}, { preserveScroll: true });
-const decline = (l) => router.post(`/leave/${l.id}/decline`, {}, { preserveScroll: true });
+const declining = ref(null);
+const declineNote = ref('');
+const askDecline = (l) => { declining.value = declining.value === l.id ? null : l.id; declineNote.value = ''; };
+const decline = (l) => router.post(`/leave/${l.id}/decline`, { note: declineNote.value.trim() || null }, { preserveScroll: true, onSuccess: () => { declining.value = null; declineNote.value = ''; } });
 const cancelLeave = (l) => router.post(`/leave/${l.id}/cancel`, {}, { preserveScroll: true });
 const pending = computed(() => props.leaves.filter((l) => l.status === 'pending').length);
 
@@ -58,7 +61,8 @@ const toggleOff = (d) => { const i = rules.weekly_off.indexOf(d); i < 0 ? rules.
 const addHoliday = () => rules.holidays.push({ date: props.today, name: '' });
 const dropHoliday = (i) => rules.holidays.splice(i, 1);
 const saveRules = () => router.put('/attendance/rules', {
-    weekly_off: [...rules.weekly_off], holidays: rules.holidays.filter((h) => h.date && h.name.trim()).map((h) => ({ date: h.date, name: h.name.trim() })), annual_days: Number(rules.annual_days), casual_days: Number(rules.casual_days),
+    weekly_off: [...rules.weekly_off], holidays: rules.holidays.filter((h) => h.date || h.name.trim()).map((h) => ({ date: h.date || null, name: h.name.trim() || null })),
+    annual_days: rules.annual_days === '' ? null : Number(rules.annual_days), casual_days: rules.casual_days === '' ? null : Number(rules.casual_days),
 }, { preserveScroll: true });
 </script>
 
@@ -141,19 +145,23 @@ const saveRules = () => router.put('/attendance/rules', {
         <div class="tw">
             <table class="tbl">
                 <tbody>
-                    <tr v-for="l in leaves" :key="l.id" data-leave>
+                    <template v-for="l in leaves" :key="l.id">
+                    <tr data-leave>
                         <td><span class="b">{{ pn(l.employee) }}</span> <span class="xs mute" dir="ltr">{{ l.employee.code }}</span><div class="xs mute">{{ l.reason }}</div></td>
                         <td>{{ t('lv_t_' + l.type) }}</td>
                         <td dir="ltr">{{ l.starts_on }} → {{ l.ends_on }}<div class="xs mute">{{ t('lv_days', { n: l.days }) }}</div></td>
-                        <td><span class="bd nodot" :class="{ ok: l.status === 'approved', warn: l.status === 'pending', mute: l.status !== 'approved' && l.status !== 'pending' }">{{ t('lv_status_' + l.status) }}</span></td>
+                        <td><span class="bd nodot" :class="{ ok: l.status === 'approved', warn: l.status === 'pending', mute: l.status !== 'approved' && l.status !== 'pending' }">{{ t('lv_status_' + l.status) }}</span><div v-if="l.decision_note" class="xs mute">{{ l.decision_note }}</div></td>
                         <td class="num" style="white-space:nowrap">
                             <template v-if="can_decide">
                                 <button v-if="l.status === 'pending'" type="button" class="btn soft xs" data-act="approve" @click="approve(l)">{{ t('lv_approve') }}</button>
-                                <button v-if="l.status === 'pending'" type="button" class="btn ghost xs" data-act="decline" @click="decline(l)">{{ t('lv_decline') }}</button>
+                                <button v-if="l.status === 'pending'" type="button" class="btn ghost xs" data-act="decline" @click="askDecline(l)">{{ t('lv_decline') }}</button>
                                 <button v-if="l.status === 'pending' || (l.status === 'approved' && l.ends_on >= today)" type="button" class="btn ghost xs" data-act="cancel" @click="cancelLeave(l)">{{ t('lv_cancel') }}</button>
                             </template>
                         </td>
                     </tr>
+                    <tr v-if="declining === l.id && l.status === 'pending'" data-decline-form><td colspan="5"><div class="row" style="gap:8px"><input v-model="declineNote" class="inp" name="note" maxlength="255" :placeholder="t('lv_decline_note')" :aria-label="t('lv_decline_note')">
+                        <button type="button" class="btn sm" data-act="decline-confirm" @click="decline(l)">{{ t('lv_decline_confirm') }}</button></div><FieldError of="note" /></td></tr>
+                    </template>
                     <tr v-if="!leaves.length"><td class="mute" style="text-align:center;padding:28px">{{ t('lv_none') }}</td></tr>
                 </tbody>
             </table>

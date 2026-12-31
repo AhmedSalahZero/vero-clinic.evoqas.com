@@ -7,11 +7,13 @@ use App\Models\CommissionLine;
 use App\Models\CommissionStatement;
 use App\Models\DoctorContract;
 use App\Models\DoctorPayment;
+use App\Models\Employee;
 use App\Models\Service;
 use App\Models\User;
 use App\Rules\Day;
 use App\Services\Audit;
 use App\Services\CommissionService;
+use App\Services\PayablesService;
 use App\Support\Branches;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -32,7 +34,7 @@ class DoctorCommissionController extends Controller
     {
         $tab = $request->query('tab') === 'ct' ? 'ct' : 'st';
 
-        $people    = CommissionService::doctorsOfMyBranch()->with('doctorProfile:id,user_id,specialty,specialty_ar')->get();
+        $people    = CommissionService::listed();
         $ids       = $people->pluck('id');
         $contracts = DoctorContract::query()->whereIn('user_id', $ids)->with('fees')->orderByDesc('starts_on')->get()->groupBy('user_id');
         $earned    = CommissionStatement::query()->whereIn('user_id', $ids)->where('status', 'accrued')->selectRaw('user_id, sum(total) as t')->groupBy('user_id')->pluck('t', 'user_id');
@@ -62,7 +64,7 @@ class DoctorCommissionController extends Controller
                 'earned_month' => round((float) (clone $month)->sum('total'), 2),
                 'we_owe'       => round((float) $doctors->sum(fn ($d) => max(0, $d['balance'])), 2),
                 'waiting'      => round((float) $doctors->sum('waiting'), 2),
-                'top'          => $top ? ['name' => $doctors->firstWhere('id', $top->user_id)['name'] ?? '', 'amount' => round((float) $top->t, 2)] : null,
+                'top'          => $top ? ['name' => User::query()->whereKey($top->user_id)->value('name') ?? '', 'amount' => round((float) $top->t, 2)] : null,
             ],
             'recent'  => CommissionStatement::query()->inMyBranch()->with('doctor:id,name')->orderByDesc('id')->limit(15)->get()->map(fn (CommissionStatement $s) => $this->statementRow($s))->values(),
             'currency' => auth()->user()->company->currency,
@@ -76,6 +78,7 @@ class DoctorCommissionController extends Controller
         $this->mustBeDoctor($doctor);
         $user     = auth()->user();
         $contract = CommissionService::contractOn($doctor->id, today());
+        [$branches, $payer] = PayablesService::cashBranches($user);
 
         return Inertia::render('Doctors/Show', [
             'doctor'   => ['id' => $doctor->id, 'name' => $doctor->name, 'specialty' => $doctor->doctorProfile?->specialty, 'specialty_ar' => $doctor->doctorProfile?->specialty_ar],
@@ -92,8 +95,13 @@ class DoctorCommissionController extends Controller
             'categories' => Service::CATEGORIES,
             'default_categories' => DoctorContract::DEFAULT_CATEGORIES,
             'today'    => today()->toDateString(),
+            'cash_branches' => $doctor->branch_id ? [] : $branches,                                  // a doctor without a branch is paid from the cash of one: which
+            'cash_branch' => $payer,
             'currency' => $user->company->currency,
             'can_manage' => $this->manager(),
+            'can_terms' => $this->manager() && $this->hasTerms($doctor),
+            'can_payroll' => $payroll = in_array($user->role, CommissionService::SALARY_EDITORS, true),
+            'payroll'  => $payroll ? $this->staffFile($doctor) : null,
         ]);
     }
 
@@ -103,6 +111,7 @@ class DoctorCommissionController extends Controller
     {
         $this->mustManage();
         $this->mustBeDoctor($doctor);
+        abort_unless($this->hasTerms($doctor), 404);
         $companyId = auth()->user()->company_id;
 
         $data = $request->validate([
@@ -111,6 +120,7 @@ class DoctorCommissionController extends Controller
             'categories'       => ['present', 'array'],
             'categories.*'     => ['string', Rule::in(Service::CATEGORIES)],
             'fixed_monthly'    => ['nullable', 'numeric', 'min:0', 'max:99999999'],
+            'in_payroll'       => ['nullable', 'boolean'],
             'notes'            => ['nullable', 'string', 'max:255'],
             'fees'             => ['present', 'array', 'max:60'],
             'fees.*.service_id' => ['required', 'integer', 'distinct', Rule::exists('services', 'id')->where('company_id', $companyId)],
@@ -127,9 +137,10 @@ class DoctorCommissionController extends Controller
         $contract = CommissionService::saveContract($doctor, auth()->user(), [
             'starts_on' => $data['starts_on'], 'percent' => isset($data['percent']) ? (float) $data['percent'] : null, 'categories' => $data['categories'],
             'fixed_monthly' => isset($data['fixed_monthly']) ? (float) $data['fixed_monthly'] : null, 'notes' => $data['notes'] ?? null, 'fees' => $data['fees'],
+            'in_payroll' => isset($data['in_payroll']) ? (bool) $data['in_payroll'] : null,
         ]);
 
-        Audit::record('commission.contract_saved', "Saved the pay terms of {$doctor->name} from {$contract->starts_on->toDateString()}", $contract, ['percent' => $contract->percent, 'fixed' => $contract->fixed_monthly]);
+        Audit::record('commission.contract_saved', "Saved the pay terms of {$doctor->name} from {$contract->starts_on->toDateString()}", $contract, ['percent' => $contract->percent, 'fixed' => $contract->fixed_monthly, 'in_payroll' => $contract->in_payroll]);
 
         return back()->with('success', __('ui.dc_contract_saved'));
     }
@@ -198,6 +209,7 @@ class DoctorCommissionController extends Controller
             'paid_from' => ['required', Rule::in(['cash', 'bank'])],
             'paid_on'   => ['required', 'date', new Day(Day::MONEY)],
             'reference' => ['nullable', 'string', 'max:255'],
+            'cash_branch_id' => ['nullable', 'integer', ...Branches::rule($doctor->company_id)],
         ]);
 
         $payment = CommissionService::pay($doctor, auth()->user(), $data);
@@ -230,10 +242,29 @@ class DoctorCommissionController extends Controller
         abort_unless($this->manager(), 403, __('errors.forbidden'));
     }
 
+    /** Whose terms can still be changed. Somebody who is only owed from before is paid, and gets no new terms. */
+    private function hasTerms(User $doctor): bool
+    {
+        return $doctor->isPracticing() || CommissionService::stillInSalary($doctor);
+    }
+
+    /** The page of somebody who earned commission stays open after he is paid, so that a wrong payment can be voided. */
     private function mustBeDoctor(User $doctor): void
     {
-        abort_unless($doctor->company_id === auth()->user()->company_id && $doctor->isPracticing(), 404);
+        abort_unless($doctor->company_id === auth()->user()->company_id && ($this->hasTerms($doctor)
+            || CommissionStatement::query()->where('user_id', $doctor->id)->exists() || CommissionService::unsettled($doctor)), 404);
         abort_unless(Branches::pinned() === null || $doctor->branch_id === Branches::pinned(), 404);
+    }
+
+    /** What Payroll already pays this doctor every month next to his salary. */
+    private function staffFile(User $doctor): array
+    {
+        $file = Employee::query()->where('user_id', $doctor->id)->first();
+
+        return [
+            'linked'     => $file !== null,
+            'allowances' => $file ? $file->payItems()->where('kind', 'allowance')->get()->map(fn ($i) => ['name' => $i->name, 'name_ar' => $i->name_ar, 'amount' => $i->amount])->values()->all() : [],
+        ];
     }
 
     private function contractRow(DoctorContract $c, bool $withFees = false): array
@@ -241,7 +272,7 @@ class DoctorCommissionController extends Controller
         $fees = $c->fees;
 
         return [
-            'id' => $c->id, 'starts_on' => $c->starts_on->toDateString(), 'percent' => $c->percent, 'categories' => (array) $c->categories, 'fixed_monthly' => $c->fixed_monthly,
+            'id' => $c->id, 'starts_on' => $c->starts_on->toDateString(), 'percent' => $c->percent, 'categories' => (array) $c->categories, 'fixed_monthly' => $c->fixed_monthly, 'in_payroll' => (bool) $c->in_payroll,
             'notes' => $c->notes, 'fees_count' => $fees->count(),
             'fees' => $withFees ? $fees->map(fn ($f) => ['service_id' => $f->service_id, 'fee' => $f->fee])->values()->all() : [],
         ];

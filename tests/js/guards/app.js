@@ -70,6 +70,7 @@ export function closePage() {
 /** Opens a page. `problems` collects every error and warning of Vue and of the console. */
 export async function openPage(name, { locale = 'en' } = {}) {
     closePage();
+    await settle();                                                     // a page that saves by itself sends what is left on the way out: not a request of the next page
     requests.length = 0;
     const problems = [];
     const page = pageData(name, locale);

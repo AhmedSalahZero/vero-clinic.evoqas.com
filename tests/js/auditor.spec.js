@@ -144,6 +144,19 @@ describe('general ledger and statement', () => {
         expect(moves[0].querySelector('a[href="/invoices/1"]')).not.toBeNull();
         expect(moves[1].textContent).toContain('1,300');
     });
+    it('names the branch and keeps it when the dates change', async () => {
+        const p = (over) => ({ account: { code: '5300', name: 'Rent', name_ar: null, type: 'expense' }, filters: { from: '2026-10-01', to: '2026-10-31', branch: null }, opening: 0, rows: [], closing: 0, truncated: false, limit: 1000, tabs, currency: 'EGP', ...over });
+        const all = await mount(Statement, p({}));
+        expect(q(all, 'au-branch')).toBeNull();
+        await submit(all.querySelector('form'));
+        expect(lastCall('/auditor/ledger/5300').data).toEqual({ from: '2026-10-01', to: '2026-10-31' });
+        reset();
+        const el = await mount(Statement, p({ filters: { from: '2026-10-01', to: '2026-10-31', branch: 2 }, branch: { name: 'Second', name_ar: null } }));
+        expect(q(el, 'au-branch').textContent).toContain('Second');
+        await type(q(el, 'au-from'), '2026-09-01');
+        await submit(el.querySelector('form'));
+        expect(lastCall('/auditor/ledger/5300').data).toEqual({ from: '2026-09-01', to: '2026-10-31', branch: 2 });
+    });
     it('warns when only the first movements are shown', async () => {
         const el = await mount(Statement, { account: { code: '1000', name: 'Cash', name_ar: null, type: 'asset' }, filters: { from: '2026-01-01', to: '2026-11-30' }, opening: 0, rows: [], closing: 0, truncated: true, limit: 1000, tabs, currency: 'EGP' });
         expect(q(el, 'au-truncated').textContent).toContain('1000');

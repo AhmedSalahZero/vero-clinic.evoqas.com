@@ -8,7 +8,9 @@ use App\Models\PayrollPayment;
 use App\Models\PayrollRun;
 use App\Rules\Day;
 use App\Services\Audit;
+use App\Services\PayablesService;
 use App\Services\PayrollService;
+use App\Support\Branches;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -73,9 +75,10 @@ class PayrollController extends Controller
         $user  = auth()->user();
         $lines = $run->lines()->get();
         $live  = $lines->where('excluded', false);
+        [$open, $payer] = PayablesService::cashBranches($user);
 
         return Inertia::render('Payroll/Show', [
-            'run'   => $this->runRow($run->loadSum('lines', 'paid_amount')->loadCount(['lines as people_count' => fn ($q) => $q->where('excluded', false)])) + ['rules' => $run->rules, 'entry_count' => count((array) $run->entry_ids), 'cancel_reason' => $run->cancel_reason, 'posted_at' => $run->posted_at?->format('Y-m-d H:i')],
+            'run'   => $this->runRow($run->loadSum('lines', 'paid_amount')->loadCount(['lines as people_count' => fn ($q) => $q->where('excluded', false)])) + ['rules' => $run->rules, 'entry_count' => count((array) $run->entry_ids), 'cancel_reason' => $run->cancel_reason, 'posted_at' => $run->posted_at?->format('Y-m-d H:i'), 'entry_date' => PayrollService::entryDate($run)],
             'lines' => $lines->map(fn (PayrollLine $l) => $this->lineRow($l))->values(),
             'departments' => $live->groupBy('department')->map(fn ($g, $d) => ['department' => $d, 'people' => $g->count(), 'gross' => round($g->sum('gross'), 2), 'net' => round($g->sum('net'), 2), 'cost' => round($g->sum('gross') + $g->sum('employer_insurance'), 2)])->values(),
             'payments' => $run->payments()->get()->map(fn (PayrollPayment $p) => [
@@ -83,6 +86,9 @@ class PayrollController extends Controller
             ])->values(),
             'today' => today()->toDateString(),
             'currency' => $user->company->currency,
+            // somebody without a branch is paid from the cash of one: which
+            'cash_branches' => $live->contains(fn (PayrollLine $l) => $l->branch_id === null && $l->remaining() > 0.004) ? $open : [],
+            'cash_branch' => $payer,
             'can_prepare' => $this->mayPrepare(),
             'can_post' => in_array($user->role, PayrollService::POSTERS, true),
         ]);
@@ -161,6 +167,7 @@ class PayrollController extends Controller
             'paid_from' => ['required', Rule::in(['cash', 'bank'])],
             'paid_on'   => ['required', 'date', new Day(Day::MONEY)],
             'reference' => ['nullable', 'string', 'max:255'],
+            'cash_branch_id' => ['nullable', 'integer', ...Branches::rule($run->company_id)],
             'line_ids'  => ['nullable', 'array'],
             'line_ids.*' => ['integer', Rule::exists('payroll_lines', 'id')->where('run_id', $run->id)],
         ]);

@@ -1,8 +1,9 @@
 <script>
 import { router } from '@inertiajs/vue3';
+import { cameByBack } from '@/lib/cameBack';
 
 // Back and Forward show a page as it was kept, with the message it had then: that one was read already
-let kept = false;
+let kept = cameByBack();
 window.addEventListener('popstate', () => (kept = true));
 router.on('start', () => (kept = false));
 </script>
@@ -21,7 +22,7 @@ let timer;
 const show = (kind, text, ms = 4200) => {
     msg.value = { kind, text };
     clearTimeout(timer);
-    timer = setTimeout(() => (msg.value = null), ms);
+    timer = setTimeout(() => (msg.value = null), Math.min(Math.max(ms, String(text).length * 60), 14000));      // a long one needs longer to read
 };
 
 watch(() => page.props.flash, (f) => {
@@ -37,7 +38,7 @@ watch(() => page.props.errors, (e) => {
 
 <template>
     <div id="toast" :class="{ on: msg }" role="status" aria-live="polite">
-        <Icon :name="msg?.kind === 'error' ? 'alert' : 'check'" size="sm" />
+        <Icon :name="['error', 'warning'].includes(msg?.kind) ? 'alert' : 'check'" size="sm" />
         <span>{{ msg?.text }}</span>
     </div>
 </template>

@@ -648,4 +648,151 @@ class PaymentsTest extends TestCase
             $this->assertSame(0, \Illuminate\Support\Facades\DB::table($table)->where('company_id', $this->company->id)->count(), $table);
         }
     }
+
+    // ── a bill in another currency is paid in full ─────────────────────
+
+    private function dollars(float $total, ?float $rate = null): Invoice
+    {
+        $this->company->update(['settings' => ['extra_currencies' => ['USD', 'EUR']]]);
+        $this->signIn(UserRole::Cashier);
+        CashierShift::query()->where('cashier_id', auth()->id())->exists() || $this->openShift();
+
+        return $this->issuedInvoice([[$this->service($total), 1]], $rate ? ['currency' => 'USD', 'exchange_rate' => $rate] : []);
+    }
+
+    public function test_the_amount_printed_on_a_foreign_bill_pays_it_in_full(): void
+    {
+        $bill = $this->dollars(1000, 48.5);
+        $this->assertEquals(20.62, $bill->total_foreign);
+
+        // 20.62 x 48.50 = 1,000.07 in the drawer, the bill is 1,000: the 0.07 is exchange difference
+        $this->pay($bill, ['method' => 'cash', 'amount' => 20.62, 'currency' => 'USD', 'exchange_rate' => 48.5])->assertSessionHasNoErrors();
+        $p = Payment::firstOrFail();
+        $this->assertEquals([1000.07, 1000, 0.07], [$p->amount, $p->cleared, $p->fx_difference]);
+        $this->assertEquals([['1000', 1000.07, 0.0], ['1100', 0.0, 1000.0], ['4100', 0.0, 0.07]], $this->linesOf($p->journal_entry_id));
+        $this->assertSame('paid', $bill->fresh()->payStatus());
+        $this->assertEquals(1000.07, \App\Services\PaymentService::totals(CashierShift::firstOrFail())['expected']);
+
+        // voided, the whole bill is owed again and the books are back to nothing
+        Cache::flush();
+        $this->post("/payments/{$p->id}/void", ['reason' => 'Wrong bill'])->assertSessionHasNoErrors();
+        $this->assertSame(1000.0, $bill->fresh()->due());
+        $this->assertEquals([0, 0, 1000], [$this->ledger('1000'), $this->ledger('4100'), $this->ledger('1100')]);
+    }
+
+    public function test_paying_in_the_currency_of_the_bill_goes_by_the_rate_of_the_bill_on_a_day_with_another_rate(): void
+    {
+        $bill = $this->dollars(1000, 48.5);
+
+        // 20.62 x 50 = 1,031 in the drawer, 1,000 off the bill, 31 gained
+        $this->pay($bill, ['method' => 'cash', 'amount' => 20.62, 'currency' => 'USD', 'exchange_rate' => 50])->assertSessionHasNoErrors();
+        $this->assertEquals([['1000', 1031.0, 0.0], ['1100', 0.0, 1000.0], ['4100', 0.0, 31.0]], $this->linesOf(Payment::latest('id')->first()->journal_entry_id));
+        $this->assertSame(0.0, $bill->fresh()->due());
+
+        // 20 x 48.50 = 970: 30 stays open, and 0.62 dollars (30 / 48.50) closes it
+        $second = $this->dollars(1000, 48.5);
+        $this->pay($second, ['method' => 'cash', 'amount' => 20, 'currency' => 'USD', 'exchange_rate' => 50])->assertSessionHasNoErrors();
+        $this->assertSame(30.0, $second->fresh()->due());
+        $this->pay($second, ['method' => 'cash', 'amount' => 0.62, 'currency' => 'USD', 'exchange_rate' => 50])->assertSessionHasNoErrors();
+        // 0.62 x 50 = 31 in, 30 off the bill, 1 gained
+        $this->assertEquals([['1000', 31.0, 0.0], ['1100', 0.0, 30.0], ['4100', 0.0, 1.0]], $this->linesOf(Payment::latest('id')->first()->journal_entry_id));
+        $this->assertSame(0.0, $second->fresh()->due());
+    }
+
+    public function test_a_bill_in_pounds_is_paid_in_full_with_the_dollars_it_comes_to(): void
+    {
+        // 1,000 / 48 = 20.83 dollars, which are 999.84: the missing 0.16 is exchange loss
+        $bill = $this->dollars(1000);
+        $this->pay($bill, ['method' => 'cash', 'amount' => 20.83, 'currency' => 'USD', 'exchange_rate' => 48])->assertSessionHasNoErrors();
+        $p = Payment::firstOrFail();
+        $this->assertEquals([['1000', 999.84, 0.0], ['1100', 0.0, 1000.0], ['5930', 0.16, 0.0]], $this->linesOf($p->journal_entry_id));
+        $this->assertSame(0.0, $bill->fresh()->due());
+
+        // 1,120 / 49.50 = 22.63 dollars, which are 1,120.19
+        $second = $this->dollars(1120);
+        $this->pay($second, ['method' => 'card', 'amount' => 22.63, 'currency' => 'USD', 'exchange_rate' => 49.5])->assertSessionHasNoErrors();
+        $this->assertEquals([['1010', 1120.19, 0.0], ['1100', 0.0, 1120.0], ['4100', 0.0, 0.19]], $this->linesOf(Payment::latest('id')->first()->journal_entry_id));
+    }
+
+    public function test_a_real_overpayment_in_dollars_is_still_refused_and_a_part_payment_is_not_rounded(): void
+    {
+        $bill = $this->dollars(1000, 48.5);
+        $this->pay($bill, ['method' => 'cash', 'amount' => 21, 'currency' => 'USD', 'exchange_rate' => 48.5])->assertSessionHasErrors('amount');
+        $this->pay($bill, ['method' => 'cash', 'amount' => 20.63, 'currency' => 'USD', 'exchange_rate' => 48.5])->assertSessionHasErrors('amount');
+        $this->assertSame(0, Payment::count());
+
+        $this->pay($bill, ['method' => 'cash', 'amount' => 10, 'currency' => 'USD', 'exchange_rate' => 48.5])->assertSessionHasNoErrors();
+        $this->assertSame(515.0, $bill->fresh()->due());
+    }
+
+    public function test_what_is_left_after_credit_in_the_same_payment_is_paid_in_full_in_dollars(): void
+    {
+        $bill = $this->dollars(1000, 48.5);
+        Cache::flush();
+        $this->post("/patients/{$bill->patient_id}/advances", ['method' => 'cash', 'amount' => 250])->assertSessionHasNoErrors();
+
+        // 750 left / 48.50 = 15.46 dollars; 15.46 x 48.50 = 749.81, so 0.19 is exchange loss
+        $this->pay($bill, ['method' => 'cash', 'credit_amount' => 250, 'amount' => 15.46, 'currency' => 'USD', 'exchange_rate' => 48.5])->assertSessionHasNoErrors();
+        $p = Payment::query()->where('type', 'payment')->firstOrFail();
+        $this->assertEquals([['1000', 749.81, 0.0], ['1100', 0.0, 750.0], ['5930', 0.19, 0.0]], $this->linesOf($p->journal_entry_id));
+        $this->assertSame(0.0, $bill->fresh()->due());
+    }
+
+    // ── voiding from the receipt ───────────────────────────────────────
+
+    private function canVoid(Payment $payment): bool
+    {
+        $can = null;
+        $this->get("/payments/{$payment->id}")->assertOk()->assertInertia(function (Assert $p) use (&$can) {
+            $can = $p->toArray()['props']['payment']['can_void'];
+
+            return $p;
+        });
+
+        return $can;
+    }
+
+    public function test_a_wrong_advance_is_voided_from_its_receipt_while_the_shift_is_open(): void
+    {
+        $cashier = $this->signIn(UserRole::Cashier);
+        $shift = $this->openShift();
+        $patient = $this->patient();
+        Cache::flush();
+        $this->post("/patients/{$patient->id}/advances", ['method' => 'cash', 'amount' => 200])->assertSessionHasNoErrors();
+        $advance = Payment::firstOrFail();
+        $this->assertTrue($this->canVoid($advance));
+        $this->assertSame($advance->id, PatientCredit::sources($patient->id)['rows'][0]['id'], 'the credit list leads to the receipt');
+
+        $this->signIn(UserRole::Receptionist);
+        $this->assertFalse($this->canVoid($advance), 'not from the shift of somebody else');
+        $this->signIn(UserRole::BranchManager);
+        $this->assertTrue($this->canVoid($advance), 'a manager may');
+        $this->signIn(UserRole::Doctor);
+        $this->assertNull(PatientCredit::sources($patient->id)['rows'][0]['id'], 'no link for somebody who cannot open receipts');
+
+        $this->actingAs($cashier);
+        Cache::flush();
+        $this->from("/payments/{$advance->id}")->post("/payments/{$advance->id}/void", ['reason' => 'Wrong patient'])->assertRedirect("/payments/{$advance->id}")->assertSessionHasNoErrors();
+        $this->assertSame('voided', $advance->fresh()->status);
+        $this->assertFalse($this->canVoid($advance));
+        $this->assertSame(0.0, PatientCredit::balance($patient->id));
+        $this->assertEquals([0, 0], [$this->ledger('1000'), $this->ledger('2300')]);
+
+        // after closing, no button
+        Cache::flush();
+        $this->post("/patients/{$patient->id}/advances", ['method' => 'cash', 'amount' => 50])->assertSessionHasNoErrors();
+        Cache::flush();
+        $this->post("/cashier/shifts/{$shift->id}/close", ['counted_cash' => 50])->assertSessionHasNoErrors();
+        $this->assertFalse($this->canVoid(Payment::latest('id')->first()));
+    }
+
+    public function test_an_advance_from_the_opening_balances_has_no_void_button(): void
+    {
+        $this->signIn(UserRole::Owner);
+        $patient = $this->patient();
+        $opening = Payment::create(['company_id' => $this->company->id, 'number' => 'OB-1-A1', 'series_ym' => 0, 'seq' => 1, 'type' => 'advance', 'status' => 'posted', 'patient_id' => $patient->id, 'method' => 'cash', 'currency' => 'EGP',
+            'exchange_rate' => 1, 'amount' => 100, 'cleared' => 100, 'paid_at' => now(), 'is_opening' => true]);
+
+        $this->assertFalse($this->canVoid($opening));
+    }
 }

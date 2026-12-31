@@ -45,7 +45,7 @@ class AttendanceService
         foreach ($employees as $e) {
             $result = AttendanceMath::month(
                 $month,
-                ['join' => $e->join_date->toDateString(), 'end' => $e->end_date?->toDateString()],
+                ['join' => $e->join_date->toDateString(), 'end' => $e->end_date?->toDateString(), 'away' => $e->away ?? []],
                 $p['weekly_off'], LeaveService::holidayDates($p),
                 $leave->get($e->id, collect())->map(fn (LeaveRequest $l) => ['from' => $l->starts_on->toDateString(), 'to' => $l->ends_on->toDateString()])->all(),
                 $marks->get($e->id, collect())->mapWithKeys(fn (AttendanceMark $m) => [$m->work_date->toDateString() => ['status' => $m->status, 'late' => $m->late_minutes, 'overtime' => $m->overtime_hours]])->all(),
@@ -72,7 +72,7 @@ class AttendanceService
         if ($day->greaterThan(today())) {
             throw ValidationException::withMessages(['date' => __('ui.at_future')]);
         }
-        if ($day->lessThan($employee->join_date) || ($employee->end_date && $day->greaterThan($employee->end_date))) {
+        if (! $employee->stretches($day->toDateString(), $day->toDateString())) {
             throw ValidationException::withMessages(['date' => __('ui.at_not_employed')]);
         }
 

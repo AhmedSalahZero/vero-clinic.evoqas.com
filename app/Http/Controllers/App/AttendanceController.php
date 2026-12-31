@@ -6,9 +6,11 @@ use App\Http\Controllers\Controller;
 use App\Models\Employee;
 use App\Models\LeaveRequest;
 use App\Rules\Day;
+use App\Services\AppointmentBooking;
 use App\Services\AttendanceService;
 use App\Services\Audit;
 use App\Services\LeaveService;
+use App\Services\PayrollService;
 use App\Support\Branches;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -37,7 +39,8 @@ class AttendanceController extends Controller
 
         $people = Employee::query()->whereDate('join_date', '<=', $last->toDateString())
             ->where(fn ($q) => $q->whereNull('end_date')->orWhereDate('end_date', '>=', $first->toDateString()))
-            ->when($branch, fn ($q) => $q->where('branch_id', $branch))->orderBy('name')->get();
+            ->when($branch, fn ($q) => $q->where('branch_id', $branch))->orderBy('name')->get()
+            ->filter(fn (Employee $e) => $e->stretches($first->toDateString(), $last->toDateString()) !== [])->values();
 
         $grid = AttendanceService::month($company, $people, $month);
         $marks = \App\Models\AttendanceMark::query()->whereIn('employee_id', $people->pluck('id'))->whereBetween('work_date', [$first->toDateString(), $last->toDateString()])->get()
@@ -95,7 +98,7 @@ class AttendanceController extends Controller
 
         Audit::record('attendance.marked', "Attendance of {$employee->code} on {$data['date']}", $employee, ['date' => $data['date'], 'status' => $mark?->status ?? 'present', 'late' => $mark?->late_minutes ?? 0, 'overtime' => $mark?->overtime_hours ?? 0]);
 
-        return back()->with('success', __('ui.at_marked'));
+        return $this->saved(__('ui.at_marked'), PayrollService::alreadyMade($employee, $data['date'], $data['date']));
     }
 
     /** The clinic's weekly days off, holidays and leave allowances. */
@@ -135,7 +138,7 @@ class AttendanceController extends Controller
         $leave = LeaveService::request(auth()->user(), Employee::query()->inMyBranch()->findOrFail($data['employee_id']), $data, (bool) ($data['approve_now'] ?? false));
         Audit::record('leave.requested', "Leave {$leave->starts_on->toDateString()} – {$leave->ends_on->toDateString()} ({$leave->days} days)", $leave, ['type' => $leave->type, 'status' => $leave->status]);
 
-        return back()->with('success', __($leave->status === 'approved' ? 'ui.lv_approved' : 'ui.lv_asked'));
+        return $leave->status === 'approved' ? $this->saved(__('ui.lv_approved'), $this->afterLeave($leave, true)) : back()->with('success', __('ui.lv_asked'));
     }
 
     public function leaveApprove(Request $request, LeaveRequest $leave): RedirectResponse
@@ -146,7 +149,7 @@ class AttendanceController extends Controller
         LeaveService::approve($leave, auth()->user(), $data['note'] ?? null);
         Audit::record('leave.approved', "Approved leave {$leave->starts_on->toDateString()} – {$leave->ends_on->toDateString()}", $leave, ['days' => $leave->days]);
 
-        return back()->with('success', __('ui.lv_approved'));
+        return $this->saved(__('ui.lv_approved'), $this->afterLeave($leave, true));
     }
 
     public function leaveDecline(Request $request, LeaveRequest $leave): RedirectResponse
@@ -164,10 +167,27 @@ class AttendanceController extends Controller
     {
         $this->may(LeaveService::DECIDERS);
 
+        $taken = $leave->status === 'approved';
         LeaveService::cancel($leave, auth()->user());
         Audit::record('leave.cancelled', "Cancelled leave {$leave->starts_on->toDateString()} – {$leave->ends_on->toDateString()}", $leave);
 
-        return back()->with('success', __('ui.lv_cancelled'));
+        return $this->saved(__('ui.lv_cancelled'), $taken ? $this->afterLeave($leave, false) : []);
+    }
+
+    /** Saved, and what somebody still has to do about it. Only one message is shown at a time, so all of it goes in one. */
+    private function saved(string $message, array $todo): RedirectResponse
+    {
+        return back()->with($todo ? 'warning' : 'success', $todo ? $message.'. '.implode(' ', $todo) : $message);
+    }
+
+    /** After approved leave was added or taken back: the payroll that was already made, and the patients booked with a doctor who will be away. */
+    private function afterLeave(LeaveRequest $leave, bool $added): array
+    {
+        [$from, $to] = [$leave->starts_on->toDateString(), $leave->ends_on->toDateString()];
+        $employee = Employee::query()->findOrFail($leave->employee_id);
+        $booked   = $added && $employee->user_id ? AppointmentBooking::stillBooked($employee->user_id, $from, $to) : 0;
+
+        return [...PayrollService::alreadyMade($employee, $from, $to), ...($booked ? [__('ui.lv_still_booked', ['n' => $booked])] : [])];
     }
 
     private function may(array $roles): void

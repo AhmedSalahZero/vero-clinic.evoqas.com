@@ -9,6 +9,7 @@ import Modal from '@/Components/Modal.vue';
 import LineChart from '@/Components/LineChart.vue';
 import CreditSources from '@/Components/CreditSources.vue';
 import { useT } from '@/composables/useT';
+import { ageText } from '@/lib/age';
 import { money, today } from '@/lib/format';
 
 const props = defineProps({
@@ -43,6 +44,8 @@ const startChange = () => {
     pf.clearErrors();
     payerOpen.value = true;
 };
+const choosePayer = (k) => { if (k !== pf.payer_type) pf.insurer_id = ''; pf.payer_type = k; };
+const payersOf = computed(() => props.insurers.filter((i) => i.type === pf.payer_type));       // insurance companies or corporate clients, never both
 const savePayer = () => pf.post(`/patients/${props.patient.id}/payer`, { preserveScroll: true, onSuccess: () => (payerOpen.value = false) });
 const badgeOf = (k) => ({ cash: 'mute', insurance: 'info', corporate: 'vio' }[k] ?? 'mute');
 
@@ -50,12 +53,12 @@ const badgeOf = (k) => ({ cash: 'mute', insurance: 'info', corporate: 'vio' }[k]
 const METHODS = ['cash', 'card', 'wallet', 'transfer'];
 const adv = ref(false);
 const af = useForm({ method: 'cash', amount: '', currency: '', exchange_rate: '', reference: '' });
-const startAdvance = () => { af.reset(); af.clearErrors(); af.currency = props.credit.currencies.main; adv.value = true; };
-const chooseAdvCurrency = (c) => { af.currency = c; af.exchange_rate = c === props.credit.currencies.main ? '' : (props.credit.currencies.rates?.[c] ?? ''); };
+const startAdvance = () => { Object.assign(af, { method: 'cash', amount: '', currency: props.credit.currencies.main, exchange_rate: '', reference: '' }); af.clearErrors(); adv.value = true; };
+const chooseAdvCurrency = (c) => { af.currency = c; af.amount = ''; af.exchange_rate = c === props.credit.currencies.main ? '' : (props.credit.currencies.rates?.[c] ?? ''); };
 const submitAdvance = () => af.post(`/patients/${props.patient.id}/advances`, { preserveScroll: true, onSuccess: () => (adv.value = false) });
 const rfd = ref(false);
 const rf = useForm({ method: 'cash', amount: '', reference: '' });
-const startRefund = () => { rf.reset(); rf.clearErrors(); rf.amount = props.credit.balance; rfd.value = true; };
+const startRefund = () => { Object.assign(rf, { method: 'cash', amount: props.credit.balance, reference: '' }); rf.clearErrors(); rfd.value = true; };
 const submitRefund = () => rf.post(`/patients/${props.patient.id}/credit-refunds`, { preserveScroll: true, onSuccess: () => (rfd.value = false) });
 
 const picker = ref(null);
@@ -65,7 +68,7 @@ const upload = (e) => {
     router.post(`/patients/${props.patient.id}/documents`, { file }, { forceFormData: true, preserveScroll: true });
     e.target.value = '';
 };
-const remove = (d) => router.delete(`/patients/${props.patient.id}/documents/${d.id}`, { preserveScroll: true });
+const remove = (d) => window.confirm(t('pt_doc_confirm', { name: d.name })) && router.delete(`/patients/${props.patient.id}/documents/${d.id}`, { preserveScroll: true });
 </script>
 
 <template>
@@ -76,13 +79,15 @@ const remove = (d) => router.delete(`/patients/${props.patient.id}/documents/${d
         <div>
             <div style="font-size:22px;font-weight:700">{{ pn(patient) }}</div>
             <div class="mute">
-                <template v-if="patient.age !== null">{{ patient.age }} {{ t('pt_years') }} · </template>{{ patient.gender === 'M' ? t('pt_male') : t('pt_female') }}
+                <template v-if="ageText(t, patient)">{{ ageText(t, patient) }} · </template>{{ patient.gender === 'M' ? t('pt_male') : t('pt_female') }}
                 · <span dir="ltr">{{ patient.code }}</span> · <span dir="ltr">{{ patient.phone }}</span>
             </div>
             <div class="chips mt2">
-                <span class="bd nodot" :class="payerBadge">{{ t('pt_pay_' + patient.payer_type) }}<template v-if="patient.insurer_name"> · {{ patient.insurer_name }}</template></span>
+                <span class="bd nodot" :class="payerBadge">{{ t('pt_pay_' + patient.payer_type) }}<template v-if="patient.insurer_name"> · {{ nm(patient, 'insurer_name') }}</template></span>
                 <template v-if="can_clinical">
                     <span v-if="patient.allergies" class="bd bad">{{ t('pt_allergy_badge', { a: patient.allergies }) }}</span>
+                    <span v-else-if="patient.no_known_allergies" class="bd ok">{{ t('pt_no_allergy') }}</span>
+                    <span v-else class="bd warn">{{ t('pt_allergy_not_asked') }}</span>
                     <span v-if="patient.chronic_conditions" class="bd warn">{{ patient.chronic_conditions }}</span>
                     <span v-if="patient.blood_group" class="bd mute nodot" dir="ltr">{{ patient.blood_group }}</span>
                 </template>
@@ -134,7 +139,7 @@ const remove = (d) => router.delete(`/patients/${props.patient.id}/documents/${d
                 <template #acts><button v-if="can_change_payer" class="btn line xs" type="button" @click="startChange"><Icon name="refresh" size="sm" />{{ t('pt_payer_change') }}</button></template>
                 <dl class="kv">
                     <dt>{{ t('pt_col_payer') }}</dt><dd>{{ t('pt_pay_' + patient.payer_type) }}</dd>
-                    <template v-if="patient.insurer_name"><dt>{{ t('pt_v_insurer') }}</dt><dd>{{ patient.insurer_name }}</dd></template>
+                    <template v-if="patient.insurer_name"><dt>{{ t('pt_v_insurer') }}</dt><dd>{{ nm(patient, 'insurer_name') }}</dd></template>
                     <template v-if="patient.member_number"><dt>{{ t('pt_v_member') }}</dt><dd dir="ltr">{{ patient.member_number }}</dd></template>
                     <template v-if="patient.card_expiry"><dt>{{ t('pt_v_expiry') }}</dt><dd dir="ltr">{{ patient.card_expiry }}</dd></template>
                     <dt>{{ t('pt_v_registered') }}</dt><dd dir="ltr">{{ patient.registered }}</dd>
@@ -145,10 +150,10 @@ const remove = (d) => router.delete(`/patients/${props.patient.id}/documents/${d
             <Card v-if="insurance_on && payers.length" :title="t('pt_payer_history')" acc="teal">
                 <div class="tl">
                     <div v-for="h in payers" :key="h.id + '-' + h.starts_on" class="ev" :style="{ '--c': h.current ? 'var(--green)' : 'var(--line2)' }">
-                        <div class="d" dir="ltr" style="text-align:start">{{ h.starts_on }} → {{ h.ends_on ?? t('pt_payer_present') }}</div>
+                        <div class="d"><span dir="ltr">{{ h.starts_on }} → {{ h.ends_on ?? t('pt_payer_present') }}</span></div>
                         <div class="t"><span class="bd nodot" :class="badgeOf(h.payer_type)">{{ t('pt_pay_' + h.payer_type) }}</span>
                             <span v-if="h.current" class="bd ok nodot">{{ t('pt_payer_current') }}</span></div>
-                        <div v-if="h.insurer_name" class="small mute"><bdi>{{ h.insurer_name }}</bdi><template v-if="h.member_number"> · <bdi dir="ltr">{{ h.member_number }}</bdi></template></div>
+                        <div v-if="h.insurer_name" class="small mute"><bdi>{{ nm(h, 'insurer_name') }}</bdi><template v-if="h.member_number"> · <bdi dir="ltr">{{ h.member_number }}</bdi></template></div>
                         <div v-if="h.note" class="small mute">{{ h.note }}</div>
                         <div v-if="h.by" class="xs faint">{{ t('pt_payer_by') }}: {{ h.by }}</div>
                     </div>
@@ -166,7 +171,7 @@ const remove = (d) => router.delete(`/patients/${props.patient.id}/documents/${d
             <Card :title="t('pt_card_upcoming')" acc="violet">
                 <div v-for="u in upcoming" :key="u.id" class="row" style="padding:6px 0;gap:10px">
                     <Icon name="calendar" size="sm" />
-                    <div style="flex:1;min-width:0"><div class="b" dir="ltr" style="text-align:start">{{ u.date }} · {{ u.time }}</div>
+                    <div style="flex:1;min-width:0"><div class="b"><span dir="ltr">{{ u.date }} · {{ u.time }}</span></div>
                         <div class="small mute">{{ t('ap_upcoming_with', { doctor: u.doctor }) }}<template v-if="u.service"> · {{ nm(u.service) }}</template></div></div><span v-if="u.elsewhere" class="bd mute nodot" data-elsewhere>{{ nm(u.elsewhere) }}</span>
                 </div>
                 <div v-if="!upcoming.length" class="small mute">{{ t('pt_empty_upcoming') }}</div>
@@ -182,7 +187,7 @@ const remove = (d) => router.delete(`/patients/${props.patient.id}/documents/${d
     <Card v-if="cur === 'tl'" :title="t('pt_tab_tl')" acc="blue">
         <div v-if="(history?.visits ?? []).length" class="tl">
             <div v-for="v in history.visits" :key="v.id" class="ev" :style="{ '--c': v.status === 'finished' ? 'var(--blue)' : 'var(--violet)' }">
-                <div class="d" dir="ltr" style="text-align:start">{{ v.date }}<span v-if="v.status !== 'finished'" class="bd vio nodot" style="margin-inline-start:8px">{{ t('pt_tl_open') }}</span></div>
+                <div class="d"><span dir="ltr">{{ v.date }}</span><span v-if="v.status !== 'finished'" class="bd vio nodot" style="margin-inline-start:8px">{{ t('pt_tl_open') }}</span></div>
                 <div class="t"><Link :href="`/visits/${v.id}`">{{ v.doctor }}</Link><span v-if="v.bp" class="mute small" dir="ltr"> · {{ v.bp }} mmHg</span><span v-if="v.elsewhere" class="bd mute nodot" data-elsewhere style="margin-inline-start:6px">{{ nm(v.elsewhere) }}</span></div>
                 <div v-if="v.complaint" class="small">{{ v.complaint }}</div>
                 <div v-if="v.diagnoses.length" class="chips" style="margin-top:4px"><span v-for="d in v.diagnoses" :key="d" class="chip on">{{ d }}</span></div>
@@ -200,7 +205,7 @@ const remove = (d) => router.delete(`/patients/${props.patient.id}/documents/${d
     <!-- Medical history -->
     <div v-if="cur === 'mh'" class="grid g2">
         <Card :title="t('pt_card_allergies')" acc="red">
-            <span v-if="patient.allergies" class="bd bad">{{ patient.allergies }}</span><span v-else class="mute">{{ t('pt_no_allergy') }}</span>
+            <span v-if="patient.allergies" class="bd bad">{{ patient.allergies }}</span><span v-else-if="patient.no_known_allergies" class="bd ok">{{ t('pt_no_allergy') }}</span><span v-else class="bd warn">{{ t('pt_allergy_not_asked') }}</span>
         </Card>
         <Card :title="t('pt_card_chronic')" acc="amber">
             <span v-if="patient.chronic_conditions" class="bd warn">{{ patient.chronic_conditions }}</span><span v-else class="mute">{{ t('pt_none_recorded') }}</span>
@@ -253,7 +258,7 @@ const remove = (d) => router.delete(`/patients/${props.patient.id}/documents/${d
         <Card v-for="(d, i) in documents" :key="d.id">
             <div class="row">
                 <span class="av" :style="{ background: `var(--${fileColor(i)})` }"><Icon :name="fileIcon(d)" /></span>
-                <div style="min-width:0;flex:1"><div class="b" style="overflow-wrap:anywhere">{{ d.name }}</div><div class="small mute" dir="ltr" style="text-align:start">{{ d.date }} · {{ kb(d.size) }}</div></div>
+                <div style="min-width:0;flex:1"><div class="b" style="overflow-wrap:anywhere">{{ d.name }}</div><div class="small mute"><span dir="ltr">{{ d.date }} · {{ kb(d.size) }}</span></div></div>
             </div>
             <div class="row" style="margin-top:10px;gap:6px">
                 <a :href="`/patients/${patient.id}/documents/${d.id}`" class="btn line xs"><Icon name="download" size="sm" />{{ t('pt_doc_download') }}</a>
@@ -273,12 +278,12 @@ const remove = (d) => router.delete(`/patients/${props.patient.id}/documents/${d
             <div class="mc">
                 <p class="small mute" style="margin-bottom:12px">{{ t('pt_payer_explain') }}</p>
                 <div class="seg" style="margin-bottom:14px">
-                    <button v-for="k in ['cash', 'insurance', 'corporate']" :key="k" type="button" :class="{ on: pf.payer_type === k }" @click="pf.payer_type = k">{{ t('pt_pay_' + k) }}</button>
+                    <button v-for="k in ['cash', 'insurance', 'corporate']" :key="k" type="button" :class="{ on: pf.payer_type === k }" @click="choosePayer(k)">{{ t('pt_pay_' + k) }}</button>
                 </div>
                 <div v-if="pf.errors.payer_type" class="err" style="margin-bottom:10px">{{ pf.errors.payer_type }}</div>
                 <div class="form">
                     <template v-if="pf.payer_type !== 'cash'">
-                        <div class="fld"><label>{{ t('pt_l_insurer') }}</label><select v-model="pf.insurer_id" class="inp"><option value="">{{ t('pt_insurer_pick') }}</option><option v-for="i in insurers" :key="i.id" :value="i.id">{{ nm(i) }}</option></select><div v-if="pf.errors.insurer_id" class="err">{{ pf.errors.insurer_id }}</div></div>
+                        <div class="fld"><label>{{ t('pt_l_insurer') }}</label><select v-model="pf.insurer_id" class="inp"><option value="">{{ t('pt_insurer_pick') }}</option><option v-for="i in payersOf" :key="i.id" :value="i.id">{{ nm(i) }}</option></select><div v-if="pf.errors.insurer_id" class="err">{{ pf.errors.insurer_id }}</div></div>
                         <div class="fld"><label>{{ t('pt_l_member') }}</label><input v-model="pf.member_number" class="inp" dir="ltr"><FieldError of="member_number" /></div>
                         <div class="fld"><label>{{ t('pt_l_card_exp') }}</label><input v-model="pf.card_expiry" class="inp" type="date" dir="ltr"><FieldError of="card_expiry" /></div>
                     </template>

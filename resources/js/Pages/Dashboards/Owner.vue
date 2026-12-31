@@ -36,7 +36,7 @@ const insurerShare = computed(() => { const p = props.d.payer_mix; const tot = p
 
     <div class="tiles" data-tiles>
         <Tile :label="t('db_t_revenue')" :value="money(d.tiles.revenue.value)" icon="dollar" color="blue" :note="note(d.tiles.revenue)" data-tile="revenue" />
-        <Tile :label="t('db_t_profit')" :value="money(d.tiles.profit.value)" icon="trend" color="green" :note="d.tiles.profit.margin !== null ? t('db_t_margin', { n: moneyIn(d.tiles.profit.margin) }) : ''" data-tile="profit" />
+        <Tile :label="t('db_t_profit')" :value="money(d.tiles.profit.value)" icon="trend" color="green" :note="[d.tiles.profit.margin !== null && t('db_t_margin', { n: moneyIn(d.tiles.profit.margin) }), d.tiles.profit.one_branch && t('st_no_branch_note')].filter(Boolean).join(' · ')" data-tile="profit" />
         <Tile :label="t('db_t_visits')" :value="d.tiles.visits.value" icon="users" color="teal" :note="note(d.tiles.visits)" data-tile="visits" />
         <Tile :label="t('db_t_cash')" :value="money(d.tiles.cash.value)" icon="wallet" color="violet" :note="t('db_t_cash_note')" data-tile="cash" />
         <Tile :label="t('db_t_receivables')" :value="money(d.tiles.receivables.value)" icon="clock" color="amber" :note="t('db_t_rec_note', { n: moneyIn(d.tiles.receivables.insurers) })" data-tile="receivables" />

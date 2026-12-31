@@ -25,7 +25,7 @@ class Patient extends Model
     protected $fillable = [
         'company_id', 'branch_id', 'seq', 'code', 'name', 'name_ar', 'gender', 'date_of_birth', 'phone', 'phone_normal',
         'email', 'national_id', 'source', 'address', 'payer_type', 'insurer_id', 'insurer_name', 'member_number', 'card_expiry',
-        'blood_group', 'allergies', 'chronic_conditions', 'surgeries', 'family_history',
+        'blood_group', 'allergies', 'no_known_allergies', 'chronic_conditions', 'surgeries', 'family_history',
         'emergency_contact', 'emergency_details', 'created_by',
     ];
 
@@ -33,6 +33,7 @@ class Patient extends Model
         'date_of_birth' => 'date',
         'card_expiry'   => 'date',
         'seq'           => 'integer',
+        'no_known_allergies' => 'boolean',
     ];
 
     /** The last 10 digits of a phone number — "+20 10 1234 5678" and "010 1234 5678" are the same person. */
@@ -67,6 +68,26 @@ class Patient extends Model
         return $this->date_of_birth?->age;
     }
 
+    /**
+     * The age as it is said: years from the first birthday, months in the first year, days in the first month.
+     *
+     * @return array{n: int, unit: string}|null
+     */
+    public function ageIn(): ?array
+    {
+        if (! $born = $this->date_of_birth?->startOfDay()) {
+            return null;
+        }
+
+        foreach (['year' => 'diffInYears', 'month' => 'diffInMonths'] as $unit => $between) {
+            if ($n = (int) $born->{$between}(today())) {
+                return ['n' => $n, 'unit' => $unit];
+            }
+        }
+
+        return ['n' => (int) $born->diffInDays(today()), 'unit' => 'day'];
+    }
+
     /** Name in the requested language, falling back to the other one. */
     public function displayName(string $locale = 'en'): string
     {
@@ -76,6 +97,12 @@ class Patient extends Model
     public function branch(): BelongsTo
     {
         return $this->belongsTo(Branch::class);
+    }
+
+    /** Who pays now, for the name in Arabic; `insurer_name` stays as it was on the day of the link. */
+    public function insurer(): BelongsTo
+    {
+        return $this->belongsTo(Insurer::class);
     }
 
     /** Every period of "who pays", newest first. The one without an end date is current. */
